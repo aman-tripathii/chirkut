@@ -17,12 +17,15 @@ public struct IslandPrompt: Identifiable, Equatable, Sendable {
         public let role: Role
         /// Enabled only once every choice group has a selection.
         public let needsCompleteSelection: Bool
+        /// Enabled only once the whole body has been shown (see `IslandPrompt.gatedUntilShown`).
+        public let needsFullView: Bool
 
-        public init(id: String, label: String, role: Role, needsCompleteSelection: Bool = false) {
+        public init(id: String, label: String, role: Role, needsCompleteSelection: Bool = false, needsFullView: Bool = false) {
             self.id = id
             self.label = label
             self.role = role
             self.needsCompleteSelection = needsCompleteSelection
+            self.needsFullView = needsFullView
         }
     }
 
@@ -69,12 +72,17 @@ public struct IslandPrompt: Identifiable, Equatable, Sendable {
     public let layout: Layout
     /// When set, picking an option in a single single-choice group fires this action at once.
     public let actionOnPick: String?
+    /// The body is too long to read on the card: actions marked `needsFullView` stay disabled
+    /// until the user opens it in full. Nothing gets approved unseen.
+    public let gatedUntilShown: Bool
 
     public init(
         id: String, title: String, headline: String, body: String = "", warning: String? = nil,
         choices: [ChoiceGroup] = [], actions: [Action], layout: Layout = .standard,
-        actionOnPick: String? = nil
+        actionOnPick: String? = nil,
+        gatedUntilShown: Bool = false
     ) {
+        self.gatedUntilShown = gatedUntilShown
         self.id = id
         self.title = title
         self.headline = headline
@@ -84,6 +92,12 @@ public struct IslandPrompt: Identifiable, Equatable, Sendable {
         self.actions = actions
         self.layout = layout
         self.actionOnPick = actionOnPick
+    }
+
+    /// Card height for this prompt; a gated body opened in full gets the tall size.
+    public func height(shownInFull: Bool) -> CGFloat {
+        if gatedUntilShown && shownInFull { return 250 }
+        return height
     }
 
     /// Card height for this prompt.

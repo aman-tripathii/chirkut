@@ -155,6 +155,16 @@ public struct SessionTracker: Equatable, Sendable {
         sessions[sessionID] = session
     }
 
+    /// Applies Claude Code's session registry: its `name` (from /rename or generated) becomes the
+    /// session's title. Unknown sessions are not created from the registry alone.
+    public mutating func applyRegistry(_ entries: [String: ClaudeSessionRegistry.Entry]) {
+        for (id, entry) in entries {
+            guard var session = sessions[id], let name = entry.name, session.title != name else { continue }
+            session.title = name
+            sessions[id] = session
+        }
+    }
+
     /// Drops sessions whose agent process has exited (a terminal closed without a clean
     /// `SessionEnd`), finished sessions past `doneLifetime`, and silent ones past `silenceLifetime`.
     /// `isAlive` is injectable for tests; sessions with no known agent pid rely on the timers.

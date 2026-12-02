@@ -30,6 +30,12 @@ final class SessionStore {
         if tracker != before { publish() }
     }
 
+    func applyRegistry(_ entries: [String: ClaudeSessionRegistry.Entry]) {
+        let before = tracker
+        tracker.applyRegistry(entries)
+        if tracker != before { publish() }
+    }
+
     func prune() {
         let before = tracker
         tracker.prune(at: .now)

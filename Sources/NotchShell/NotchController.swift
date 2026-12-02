@@ -25,6 +25,10 @@ public final class NotchState {
     public internal(set) var media: IslandMedia?
     /// The row under the pointer, for its hover highlight.
     public internal(set) var hoveredItemID: String?
+    /// Prompts whose long body the user opened in full.
+    public internal(set) var shownInFull: Set<String> = []
+
+    func isShownInFull(_ prompt: IslandPrompt) -> Bool { shownInFull.contains(prompt.id) }
 
     public init() {}
 
@@ -117,6 +121,7 @@ public final class NotchController {
         if arrived { peek(for: Self.promptPeek) }
         let live = Set(prompts.map(\.id))
         state.selections = state.selections.filter { live.contains($0.key) }
+        state.shownInFull = state.shownInFull.intersection(live)
         refreshMode()
     }
 
@@ -129,6 +134,11 @@ public final class NotchController {
         if let action = prompt.actionOnPick, prompt.isComplete(updated) {
             onPromptAction?(promptID, action, updated)
         }
+    }
+
+    func showInFull(promptID: String) {
+        state.shownInFull.insert(promptID)
+        applyFrame()
     }
 
     func act(promptID: String, actionID: String) {
@@ -173,6 +183,7 @@ public final class NotchController {
                 state: state,
                 onHover: { [weak self] hovering in self?.setHovering(hovering) },
                 onAction: { [weak self] promptID, actionID in self?.act(promptID: promptID, actionID: actionID) },
+                onShowInFull: { [weak self] promptID in self?.showInFull(promptID: promptID) },
                 onPick: { [weak self] promptID, group, option in
                     self?.pick(promptID: promptID, group: group, option: option)
                 },
@@ -225,7 +236,7 @@ public final class NotchController {
         case .expanded:
             let size = Self.expandedSize(
                 itemCount: state.items.count,
-                promptHeight: state.prompts.first?.height,
+                promptHeight: state.prompts.first.map { $0.height(shownInFull: state.isShownInFull($0)) },
                 hasGauges: !state.gauges.isEmpty,
                 hasMedia: state.media != nil,
                 restingHeight: geometry.restingFrame.height

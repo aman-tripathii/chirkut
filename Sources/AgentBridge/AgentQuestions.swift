@@ -95,8 +95,25 @@ public struct PlanReview: Equatable, Sendable {
 
     /// Approve: allow with the input unchanged. Whether Claude Code also wants its own confirmation
     /// is a live check (ROADMAP 1.5a); either way nothing starts without the user's click.
-    public func approve(_ envelope: HookEnvelope) -> HookDecision {
-        if envelope.hookEventName == "PermissionRequest" { return .allowPermission() }
+    /// The permission mode to continue in after approving, as Claude Code names them.
+    public enum Mode: String, Sendable {
+        case acceptEdits
+        /// Claude Code's "default": ask before each edit.
+        case askEachTime = "default"
+    }
+
+    /// Approve: on a PermissionRequest, allow and switch the session to `mode` with a
+    /// `setMode` permission update (schema checked in Claude Code v2.1.326); on a PreToolUse,
+    /// allow with the input unchanged.
+    public func approve(_ envelope: HookEnvelope, mode: Mode? = nil) -> HookDecision {
+        if envelope.hookEventName == "PermissionRequest" {
+            guard let mode else { return .allowPermission() }
+            return .allowPermission(updatedPermissions: .array([.object([
+                "type": .string("setMode"),
+                "mode": .string(mode.rawValue),
+                "destination": .string("session"),
+            ])]))
+        }
         return .allowToolUse(updatedInput: envelope.toolInput ?? .object([:]))
     }
 

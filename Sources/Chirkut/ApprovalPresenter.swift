@@ -8,7 +8,7 @@ enum ApprovalPresenter {
     enum PromptAction: String {
         case allow, alwaysAllow, deny, useTerminal
         case answer
-        case approvePlan, keepPlanning
+        case approvePlan, approvePlanAcceptEdits, approvePlanAskEachTime, keepPlanning
     }
 
     /// What a prompt action resolves to.
@@ -29,12 +29,13 @@ enum ApprovalPresenter {
             let summary = ApprovalSummary(pending.envelope)
             var actions = [terminal, .init(id: PromptAction.deny.rawValue, label: "Deny", role: .destructive)]
             if pending.canAlwaysAllow {
-                actions.append(.init(id: PromptAction.alwaysAllow.rawValue, label: "Always allow", role: .normal))
+                actions.append(.init(id: PromptAction.alwaysAllow.rawValue, label: "Always allow", role: .normal,
+                                     needsFullView: true))
             }
-            actions.append(.init(id: PromptAction.allow.rawValue, label: "Allow", role: .primary))
+            actions.append(.init(id: PromptAction.allow.rawValue, label: "Allow", role: .primary, needsFullView: true))
             return IslandPrompt(
                 id: id, title: title, headline: summary.headline, body: summary.body,
-                warning: summary.risk, actions: actions
+                warning: summary.risk, actions: actions, gatedUntilShown: summary.needsFullView
             )
 
         case .question:
@@ -63,14 +64,20 @@ enum ApprovalPresenter {
 
         case .plan:
             let review = PlanReview(pending.envelope)
+            var actions: [IslandPrompt.Action] = [
+                .init(id: PromptAction.useTerminal.rawValue, label: "Review in terminal", role: .secondary),
+                .init(id: PromptAction.keepPlanning.rawValue, label: "Keep planning", role: .normal),
+            ]
+            if pending.envelope.hookEventName == "PermissionRequest" {
+                // Approve straight into a mode, as Claude Code's own plan dialog offers.
+                actions.append(.init(id: PromptAction.approvePlanAskEachTime.rawValue, label: "Approve, ask each time", role: .normal))
+                actions.append(.init(id: PromptAction.approvePlanAcceptEdits.rawValue, label: "Approve, accept edits", role: .primary))
+            } else {
+                actions.append(.init(id: PromptAction.approvePlan.rawValue, label: "Approve plan", role: .primary))
+            }
             return IslandPrompt(
                 id: id, title: title, headline: "Plan ready", body: review?.plan ?? "",
-                actions: [
-                    .init(id: PromptAction.useTerminal.rawValue, label: "Review in terminal", role: .secondary),
-                    .init(id: PromptAction.keepPlanning.rawValue, label: "Keep planning", role: .normal),
-                    .init(id: PromptAction.approvePlan.rawValue, label: "Approve plan", role: .primary),
-                ],
-                layout: .long
+                actions: actions, layout: .long
             )
         }
     }
@@ -97,6 +104,10 @@ enum ApprovalPresenter {
             return .decide(decision)
         case .approvePlan:
             return PlanReview(envelope).map { .decide($0.approve(envelope)) } ?? .ignore
+        case .approvePlanAcceptEdits:
+            return PlanReview(envelope).map { .decide($0.approve(envelope, mode: .acceptEdits)) } ?? .ignore
+        case .approvePlanAskEachTime:
+            return PlanReview(envelope).map { .decide($0.approve(envelope, mode: .askEachTime)) } ?? .ignore
         case .keepPlanning:
             return PlanReview(envelope).map { .decide($0.keepPlanning(envelope)) } ?? .ignore
         }

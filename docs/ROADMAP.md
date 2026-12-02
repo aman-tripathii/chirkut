@@ -110,16 +110,23 @@ Batch B (next, by visibility):
       live claude session). Live checks pending: Automation prompt, a real reply and jump
 - [x] Rows show the session's real app icon with the status dot on its corner, hover highlight,
       press feedback on every button (docs/DESIGN.md, adapted from taste-skill)
-- [ ] Plan approval into a mode: allow with `updatedPermissions [{type: setMode}]`, offering the
-      modes Claude Code itself would (accept edits / auto / manual)
-- [ ] Release a card as soon as the terminal answers it: watch `~/.claude/sessions/<pid>.json`
-      leaving `waiting`, not only PostToolUse / Stop
-- [ ] Inspection gate: Allow stays disabled until the full command is visible; control
-      characters shown, not hidden
+- [x] Plan approval into a mode: "Approve, accept edits" / "Approve, ask each time" send
+      `updatedPermissions [{type: setMode, mode, destination: session}]` (schema and the six mode
+      names checked in Claude Code v2.1.326)
+- [x] Release a card as soon as the terminal answers it: Claude Code's registry
+      (`~/.claude/sessions/<pid>.json`, read every 2 s; `.key` files never opened) going from
+      `waiting` to anything else clears that session's cards. Its `name` also gives titles
+      (covers the /rename item)
+- [x] Inspection gate: a command over 6 lines or 360 characters shows "Show all to approve";
+      Allow and Always stay disabled until it is opened. Control characters render as visible
+      symbols (␛, ␇, ␡)
+- [ ] Keyable non-activating island (`canBecomeKey` + `.nonactivatingPanel`, the Spotlight trick;
+      from OpenNotch, MIT): type replies and "Other…" answers inside the island
+- [ ] Step aside for macOS permission dialogs so an Automation prompt never hides under the
+      island (OpenNotch's `yieldForSystemPrompt`, MIT)
 - [ ] Live diff card: tap an edit step to see hunks with +/- colour, open in editor
 - [ ] Question card: free-text "Other…" answer, digit-key shortcuts, up to 4 questions with Next
 - [ ] "Handled in VS Code" note when a card is answered elsewhere
-- [ ] Session titles from the transcript (`custom-title` from /rename, `ai-title`)
 - [ ] Global shortcuts: jump to the waiting card, jump to terminal, switch session, mute
 - [ ] Island feel: auto-open on alerts with a countdown bar, fold after 15 s, card colour by
       kind (amber approval, cyan question, red error, green finished), spring motion
@@ -182,6 +189,10 @@ Engines (checked 2026-12-02 on this Mac, Command Line Tools only):
 
 ## Phase 3: voice
 
+From OpenNotch (MIT, reusable with attribution): one AVAudioEngine with voice processing so
+speech output and barge-in share echo cancellation; a polish guard that rejects a dictation
+"polish" that turned into an answer. Not its wake word (an English-only transcript match).
+
 Candidates from the user's Hugging Face likes (2026-12-02; all need "accept terms" before
 download, and none are GGUF, so they need their own runtime, e.g. ONNX Runtime):
 - bharatgenai/Shrutam-HindiASR-1.0: Hindi speech-to-text, Apache-2.0
@@ -193,6 +204,11 @@ download, and none are GGUF, so they need their own runtime, e.g. ONNX Runtime):
 - [ ] Hands-free mode with a wake word
 
 ## Phase 4: Mac control
+
+From OpenNotch (MIT): screen text through the Accessibility tree (secure fields skipped) with a
+Vision OCR fallback; a clipboard-safe ⌘V paste to one process; agent-loop guards (tool budget,
+repeat bounce, invalid-JSON retry, parallel read-only calls); an untrusted-content fence. Unlike
+OpenNotch, network fetches after a screen read need approval, and no unauthenticated IPC.
 
 - [ ] Accessibility actions, screen capture, OCR as assistant tools
 - [ ] Deterministic confirmation gate for destructive actions

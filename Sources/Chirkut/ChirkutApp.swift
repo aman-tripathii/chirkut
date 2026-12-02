@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let approvals = ApprovalQueue()
     let claudeCode = ClaudeCodeConnection()
     private var pruneTask: Task<Void, Never>?
+    private var registryTask: Task<Void, Never>?
     private let media = MediaController()
     private var mediaTask: Task<Void, Never>?
     private var nowPlaying: NowPlaying?
@@ -141,6 +142,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             approvals.resolve(id, with: decision)
             if decision != nil { sessions.markApprovalAnswered(sessionID: pending.envelope.sessionID) }
         }
+        // Every 2 s, Claude Code's own session registry: titles from /rename, and a card is
+        // released the moment its session stops waiting (answered in the terminal).
+        registryTask = Task { [sessions, approvals] in
+            var watch = RegistryWatch()
+            while !Task.isCancelled {
+                let entries = ClaudeSessionRegistry.read()
+                sessions.applyRegistry(entries)
+                for sessionID in watch.update(entries) { approvals.dismissAll(sessionID: sessionID) }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+
         // Every 10 s: cheap (one kill(pid, 0) per session) and makes a closed terminal's session
         // disappear quickly.
         pruneTask = Task { [sessions] in
@@ -194,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         mediaTask?.cancel()
+        registryTask?.cancel()
         pruneTask?.cancel()
         hookServer.stop()
         notch.stop()

@@ -142,6 +142,13 @@ public final class ApprovalQueue {
         for id in stale { finish(id, with: nil) }
     }
 
+    /// Drops every card of `sessionID` (answered in the terminal, seen in Claude Code's registry).
+    public func dismissAll(sessionID: String) {
+        for id in pending.filter({ $0.envelope.sessionID == sessionID }).map(\.id) {
+            finish(id, with: nil)
+        }
+    }
+
     private func finish(_ id: UUID, with decision: HookDecision?) {
         guard let continuation = continuations.removeValue(forKey: id) else { return }
         pending.removeAll { $0.id == id }

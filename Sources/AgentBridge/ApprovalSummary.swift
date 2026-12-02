@@ -4,7 +4,7 @@ import Foundation
 /// approved, and why it is risky (if it is).
 public struct ApprovalSummary: Equatable, Sendable {
     public let headline: String
-    public let body: String
+    public private(set) var body: String
     /// A short reason, e.g. "deletes files", when the request deserves a second look. Display
     /// only: it never approves or blocks anything.
     public let risk: String?
@@ -40,6 +40,27 @@ public struct ApprovalSummary: Equatable, Sendable {
             body = input.map(Self.compactJSON) ?? ""
         }
         risk = RiskClassifier.assess(toolName: envelope.toolName, input: input)
+        body = Self.revealControls(body)
+    }
+
+    /// Shows control characters instead of letting them hide text: ESC becomes ␛, other C0
+    /// characters their Control Pictures (U+2400...), DEL ␡. Newlines and tabs stay as they are.
+    public static func revealControls(_ text: String) -> String {
+        var out = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            switch scalar.value {
+            case 0x0A, 0x09: out.append(scalar)
+            case 0x00..<0x20: out.append(Unicode.Scalar(0x2400 + scalar.value)!)
+            case 0x7F: out.append(Unicode.Scalar(0x2421)!)
+            default: out.append(scalar)
+            }
+        }
+        return String(out)
+    }
+
+    /// True when the body is too long to read in full on the card at its normal size.
+    public var needsFullView: Bool {
+        body.count > 360 || body.split(separator: "\n", omittingEmptySubsequences: false).count > 6
     }
 
     private static func lines(_ text: String?, prefix: String) -> [String] {

@@ -9,6 +9,7 @@ struct NotchView: View {
     let state: NotchState
     let onHover: (Bool) -> Void
     let onAction: (String, String) -> Void
+    let onShowInFull: (String) -> Void
     let onPick: (String, Int, Int) -> Void
     let onItemTap: (String) -> Void
     let onItemReply: (String) -> Void
@@ -101,11 +102,13 @@ struct NotchView: View {
                 PromptCard(
                     prompt: prompt,
                     selections: state.selection(for: prompt),
+                    shownInFull: state.isShownInFull(prompt),
                     waitingCount: state.prompts.count - 1,
                     onAction: onAction,
+                    onShowInFull: onShowInFull,
                     onPick: onPick
                 )
-                .frame(height: prompt.height)
+                .frame(height: prompt.height(shownInFull: state.isShownInFull(prompt)))
                 ForEach(state.items.prefix(NotchController.maxRowsBesidePrompt)) { item in
                     ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onHover: onItemHover)
                         .frame(height: NotchController.rowHeight)
@@ -345,14 +348,20 @@ private struct GaugeRow: View {
 private struct PromptCard: View {
     let prompt: IslandPrompt
     let selections: [[Int]]
+    let shownInFull: Bool
     let waitingCount: Int
     let onAction: (String, String) -> Void
+    let onShowInFull: (String) -> Void
     let onPick: (String, Int, Int) -> Void
+
+    private var gated: Bool { prompt.gatedUntilShown && !shownInFull }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
             switch prompt.layout {
+            case .standard where prompt.gatedUntilShown && shownInFull:
+                ScrollView { bodyText }.frame(maxHeight: .infinity)
             case .standard: bodyText.lineLimit(6)
             case .long: ScrollView { bodyText }.frame(maxHeight: .infinity)
             case .choices: ScrollView { choices }.frame(maxHeight: .infinity)
@@ -456,6 +465,18 @@ private struct PromptCard: View {
             ForEach(prompt.actions.filter { $0.role == .secondary }) { action in
                 button(action)
             }
+            if gated {
+                Button { onShowInFull(prompt.id) } label: {
+                    Text("Show all to approve")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.orange)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(.orange.opacity(0.15)))
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityIdentifier("prompt-show-all")
+            }
             Spacer(minLength: 0)
             ForEach(prompt.actions.filter { $0.role != .secondary }) { action in
                 button(action)
@@ -464,7 +485,8 @@ private struct PromptCard: View {
     }
 
     private func button(_ action: IslandPrompt.Action) -> some View {
-        let enabled = !action.needsCompleteSelection || prompt.isComplete(selections)
+        let enabled = (!action.needsCompleteSelection || prompt.isComplete(selections))
+            && !(action.needsFullView && gated)
         return Button {
             onAction(prompt.id, action.id)
         } label: {
