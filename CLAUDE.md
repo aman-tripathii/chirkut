@@ -87,5 +87,6 @@ swift run Chirkut     launch the app
 
 ## Reference projects
 
+[docs/REFERENCES.md](docs/REFERENCES.md) lists every reference link the owner shared, with licences and what to look at; check it when stuck.
 [docs/research/notch-landscape.md](docs/research/notch-landscape.md) maps which project to look at
 for each problem, with its licence. Look there when stuck.
