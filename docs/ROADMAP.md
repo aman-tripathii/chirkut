@@ -260,8 +260,13 @@ Engines (checked 2026-12-02 on this Mac, Command Line Tools only):
       user's request and Hugging Face likes: Qwen3.5 0.8B and 2B, MiniCPM5 1B, SmolLM3 3B,
       Granite 4.2 3B (all Apache-2.0). Live: Qwen3.5 0.8B downloaded from Hugging Face via
       `chirkut-cli models download` (same downloader), 532,517,120 bytes in 62 s, sha256 verified
-- [ ] 2.5 llama.cpp runtime in an XPC service (a model that runs out of memory never takes the
-      island down)
+- [x] 2.5 llama.cpp runtime: `llama-server` as a separate process (a model that runs out of
+      memory takes down only that process), loopback only, random port and key per start, web
+      UI off, thinking off (`--reasoning-budget 0`); unloaded after 10 idle minutes, on provider
+      switch and on quit, and an orphan from a crash is stopped at launch. Downloaded models
+      appear in Chat's provider picker. Live: Qwen3.5 0.8B answered in ~0.1 s at 148 tok/s;
+      401 without the key. Uses Homebrew's llama-server for now
+- [ ] 2.5b Bundle llama-server (MIT) in the packaged app; live check of Chat with a local model
 - [ ] 2.6 Per-job routing (chat, voice later); Ollama when present; island button and global
       hotkey to open chat
 

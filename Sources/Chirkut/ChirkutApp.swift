@@ -112,6 +112,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Menu-bar only: no Dock icon, no app switcher entry.
         NSApp.setActivationPolicy(.accessory)
+        // A model server left behind by a crash is stopped before anything else.
+        LlamaServer.stopOrphan()
         notch.start()
         claudeCode.refreshBinaryIfConnected()
         codex.refreshBinaryIfConnected()
@@ -473,6 +475,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         mediaTask?.cancel()
         usageTask?.cancel()
+        LlamaServer.shared.stop()
         meetings.stop()
         registryTask?.cancel()
         pruneTask?.cancel()

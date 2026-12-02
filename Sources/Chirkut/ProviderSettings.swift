@@ -44,22 +44,31 @@ final class ProviderSettings {
 
     func state(_ service: CloudService) -> ServiceState { services[service] ?? ServiceState() }
 
-    /// Apple Intelligence plus every cloud service with a saved key.
+    /// Apple Intelligence, every downloaded model, and every cloud service with a saved key.
     var choices: [(id: String, name: String)] {
         [(Self.appleID, "Apple Intelligence (on this Mac)")]
+            + installedModels.map { (LocalModelProvider.id(for: $0), "\($0.name) (on this Mac)") }
             + CloudService.allCases.filter { state($0).hasKey }.map { ("cloud-\($0.rawValue)", $0.displayName) }
     }
+
+    private let store = ModelStore()
+    var installedModels: [CatalogModel] { ModelCatalog.builtIn.filter(store.isInstalled) }
 
     func makeProvider(_ id: String? = nil) -> any ChatProvider {
         let id = id ?? selectedID
         if let service = cloudService(for: id) {
             return CloudChatProvider(service: service, model: state(service).model, keychain: keychain)
         }
+        if let model = installedModels.first(where: { LocalModelProvider.id(for: $0) == id }) {
+            return LocalModelProvider(model: model, store: store)
+        }
         return AppleIntelligenceProvider()
     }
 
     func select(_ id: String) {
         guard id != selectedID else { return }
+        // Leaving a downloaded model: give its memory back now, not after the idle timeout.
+        if selectedID.hasPrefix("local-") { LlamaServer.shared.stop() }
         selectedID = id
         UserDefaults.standard.set(id, forKey: Self.selectedKey)
         onProviderChange?(makeProvider(id))

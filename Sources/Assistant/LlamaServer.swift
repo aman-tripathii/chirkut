@@ -1,0 +1,229 @@
+import Darwin
+import Foundation
+
+/// Runs a downloaded GGUF model with llama.cpp's `llama-server` (MIT) as a separate process, so
+/// a model that runs out of memory takes down only that process, never the island.
+///
+/// Security: it listens on 127.0.0.1 only, on a random free port, behind a random key made per
+/// start, so other software on the Mac cannot use it; the web UI is off.
+/// Flags verified against `llama-server` build 12359 (Homebrew) on 2026-12-02.
+@MainActor
+public final class LlamaServer {
+    public enum Failure: LocalizedError, Equatable {
+        case notInstalled
+        case exited(String)
+        case timedOut
+
+        public var errorDescription: String? {
+            switch self {
+            case .notInstalled: "llama.cpp is not installed. For now: brew install llama.cpp (the packaged app will include it)."
+            case .exited(let detail): "The model stopped while loading. \(detail)"
+            case .timedOut: "The model took too long to load."
+            }
+        }
+    }
+
+    public struct Endpoint: Equatable, Sendable {
+        public let baseURL: URL
+        public let key: String
+    }
+
+    public static let shared = LlamaServer()
+
+    /// Context window given to the model. Larger costs memory; 8k fits small models comfortably.
+    static let contextSize = 8192
+    /// Unused models are unloaded after this, giving the memory back.
+    static let idleLimit: Duration = .seconds(600)
+
+    private var process: Process?
+    private var modelPath: String?
+    private var endpoint: Endpoint?
+    private var idleTask: Task<Void, Never>?
+
+    public static func findBinary() -> URL? {
+        let bundled = Bundle.main.url(forAuxiliaryExecutable: "llama-server")
+        let candidates = [bundled?.path, "/opt/homebrew/bin/llama-server", "/usr/local/bin/llama-server"].compactMap { $0 }
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }.map(URL.init(fileURLWithPath:))
+    }
+
+    /// The arguments for one start. Kept apart so tests can check them.
+    ///
+    /// `--reasoning-budget 0`: the small Qwen models think before answering by default; measured
+    /// live, 60 tokens all went to hidden reasoning and the reply was empty. With thinking off,
+    /// Qwen3.5 0.8B answered in about 0.1 s at 148 tokens/s on this M5.
+    static func arguments(model: String, port: Int, key: String) -> [String] {
+        ["-m", model, "--host", "127.0.0.1", "--port", String(port), "--api-key", key,
+         "--no-webui", "-np", "1", "-c", String(contextSize), "--log-disable", "--reasoning-budget", "0"]
+    }
+
+    /// Starts the server for `model` (or reuses it) and returns where to talk to it.
+    public func endpoint(for model: URL) async throws -> Endpoint {
+        touch()
+        if let endpoint, modelPath == model.path, process?.isRunning == true { return endpoint }
+        stop()
+        guard let binary = Self.findBinary() else { throw Failure.notInstalled }
+        let port = try Self.freePort()
+        let key = Self.randomKey()
+        let process = Process()
+        process.executableURL = binary
+        process.arguments = Self.arguments(model: model.path, port: port, key: key)
+        process.standardOutput = FileHandle.nullDevice
+        let errors = Pipe()
+        process.standardError = errors
+        try process.run()
+        self.process = process
+        modelPath = model.path
+        Self.recordChild(process.processIdentifier)
+
+        let base = URL(string: "http://127.0.0.1:\(port)")!
+        let deadline = Date().addingTimeInterval(120)
+        while Date() < deadline {
+            if !process.isRunning {
+                let tail = String(decoding: errors.fileHandleForReading.availableData.suffix(400), as: UTF8.self)
+                stop()
+                throw Failure.exited(tail.contains("memory") ? "Not enough memory for this model." : "")
+            }
+            if await Self.isHealthy(base) {
+                let ready = Endpoint(baseURL: base.appendingPathComponent("v1"), key: key)
+                endpoint = ready
+                return ready
+            }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        stop()
+        throw Failure.timedOut
+    }
+
+    public func stop() {
+        idleTask?.cancel()
+        if let process, process.isRunning { process.terminate() }
+        process = nil
+        modelPath = nil
+        endpoint = nil
+        Self.recordChild(nil)
+    }
+
+    /// Restarts the idle clock; called on every use.
+    public func touch() {
+        idleTask?.cancel()
+        idleTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.idleLimit)
+            guard !Task.isCancelled else { return }
+            self?.stop()
+        }
+    }
+
+    static func isHealthy(_ base: URL) async -> Bool {
+        var request = URLRequest(url: base.appendingPathComponent("health"), timeoutInterval: 2)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (_, response) = try? await URLSession.shared.data(for: request) else { return false }
+        return (response as? HTTPURLResponse)?.statusCode == 200
+    }
+
+    /// A port the kernel says is free right now.
+    static func freePort() throws -> Int {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw Failure.exited("No socket.") }
+        defer { close(fd) }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_port = 0
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(fd, $0, length) == 0 && getsockname(fd, $0, &length) == 0
+            }
+        }
+        guard bound else { throw Failure.exited("No free port.") }
+        return Int(UInt16(bigEndian: address.sin_port))
+    }
+
+    static func randomKey() -> String {
+        (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+    }
+
+    // MARK: - Orphans
+
+    /// The running server's pid, so a crash of Chirkut never leaves a model holding memory: the
+    /// next launch stops it (only if it is still a llama-server).
+    static var childFile: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Chirkut/run/llama-server.pid")
+    }
+
+    static func recordChild(_ pid: pid_t?) {
+        if let pid {
+            try? FileManager.default.createDirectory(at: childFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data(String(pid).utf8).write(to: childFile, options: .atomic)
+        } else {
+            try? FileManager.default.removeItem(at: childFile)
+        }
+    }
+
+    public static func stopOrphan() {
+        guard let text = try? String(contentsOf: childFile, encoding: .utf8), let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+              processName(pid) == "llama-server" else { recordChild(nil); return }
+        kill(pid, SIGTERM)
+        recordChild(nil)
+    }
+
+    static func processName(_ pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard proc_name(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        return String(cString: buffer)
+    }
+}
+
+/// Chat with a downloaded model through `LlamaServer`, in the OpenAI chat format it serves.
+public final class LocalModelProvider: ChatProvider {
+    public let model: CatalogModel
+    private let store: ModelStore
+    private var history: [CloudRequests.Turn] = []
+
+    public var id: String { Self.id(for: model) }
+    public var displayName: String { "\(model.name) (on this Mac)" }
+    public let isOnDevice = true
+
+    public static func id(for model: CatalogModel) -> String { "local-\(model.id)" }
+
+    public init(model: CatalogModel, store: ModelStore = ModelStore()) {
+        self.model = model
+        self.store = store
+    }
+
+    public func status() -> ProviderStatus {
+        guard store.isInstalled(model) else { return .unavailable("Download \(model.name) in Settings, On-device models.") }
+        guard LlamaServer.findBinary() != nil else { return .unavailable(LlamaServer.Failure.notInstalled.errorDescription ?? "") }
+        return .ready
+    }
+
+    public func reset() { history = [] }
+
+    public func reply(to prompt: String) -> AsyncThrowingStream<String, Error> {
+        history.append(.init(role: "user", text: prompt))
+        let turns = history
+        let file = store.installedURL(model)
+        let name = model.id
+        return AsyncThrowingStream { continuation in
+            let task = Task { @MainActor [weak self] in
+                do {
+                    let endpoint = try await LlamaServer.shared.endpoint(for: file)
+                    let request = try CloudRequests.openAIChat(baseURL: endpoint.baseURL, key: endpoint.key, model: name,
+                                                               history: turns, system: AssistantInstructions.base)
+                    let full = try await CloudChatProvider.stream(request, service: .openAI, session: .shared) { text in
+                        continuation.yield(text)
+                    }
+                    LlamaServer.shared.touch()
+                    self?.history.append(.init(role: "assistant", text: full))
+                    continuation.finish()
+                } catch {
+                    if self?.history.last?.role == "user" { self?.history.removeLast() }
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}

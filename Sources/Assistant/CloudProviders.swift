@@ -141,7 +141,12 @@ enum CloudRequests {
     }
 
     static func openAIChat(service: CloudService, key: String, model: String, history: [Turn], system: String) throws -> URLRequest {
-        var request = URLRequest(url: service.baseURL.appendingPathComponent("chat/completions"))
+        try openAIChat(baseURL: service.baseURL, key: key, model: model, history: history, system: system)
+    }
+
+    /// The OpenAI chat format against any compatible server (cloud, or llama-server locally).
+    static func openAIChat(baseURL: URL, key: String, model: String, history: [Turn], system: String) throws -> URLRequest {
+        var request = URLRequest(url: baseURL.appendingPathComponent("chat/completions"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
@@ -292,7 +297,7 @@ public final class CloudChatProvider: ChatProvider {
     }
 
     /// Sends `request` and calls `onText` with the cumulative reply. Returns the final text.
-    private static func stream(
+    static func stream(
         _ request: URLRequest, service: CloudService, session: URLSession,
         onText: (String) -> Void
     ) async throws -> String {
