@@ -3,28 +3,29 @@
 Projects the owner pointed to as references (2026-12-02). Look here first when stuck: how they
 solved it, and what their commit history says went wrong.
 
-Rules (CLAUDE.md): ideas from any of them; code only from permissive licences (MIT / Apache-2.0 /
-BSD), with a provenance header and an entry in THIRD_PARTY.md; never copy GPL or AGPL code; never
-use NotchNook or Droppy assets.
-Licences are read from each repo's LICENSE file; "unchecked" means not read yet.
+Rules: CLAUDE.md rule 1. Write it ourselves first. Copying or adapting is allowed from any of
+these, GPL included, but every borrowed file gets the provenance header and a THIRD_PARTY.md row:
+GPL code obliges Chirkut to ship under GPL with source once distributed, and the ledger keeps that
+choice reversible. Never use NotchNook or Droppy assets.
+Licences below come from CLAUDE.md's record; "unchecked" means nobody has read the LICENSE yet.
 
 ## Coding agents in the notch
 
 | Project | Look at it for | Licence |
 |---|---|---|
-| [Louis-CFM/coucou](https://github.com/Louis-CFM/coucou) | Phase 1 parity target: features, UI, behaviour for coding agents | unchecked |
-| [wrr-studio/OpenBar](https://github.com/wrr-studio/OpenBar) | Agent bar ideas, question answering | unchecked |
+| [Louis-CFM/coucou](https://github.com/Louis-CFM/coucou) | Phase 1 parity target: features, UI, behaviour for coding agents | MIT/BSD/Apache family (CLAUDE.md), recheck |
+| [wrr-studio/OpenBar](https://github.com/wrr-studio/OpenBar) | Agent bar ideas, question answering | GPL (CLAUDE.md) |
 | [yuuichieguchi/claude-remote-approver](https://github.com/yuuichieguchi/claude-remote-approver) | Remote approval flow for Claude Code | unchecked |
-| [nsozturk/claude-hud](https://github.com/nsozturk/claude-hud) | Usage and status display | unchecked |
-| [srisanthosh/NotchBar](https://github.com/srisanthosh/NotchBar) | Notch bar for agents | unchecked |
+| [nsozturk/claude-hud](https://github.com/nsozturk/claude-hud) | Usage and status display | MIT/BSD/Apache family (CLAUDE.md), recheck |
+| [srisanthosh/NotchBar](https://github.com/srisanthosh/NotchBar) | Notch bar for agents | GPL (CLAUDE.md) |
 
 ## Notch shells and modules
 
 | Project | Look at it for | Licence |
 |---|---|---|
-| [TheBoredTeam/boring.notch](https://github.com/TheBoredTeam/boring.notch) | Notch panel, music, hover behaviour | unchecked |
-| [Ebullioscopic/Atoll](https://github.com/Ebullioscopic/Atoll) | Dynamic-island style modules | unchecked |
-| [jackson-storm/dynamicnotch](https://github.com/jackson-storm/dynamicnotch) | Notch animations and layout | unchecked |
+| [TheBoredTeam/boring.notch](https://github.com/TheBoredTeam/boring.notch) | Notch panel, music, hover behaviour | GPL (CLAUDE.md) |
+| [Ebullioscopic/Atoll](https://github.com/Ebullioscopic/Atoll) | Dynamic-island style modules | GPL (CLAUDE.md) |
+| [jackson-storm/dynamicnotch](https://github.com/jackson-storm/dynamicnotch) | Notch animations and layout | GPL (CLAUDE.md) |
 | [Laxman824/OpenNotch](https://github.com/Laxman824/OpenNotch) | Voice, Mac control (AX + OCR) for Phases 3 and 4 | unchecked |
 | [mediar-ai/fazm](https://github.com/mediar-ai/fazm) | Mac control and assistant ideas | unchecked |
 
