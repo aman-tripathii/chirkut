@@ -8,7 +8,8 @@ A notch companion for macOS. One island at the top of your screen for:
 - **An AI assistant.** Type or talk to it. It runs on models you download to your Mac, or on your
   own API keys, and it can drive your Mac and, through the companion extension, Chrome.
 
-Status: **phase 1 started.** The island draws and expands on hover. Nothing else works yet.
+Status: **phase 1 feature-complete.** Agent sessions, approvals, questions, usage and now
+playing work; signing and notarization wait on an Apple Developer account.
 See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Requirements
@@ -22,7 +23,12 @@ See [docs/ROADMAP.md](docs/ROADMAP.md).
 swift build          # compile
 scripts/test.sh      # unit tests (swift test, retrying the CLT macro-plugin flake)
 swift run Chirkut    # launch; quit from the bird icon in the menu bar
+scripts/package.sh   # dist/Chirkut.app and dist/Chirkut-<version>.dmg (ad-hoc signed)
 ```
+
+Signed and notarized builds: set `CHIRKUT_SIGN_IDENTITY` (a Developer ID Application identity)
+and `CHIRKUT_NOTARY_PROFILE` (from `xcrun notarytool store-credentials`) before
+`scripts/package.sh`.
 
 ## Layout
 

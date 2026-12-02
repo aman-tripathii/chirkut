@@ -68,7 +68,17 @@ The smallest useful app, and the feature nobody else combines with a local assis
       Compact: note and equalizer beside the cutout when no agent is showing; open: title, artist,
       app icon, previous / play-pause / next. Automation permission asked once per player.
       Follow-up: browser and other players via mediaremote-adapter (BSD-3) behind a fallback
-- [ ] 1.13 App bundle, signing, notarization, Sparkle; first DMG
+- [x] 1.13a App bundle and DMG without Xcode: `scripts/package.sh` (release arm64 build,
+      Info.plist with the Automation usage text, hardened runtime with only the Apple Events
+      entitlement, hook and CLI inside, generated placeholder icon, ad-hoc signing, DMG with an
+      Applications link). Verified: launches via LaunchServices, socket 0600, bundled hook
+      round-trips. Gatekeeper rejects it on other Macs until 1.13b
+- [ ] 1.13b Developer ID signing and notarization: needs an Apple Developer account ($99/yr).
+      Then `CHIRKUT_SIGN_IDENTITY="Developer ID Application: ..." CHIRKUT_NOTARY_PROFILE=...
+      scripts/package.sh`; no code change
+- [ ] 1.13c Sparkle updates: needs a host for the appcast and an EdDSA key; decide hosting first
+- [ ] 1.13d Settle the bundle id (now `app.chirkut.Chirkut`) and replace the placeholder icon
+      before the first public release
 
 ## Phase 2: models and the chat panel
 

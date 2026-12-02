@@ -1,0 +1,78 @@
+#!/bin/sh
+# Builds dist/Chirkut.app and dist/Chirkut-<version>.dmg.
+#
+#   scripts/package.sh
+#
+# Environment:
+#   CHIRKUT_SIGN_IDENTITY   codesign identity, e.g. "Developer ID Application: Name (TEAMID)".
+#                           Default "-" (ad-hoc): runs on this Mac; Gatekeeper warns elsewhere.
+#   CHIRKUT_NOTARY_PROFILE  notarytool keychain profile (xcrun notarytool store-credentials).
+#                           When set, the DMG is notarized and stapled. Needs a Developer ID.
+#   CHIRKUT_BUNDLE_ID       default app.chirkut.Chirkut. Permissions and settings are tied to it:
+#                           settle it before the first public release.
+set -eu
+cd "$(dirname "$0")/.."
+
+VERSION=$(cat VERSION)
+BUILD=$(git rev-list --count HEAD)
+BUNDLE_ID=${CHIRKUT_BUNDLE_ID:-app.chirkut.Chirkut}
+IDENTITY=${CHIRKUT_SIGN_IDENTITY:--}
+NOTARY_PROFILE=${CHIRKUT_NOTARY_PROFILE:-}
+
+if [ -n "$NOTARY_PROFILE" ] && [ "$IDENTITY" = "-" ]; then
+    echo "error: notarization needs a Developer ID (set CHIRKUT_SIGN_IDENTITY)" >&2
+    exit 1
+fi
+
+DIST=dist
+APP="$DIST/Chirkut.app"
+DMG="$DIST/Chirkut-$VERSION.dmg"
+
+echo "==> Building release (arm64)"
+swift build -c release --arch arm64 >/dev/null
+BIN=$(swift build -c release --arch arm64 --show-bin-path)
+
+echo "==> Assembling $APP"
+rm -rf "$DIST"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp "$BIN/Chirkut" "$BIN/chirkut-hook" "$BIN/chirkut-cli" "$APP/Contents/MacOS/"
+sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/" -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" \
+    packaging/Info.plist > "$APP/Contents/Info.plist"
+plutil -lint "$APP/Contents/Info.plist" >/dev/null
+printf 'APPL????' > "$APP/Contents/PkgInfo"
+
+echo "==> Icon"
+swift scripts/make-icon.swift "$DIST/AppIcon.iconset"
+iconutil -c icns "$DIST/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
+rm -rf "$DIST/AppIcon.iconset"
+
+echo "==> Signing ($([ "$IDENTITY" = "-" ] && echo ad-hoc || echo "$IDENTITY"))"
+TIMESTAMP="--timestamp"
+[ "$IDENTITY" = "-" ] && TIMESTAMP=""
+# Inside out: helpers first, then the bundle (which seals them).
+for helper in chirkut-hook chirkut-cli; do
+    codesign --force --options runtime $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/MacOS/$helper"
+done
+codesign --force --options runtime $TIMESTAMP --entitlements packaging/Chirkut.entitlements \
+    --sign "$IDENTITY" "$APP"
+codesign --verify --strict --deep "$APP"
+
+echo "==> Disk image"
+STAGE="$DIST/dmg"
+mkdir -p "$STAGE"
+cp -R "$APP" "$STAGE/"
+ln -s /Applications "$STAGE/Applications"
+hdiutil create -quiet -volname "Chirkut" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+rm -rf "$STAGE"
+hdiutil verify -quiet "$DMG"
+[ "$IDENTITY" != "-" ] && codesign --force $TIMESTAMP --sign "$IDENTITY" "$DMG"
+
+if [ -n "$NOTARY_PROFILE" ]; then
+    echo "==> Notarizing (this waits for Apple)"
+    xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$DMG"
+fi
+
+echo "==> Done"
+echo "    $APP  ($VERSION build $BUILD, $BUNDLE_ID)"
+echo "    $DMG  ($(du -h "$DMG" | cut -f1))"

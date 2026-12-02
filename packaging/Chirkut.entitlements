@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!--
+  Hardened runtime entitlements. Keep this list minimal: each entry is an exception to the
+  hardened runtime and is reviewed at notarization.
+  - apple-events: AppleScript to Music and Spotify for now playing (MediaKit). Without it the
+    hardened runtime blocks every Apple Event.
+  Not sandboxed (see docs/PRODUCT.md, Distribution): the hook socket, Accessibility control and
+  screen reading need an unsandboxed app.
+-->
+<dict>
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+</dict>
+</plist>

@@ -17,3 +17,6 @@ Models/
 .env
 *.p12
 *.mobileprovision
+
+# Packaging output
+dist/
