@@ -84,6 +84,8 @@ struct NotchView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 10)
                     .transition(.opacity)
+            } else if state.fullscreen {
+                EmptyView()
             } else if let headline = state.items.headlineStatus {
                 compactContent(headline)
                     .frame(height: restingHeight)

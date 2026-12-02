@@ -57,6 +57,8 @@ public final class NotchState {
     public internal(set) var launchWorktree = false
     public internal(set) var launchPrompt = ""
 
+    /// A fullscreen app covers the island's screen: no hover opening, no side wings.
+    public internal(set) var fullscreen = false
     /// The row whose Compact button was pressed once and now asks to confirm.
     public internal(set) var compactArmedID: String?
     /// Safe requests that can be allowed together, and whether their review list is open.
@@ -443,6 +445,15 @@ public final class NotchController {
                 }
             })
         }
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
+            keyObservers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                // The window list settles a moment after a Space switch or the fullscreen animation.
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .milliseconds(700))
+                    self?.refreshFullscreen()
+                }
+            })
+        }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -608,10 +619,45 @@ public final class NotchController {
         }
     }
 
-    private func setHovering(_ hovering: Bool) {
-        if isHovering && !hovering { state.pinnedOpen = false }
-        isHovering = hovering
-        refreshMode()
+    /// Hover timing from the reference research (OpenNotch, boring.notch): a short dwell before
+    /// opening, so passing through the menu bar does not pop the island, and a grace period
+    /// before closing, so overshooting its edge does not snap it shut.
+    public static var hoverOpenDelay: Duration = .milliseconds(250)
+    public static var hoverCloseDelay: Duration = .milliseconds(600)
+    private var hoverTask: Task<Void, Never>?
+    private var pointerInside = false
+
+    func setHovering(_ hovering: Bool) {
+        pointerInside = hovering
+        hoverTask?.cancel()
+        if hovering {
+            // Over a fullscreen app the island stays shut on hover; alerts still peek.
+            guard !state.fullscreen, !isHovering else { return }
+            hoverTask = Task { [weak self] in
+                try? await Task.sleep(for: Self.hoverOpenDelay)
+                guard !Task.isCancelled, let self, self.pointerInside else { return }
+                self.isHovering = true
+                self.refreshMode()
+            }
+        } else {
+            guard isHovering else { return }
+            hoverTask = Task { [weak self] in
+                try? await Task.sleep(for: Self.hoverCloseDelay)
+                guard !Task.isCancelled, let self, !self.pointerInside else { return }
+                self.isHovering = false
+                self.state.pinnedOpen = false
+                self.refreshMode()
+            }
+        }
+    }
+
+    /// Re-checks whether a fullscreen app covers the island's screen.
+    func refreshFullscreen() {
+        guard let screen = NSScreen.islandScreen else { return }
+        let fullscreen = FullscreenDetector.frontAppIsFullscreen(on: screen)
+        guard fullscreen != state.fullscreen else { return }
+        state.fullscreen = fullscreen
+        applyFrame()
     }
 
     /// Open while hovered or peeking; resting otherwise. A waiting prompt does not hold it open.
@@ -707,7 +753,7 @@ public final class NotchController {
         guard let geometry = state.geometry else { return nil }
         switch state.mode {
         case .resting:
-            return state.items.isEmpty && state.media == nil
+            return state.items.isEmpty && state.media == nil || state.fullscreen
                 ? geometry.restingFrame
                 : geometry.compactFrame(sideWidth: Self.sideSlotWidth)
         case .expanded:

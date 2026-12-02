@@ -82,6 +82,8 @@ swift run Chirkut     launch the app
   build cache is corrupt: `rm -rf .build` (regenerated) fixes it.
 - Keep one `@Suite` per test file. A file with four suites failed every time with the
   TestingMacros error while each suite compiled alone; splitting it fixed it.
+- Also seen crashing it: a `@Suite` with a trait (`.serialized`) together with an `init()`. Set
+  shared state in a helper called from each test instead.
 - In `#expect`, compare `CGFloat` against `CGFloat(...)`, not a bare integer sum: the sum was
   typed `Int` and `238.0 == 238` evaluated to false.
 

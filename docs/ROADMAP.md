@@ -214,6 +214,10 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
 - [x] Media: refresh on `com.spotify.client.PlaybackStateChanged` / `com.apple.Music.playerInfo`,
       poll only every 15 s, progress bar moves on between readings
 - [x] Get started opens by itself only on the very first launch
+- [x] Hover: 0.25 s dwell to open, 0.6 s grace to close; alerts still open at once
+- [x] Fullscreen apps: no hover opening and no side wings (window-list bounds, no permission);
+      approvals still peek
+- [ ] Display picker and screens without a notch (drawn notch or none)
 - [x] Keyboard only while typing (Atoll a2638a4): the front app is remembered when the island
       takes the keyboard and gets it back on Escape, Send, Start, a typed answer closing, or
       switching to a tab that does not type
