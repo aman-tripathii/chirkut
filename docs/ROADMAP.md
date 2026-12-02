@@ -173,7 +173,10 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
 - [x] Music tab with progress and times; resting wing shows the app icon and state dot
 - [x] Question cards size to their content (long questions no longer hide the chips)
 - [x] A question arriving as a permission request reads "Waiting for your answer"
-- [ ] Calendar tab on EventKit (needs the Calendar usage string and permission)
+- [x] Calendar tab on EventKit, read only: today and the week strip, next 7 days grouped by day,
+      "in 12 min" / "Now" labels, Join for Meet, Zoom, Teams, Webex and FaceTime links, declined
+      events hidden; asks for access in the tab, links to Privacy Settings when denied
+- [ ] Calendar: peek the island a few minutes before a meeting with a Join button
 - [ ] Hide tabs from Settings (controller support is in, UI is not)
 - [ ] Agents layout closer to the reference: checklist beside the waiting card, reply after Done
 - [ ] Music artwork; a "Claude finished" banner style

@@ -56,15 +56,3 @@ struct IslandSettingsView: View {
         .font(.system(size: 12))
     }
 }
-
-/// Calendar comes next (EventKit, with the Calendar permission explained first).
-struct CalendarPlaceholder: View {
-    var body: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "calendar").font(.system(size: 22)).foregroundStyle(.white.opacity(0.4))
-            Text("Your upcoming events will show here.")
-                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}

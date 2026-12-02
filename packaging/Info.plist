@@ -28,6 +28,9 @@
     <!-- Shown when macOS asks to let Chirkut control Music or Spotify (now playing). -->
     <key>NSAppleEventsUsageDescription</key>
     <string>Chirkut shows what is playing in Music or Spotify and lets you play, pause and skip from the notch.</string>
+    <!-- Shown when Chirkut asks to read the calendar (Calendar tab). Read only. -->
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Chirkut shows your upcoming events and meeting links in the notch. It only reads your calendar and never changes it.</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 Aman Tripathi</string>
 </dict>

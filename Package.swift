@@ -15,7 +15,12 @@ let package = Package(
         // The menu-bar app. Composition root only: wires modules together, holds no feature logic.
         .executableTarget(
             name: "Chirkut",
-            dependencies: ["NotchShell", "AgentBridge", "MediaKit", "Assistant"]
+            dependencies: ["NotchShell", "AgentBridge", "MediaKit", "Assistant", "CalendarKit"],
+            // Privacy usage strings for the bare debug binary; see packaging/Embedded-Info.plist.
+            linkerSettings: [.unsafeFlags([
+                "-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
+                "-Xlinker", Context.packageDirectory + "/packaging/Embedded-Info.plist",
+            ])]
         ),
 
         // The command agents' hooks run. Tiny, fails open, see Sources/chirkut-hook/main.swift.
@@ -42,9 +47,13 @@ let package = Package(
         // The assistant: chat providers (Apple's on-device model first) and the conversation.
         .target(name: "Assistant"),
 
+        // Upcoming events through EventKit, read only.
+        .target(name: "CalendarKit"),
+
         .testTarget(name: "NotchShellTests", dependencies: ["NotchShell"]),
         .testTarget(name: "AgentBridgeTests", dependencies: ["AgentBridge"]),
         .testTarget(name: "MediaKitTests", dependencies: ["MediaKit"]),
         .testTarget(name: "AssistantTests", dependencies: ["Assistant"]),
+        .testTarget(name: "CalendarKitTests", dependencies: ["CalendarKit"]),
     ]
 )

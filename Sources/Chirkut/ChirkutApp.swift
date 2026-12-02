@@ -1,3 +1,4 @@
+import CalendarKit
 import AgentBridge
 import AppKit
 import Assistant
@@ -76,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let sessions = SessionStore()
     lazy var attention = AttentionPresenter(notch: notch)
     let providers = ProviderSettings()
+    let calendar = CalendarStore()
     private lazy var chatStore = ChatStore(provider: providers.makeProvider())
 
     private let approvals = ApprovalQueue()
@@ -178,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Everything lives in the island (docs/ISLAND-V2.md): chat and settings are tabs.
         notch.setTabContent(.chat, AnyView(ChatView(store: chatStore, providers: providers, inIsland: true)))
         notch.setTabContent(.settings, AnyView(IslandSettingsView(app: self)))
-        notch.setTabContent(.calendar, AnyView(CalendarPlaceholder()))
+        notch.setTabContent(.calendar, AnyView(CalendarTab(store: calendar)))
         UserDefaults.standard.register(defaults: [Self.shortcutsKey: true])
         applyShortcuts()
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }

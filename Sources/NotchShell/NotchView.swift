@@ -360,8 +360,9 @@ private struct CompactIcon: View {
 
 /// Presses down on click (docs/DESIGN.md, Motion). A ButtonStyle reads the press itself, so no
 /// view state is needed.
-struct PressScaleStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
+public struct PressScaleStyle: ButtonStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.94 : 1)
             .opacity(configuration.isPressed ? 0.8 : 1)
