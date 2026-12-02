@@ -43,6 +43,12 @@ struct ChirkutApp: App {
             ))
             .help("Off: Claude's questions and plans appear in your terminal or editor, and the notch only tells you one is waiting.")
             .accessibilityIdentifier("menu-answer-questions")
+            Toggle("Keyboard shortcuts (⌃⌥)", isOn: Binding(
+                get: { UserDefaults.standard.bool(forKey: AppDelegate.shortcutsKey) },
+                set: { UserDefaults.standard.set($0, forKey: AppDelegate.shortcutsKey); appDelegate.applyShortcuts() }
+            ))
+            .help("⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open/close · ⌃⌥1-4 pick · ⌃⌥Return main button · ⌃⌥M mute")
+            .accessibilityIdentifier("menu-shortcuts")
             Toggle("Sounds", isOn: Binding(
                 get: { appDelegate.attention.soundsEnabled },
                 set: { appDelegate.attention.soundsEnabled = $0 }
@@ -63,6 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// so holding it in the notch hides it from the terminal. Permissions are unaffected: Claude
     /// Code shows its own dialog alongside the card.
     nonisolated static let answerQuestionsKey = "prompts.answerQuestionsInNotch"
+    nonisolated static let shortcutsKey = "shortcuts.enabled"
+    private let hotKeys = HotKeys()
 
     private let notch = NotchController()
     private let sessions = SessionStore()
@@ -168,6 +176,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         notch.onMediaAction = { [weak self] action in self?.handleMedia(action) }
+        UserDefaults.standard.register(defaults: [Self.shortcutsKey: true])
+        applyShortcuts()
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
         // Every 2 s, and only for players that are already running (never launches one).
         mediaTask = Task { [weak self] in
@@ -184,6 +194,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // gracefully. Surfacing it in the island comes with the attention work (roadmap 1.10).
             Self.log.error("hook server failed to start: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// Registers or drops the ⌃⌥ shortcuts to match the menu toggle.
+    func applyShortcuts() {
+        guard UserDefaults.standard.bool(forKey: Self.shortcutsKey) else {
+            hotKeys.unregister()
+            return
+        }
+        var shortcuts: [HotKeys.Shortcut] = [
+            .init(keyCode: HotKeys.Key.a) { [notch] in notch.revealWaiting() },
+            .init(keyCode: HotKeys.Key.t) { [sessions] in
+                // The session that needs the user most (ordered: waiting first, then working).
+                if let session = sessions.tracker.ordered.first { TerminalController.focus(session.origin) }
+            },
+            .init(keyCode: HotKeys.Key.space) { [notch] in notch.toggleOpen() },
+            .init(keyCode: HotKeys.Key.returnKey) { [notch] in notch.pressPrimary() },
+            .init(keyCode: HotKeys.Key.m) { [weak self] in
+                guard let self else { return }
+                attention.soundsEnabled.toggle()
+                notch.flash(attention.soundsEnabled ? "Sounds on" : "Sounds muted")
+            },
+        ]
+        for (index, key) in HotKeys.Key.digits.enumerated() {
+            shortcuts.append(.init(keyCode: key) { [notch] in notch.pickNumbered(index + 1) })
+        }
+        hotKeys.register(shortcuts)
     }
 
     private func refreshMedia() {

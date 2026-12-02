@@ -87,6 +87,59 @@ public final class NotchController {
         applyFrame()
     }
 
+    // MARK: Keyboard (global shortcuts)
+
+    /// Opens the island on whatever waits, or the session list.
+    public func revealWaiting() { peek(for: .seconds(10)) }
+
+    /// Opens the island if it is resting, closes it if it is open.
+    public func toggleOpen() {
+        if state.mode == .expanded {
+            peekUntil = nil
+            peekTask?.cancel()
+            state.replyingItemID = nil
+            state.diffItemID = nil
+            refreshMode()
+        } else {
+            peek(for: .seconds(15))
+        }
+    }
+
+    /// Picks option `number` (1-based) on the first question card, in its first unanswered
+    /// question. Returns false when there is no such option.
+    @discardableResult
+    public func pickNumbered(_ number: Int) -> Bool {
+        guard let prompt = state.prompts.first(where: { !$0.choices.isEmpty }) else { return false }
+        let selections = state.selection(for: prompt)
+        let custom = state.customAnswers[prompt.id] ?? [:]
+        let group = prompt.choices.indices.first { index in
+            (selections.indices.contains(index) ? selections[index].isEmpty : true) && (custom[index] ?? "").isEmpty
+        } ?? 0
+        guard prompt.choices[group].options.indices.contains(number - 1) else { return false }
+        peek(for: .seconds(8))
+        pick(promptID: prompt.id, group: group, option: number - 1)
+        return true
+    }
+
+    /// Presses the first card's primary button, only if it is enabled: a long command still
+    /// needs "Show all" first, and a question still needs its answers.
+    @discardableResult
+    public func pressPrimary() -> Bool {
+        guard let prompt = state.prompts.first,
+              let action = prompt.actions.first(where: { $0.role == .primary }),
+              isEnabled(action, in: prompt)
+        else { return false }
+        act(promptID: prompt.id, actionID: action.id)
+        return true
+    }
+
+    func isEnabled(_ action: IslandPrompt.Action, in prompt: IslandPrompt) -> Bool {
+        let complete = !action.needsCompleteSelection
+            || prompt.isComplete(state.selection(for: prompt), custom: state.customAnswers[prompt.id] ?? [:])
+        let gated = prompt.gatedUntilShown && !state.isShownInFull(prompt)
+        return complete && !(action.needsFullView && gated)
+    }
+
     func toggleDiff(itemID: String) {
         state.diffItemID = state.diffItemID == itemID ? nil : itemID
         refreshMode()

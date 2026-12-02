@@ -129,10 +129,13 @@ Batch B (next, by visibility):
       unchanged lines stay context; Write and MultiEdit too), with Open file
 - [x] Question card: an "Other…" chip per question opens a typed answer, which wins for that
       question; a single question submits on Enter
-- [ ] Question card: digit-key shortcuts
+- [x] Question card: numbered chips; ⌃⌥1-4 pick in the first unanswered question
 - [x] "Answered in VS Code" note (the session's app name) when a card closes because a tool ran,
       the turn ended, or the registry stopped waiting; a newer request is not counted
-- [ ] Global shortcuts: jump to the waiting card, jump to terminal, switch session, mute
+- [x] Global shortcuts (Carbon hot keys, no Accessibility or Input Monitoring needed), all ⌃⌥:
+      A waiting card, T most urgent session's terminal, Space open / close, 1-4 pick an option,
+      Return the card's main button (only when enabled, so the full-command gate holds), M mute.
+      Menu toggle. Session switching left out: rows are one click away
 - [x] Island feel, part 1: cards peek open on arrival (8 s), a countdown bar shows the time left,
       a thin tinted edge marks the kind (orange approval, cyan question / plan), spring motion
 - [ ] Island feel, part 2: error state (red) from StopFailure, fold timing review

@@ -609,7 +609,8 @@ private struct PromptCard: View {
                         .textSelection(.enabled)
                     FlowLayout(spacing: 6) {
                         ForEach(Array(group.options.enumerated()), id: \.offset) { optionIndex, option in
-                            chip(option, selected: isSelected(groupIndex, optionIndex)) {
+                            chip(option, selected: isSelected(groupIndex, optionIndex),
+                                 number: optionIndex < 4 ? optionIndex + 1 : nil) {
                                 onPick(prompt.id, groupIndex, optionIndex)
                             }
                             .accessibilityIdentifier("prompt-option-\(groupIndex)-\(optionIndex)")
@@ -642,16 +643,24 @@ private struct PromptCard: View {
         selections.indices.contains(group) && selections[group].contains(option)
     }
 
-    private func chip(_ option: IslandPrompt.ChoiceGroup.Option, selected: Bool, tap: @escaping () -> Void) -> some View {
+    private func chip(_ option: IslandPrompt.ChoiceGroup.Option, selected: Bool, number: Int? = nil,
+                      tap: @escaping () -> Void) -> some View {
         Button(action: tap) {
-            Text(option.label)
-                .font(.system(size: 12, weight: selected ? .semibold : .regular))
-                .foregroundStyle(selected ? .black : .white)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(selected ? .white : .white.opacity(0.15)))
+            HStack(spacing: 6) {
+                if let number {
+                    Text("\(number)")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(selected ? Color.black.opacity(0.5) : Color.white.opacity(0.4))
+                }
+                Text(option.label)
+                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.black : Color.white)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(selected ? Color.white : Color.white.opacity(0.15)))
         }
         .buttonStyle(PressScaleStyle())
         .help(option.detail ?? option.label)
