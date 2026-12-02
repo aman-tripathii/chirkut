@@ -10,8 +10,22 @@ struct ChirkutApp: App {
 
     var body: some Scene {
         MenuBarExtra("Chirkut", systemImage: "bird.fill") {
+            let claude = appDelegate.claudeCode
+            Text(claude.statusText)
+            if let error = claude.lastError {
+                Text(error)
+            }
+            if claude.isConnected {
+                Button("Disconnect Claude Code") { claude.disconnect() }
+                    .accessibilityIdentifier("menu-disconnect-claude-code")
+            } else {
+                Button("Connect Claude Code") { claude.connect() }
+                    .accessibilityIdentifier("menu-connect-claude-code")
+            }
+            Divider()
             Button("Quit Chirkut") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
+                .accessibilityIdentifier("menu-quit")
         }
     }
 }
@@ -21,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     nonisolated private static let log = Logger(subsystem: "app.chirkut", category: "hooks")
 
     private let notch = NotchController()
+    let claudeCode = ClaudeCodeConnection()
 
     /// Until the approval cards land (roadmap 1.8), every event gets "no decision", so agents keep
     /// showing their own prompts. Only the event type is logged: never tool input, paths or prompts.
@@ -33,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Menu-bar only: no Dock icon, no app switcher entry.
         NSApp.setActivationPolicy(.accessory)
         notch.start()
+        claudeCode.refreshBinaryIfConnected()
 
         do {
             try hookServer.start()

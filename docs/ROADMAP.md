@@ -18,8 +18,11 @@ The smallest useful app, and the feature nobody else combines with a local assis
       socket directory others can access, 570 s timeout, always exits 0
 - [ ] 1.5a Live checks once 1.6 installs the hook (from claude-code-hooks.md): no-output fallback,
       timeout fallback, VS Code and desktop app, multi-select answers
-- [ ] 1.6 Hook installer: surgical edit of `~/.claude/settings.json` with backup, marker and
-      uninstall (CLAUDE.md rule 5)
+- [x] 1.6 Hook installer: order-preserving JSON (`OrderedJSON`), refuse unparseable or odd
+      shapes, timestamped backup (never overwritten), atomic write through symlinks, mode kept,
+      idempotent, exact uninstall. Hook binary copied to Application Support. Menu: Connect /
+      Disconnect Claude Code. `chirkut-cli hooks status|preview|install|uninstall`. 19 tests;
+      backup, refusal and symlink guarantees mutation-tested
 - [ ] 1.7 Session list: state from `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`
 - [ ] 1.8 Approval card: command or diff, Allow / Deny / Always allow, risky-command highlight
 - [ ] 1.9 Question card: AskUserQuestion options; plan approval

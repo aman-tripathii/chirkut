@@ -9,6 +9,7 @@ let package = Package(
     products: [
         .executable(name: "Chirkut", targets: ["Chirkut"]),
         .executable(name: "chirkut-hook", targets: ["chirkut-hook"]),
+        .executable(name: "chirkut-cli", targets: ["chirkut-cli"]),
     ],
     targets: [
         // The menu-bar app. Composition root only: wires modules together, holds no feature logic.
@@ -20,6 +21,12 @@ let package = Package(
         // The command agents' hooks run. Tiny, fails open, see Sources/chirkut-hook/main.swift.
         .executableTarget(
             name: "chirkut-hook",
+            dependencies: ["AgentBridge"]
+        ),
+
+        // Developer and support tool: hook status, preview, install, uninstall.
+        .executableTarget(
+            name: "chirkut-cli",
             dependencies: ["AgentBridge"]
         ),
 
