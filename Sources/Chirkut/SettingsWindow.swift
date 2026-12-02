@@ -153,6 +153,10 @@ struct AgentConnectionRow: View {
             Spacer()
             switch connection.status {
             case .installed:
+                if connection.needsCodexTrust {
+                    Button("Open Codex") { connection.openCodex() }
+                        .accessibilityIdentifier("open-codex")
+                }
                 Button("Disconnect") { connection.disconnect() }
             case .partial:
                 Button("Update") { connection.connect() }
@@ -188,7 +192,7 @@ private struct AgentsPane: View {
         agentBox(app.claudeCode,
                  note: "Connecting adds Chirkut's hooks to ~/.claude/settings.json and keeps a backup. Disconnecting removes only Chirkut's entries.")
         agentBox(app.codex,
-                 note: "Connecting adds Chirkut's hooks to ~/.codex/hooks.json and keeps a backup. Codex runs a new hook only after you trust it: in Codex, type /hooks and trust Chirkut's entries. Codex takes Allow or Deny from the notch; there is no Always allow, and its own prompt still works.")
+                 note: "Connecting adds Chirkut's hooks to ~/.codex/hooks.json and keeps a backup. Codex runs a new hook only after you trust it (Settings, Hooks in the Codex app, or /hooks in the terminal). Codex takes Allow or Deny from the notch; there is no Always allow, and its own prompt still works.")
     }
 
     private func agentBox(_ connection: AgentConnection, note: String) -> some View {
@@ -198,6 +202,12 @@ private struct AgentsPane: View {
                 AgentConnectionRow(connection: connection)
                 if let error = connection.lastError {
                     Text(error).font(.caption).foregroundStyle(.orange)
+                }
+                if connection.needsCodexTrust {
+                    Label("One more step: in Codex, open Settings, then Hooks, then User config, and click Trust all. Codex runs a hook only after you trust it. Chirkut checks every few seconds and turns this row to connected.",
+                          systemImage: "exclamationmark.circle")
+                        .font(.callout).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(note)
                     .font(.caption).foregroundStyle(.secondary)

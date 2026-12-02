@@ -149,7 +149,13 @@ Batch C:
 - [x] Codex through its own hooks (v0.169, docs/research/codex-hooks.md): sessions, steps,
       patches, Allow / Deny cards, finish banner; `~/.codex/hooks.json`, trusted by the user in
       Codex with /hooks; replies reshaped to the bare allow / deny Codex accepts
-- [ ] Live check: connect Codex, trust in /hooks, approve a command from the notch
+- [x] Live: Codex connected and trusted in the desktop app (Settings > Hooks > Trust all);
+      a Codex session showed in the notch with its answer
+- [x] Codex trust status, read only: Chirkut recomputes Codex's hook hash and reads
+      `hooks.state` in config.toml; the row says "trust the hooks in Codex" until then, with
+      Open Codex and the steps; one notch reminder, then "Codex connected"
+- [x] Usage meters survive a restart (kept until their window resets, age shown when stale)
+- [ ] Live check: approve a Codex command from the notch
 - [ ] Codex questions and plans (hooks cannot answer them; needs the app-server socket)
 - [ ] Gemini CLI, Antigravity, Copilot CLI, OpenCode through the same `--agent` tag
 - [ ] Permission queue with a risk-gated "Allow all" (reuses RiskClassifier), every use logged

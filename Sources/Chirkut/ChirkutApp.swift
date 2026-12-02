@@ -123,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         sessions.onGaugesChange = { [notch] gauges in notch.setGauges(gauges) }
+        sessions.publishGauges()
         notch.onItemTap = { [sessions] sessionID in
             TerminalController.focus(sessions.origin(of: sessionID))
         }
@@ -172,12 +173,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Every 10 s: cheap (one kill(pid, 0) per session) and makes a closed terminal's session
         // disappear quickly.
-        pruneTask = Task { [sessions] in
+        pruneTask = Task { [sessions, codex] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(10))
                 sessions.prune()
+                // Two small file reads: notices the moment the user trusts the hooks in Codex.
+                if codex.isConnected { codex.refresh() }
             }
         }
+        codex.onRefresh = { [weak self] in self?.codexTrustChanged() }
+        codex.refresh()
 
         notch.onMediaAction = { [weak self] action in self?.handleMedia(action) }
         // Everything lives in the island (docs/ISLAND-V2.md): chat and settings are tabs.
@@ -186,6 +191,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.setTabContent(.calendar, AnyView(CalendarTab(store: calendar)))
         notch.onBannerAction = { [weak self] bannerID, actionID in
             guard let self, !self.meetings.handle(bannerID: bannerID, actionID: actionID) else { return }
+            if bannerID == Self.codexTrustBanner {
+                if actionID == Self.openCodexAction { self.codex.openCodex() }
+                return
+            }
             guard let itemID = IslandBanner.finishedItemID(bannerID: bannerID) else { return }
             switch actionID {
             case IslandBanner.replyAction:
@@ -219,6 +228,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func openTab(_ tab: IslandTab) { notch.open(tab: tab) }
+
+    static let codexTrustBanner = "codex-trust"
+    static let openCodexAction = "open-codex"
+    /// Whether the "trust the hooks" reminder has shown since the hooks last needed trust.
+    private var remindedCodexTrust = false
+
+    /// One reminder while Codex's hooks wait for trust (Codex never runs them before), and a
+    /// short note once they are trusted.
+    private func codexTrustChanged() {
+        if codex.needsCodexTrust {
+            guard !remindedCodexTrust else { return }
+            remindedCodexTrust = true
+            notch.showBanner(IslandBanner(
+                id: Self.codexTrustBanner, symbol: "checkmark.shield",
+                title: "Codex: one more step",
+                subtitle: "In Codex: Settings, Hooks, User config, Trust all",
+                tint: .soon,
+                actions: [.init(id: Self.openCodexAction, label: "Open Codex", isPrimary: true)],
+                until: Date().addingTimeInterval(60)
+            ))
+        } else if remindedCodexTrust, codex.isConnected {
+            remindedCodexTrust = false
+            notch.flash("Codex connected")
+        }
+    }
 
     private lazy var settingsWindow = SettingsWindowController(app: self)
 

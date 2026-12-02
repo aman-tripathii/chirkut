@@ -17,7 +17,14 @@ Source: the openai/codex repository at tag `rust-v0.169.0`, read directly. Insta
 A user hook runs only when it is trusted: its hash must match `trusted_hash` in the hook state
 (`hooks/src/engine/discovery.rs`, `hook_trust_status`). Untrusted or modified hooks are listed
 but skipped. The user trusts them in Codex with `/hooks`. **Chirkut never writes trust state**:
-that review step is Codex's protection, and the user owns it.
+that review step is Codex's protection, and the user owns it. The desktop app has the same
+review under Settings > Hooks > User config (Trust all).
+
+Chirkut can still *read* whether its hooks are trusted: the key is
+`<hooks.json path>:<event label>:<group>:<handler>` and the hash is `sha256:` + hex SHA-256 of the
+sorted compact JSON `{event_name, matcher?, hooks: [{type, command, timeout, async}]}`
+(`hook_hash` + `config/src/fingerprint.rs` `version_for_toml`). Verified 2026-12-02: all five
+recomputed hashes matched the entries Codex wrote on the owner's Mac.
 
 ## Events
 

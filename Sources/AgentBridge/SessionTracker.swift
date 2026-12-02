@@ -87,6 +87,15 @@ public struct SessionTracker: Equatable, Sendable {
     /// The account's plan windows, from the most recent status line that carried them.
     public private(set) var fiveHour: RateWindow?
     public private(set) var sevenDay: RateWindow?
+    /// When Claude Code last reported the windows (they only arrive with its status line).
+    public private(set) var ratesUpdatedAt: Date?
+
+    /// Puts back windows saved from an earlier run; ones that have already reset are dropped.
+    public mutating func restoreRates(fiveHour: RateWindow?, sevenDay: RateWindow?, updatedAt: Date?, now: Date) {
+        self.fiveHour = fiveHour.flatMap { $0.resetsAt > now ? $0 : nil }
+        self.sevenDay = sevenDay.flatMap { $0.resetsAt > now ? $0 : nil }
+        ratesUpdatedAt = (self.fiveHour ?? self.sevenDay) == nil ? nil : updatedAt
+    }
 
     static let promptLength = 60
     public static let maxSteps = 8
@@ -145,6 +154,7 @@ public struct SessionTracker: Equatable, Sendable {
             if session.cwd == nil { session.cwd = snapshot.currentDir }
             if let window = snapshot.fiveHour { fiveHour = window }
             if let window = snapshot.sevenDay { sevenDay = window }
+            if snapshot.fiveHour != nil || snapshot.sevenDay != nil { ratesUpdatedAt = now }
         }
         session.lastActivity = now
 

@@ -13,6 +13,33 @@ final class SessionStore {
     /// Called with the plan meters whenever they change.
     var onGaugesChange: (([IslandGauge]) -> Void)?
 
+    /// The plan meters survive a restart: Claude Code reports them only with its status line, so
+    /// the last numbers are kept until their window resets.
+    static let ratesKey = "usage.rateWindows"
+
+    init() {
+        guard let saved = UserDefaults.standard.dictionary(forKey: Self.ratesKey) else { return }
+        func window(_ name: String) -> RateWindow? {
+            guard let used = saved["\(name).used"] as? Double, let resets = saved["\(name).resets"] as? Double else { return nil }
+            return RateWindow(usedPercent: used, resetsAt: Date(timeIntervalSince1970: resets))
+        }
+        tracker.restoreRates(fiveHour: window("fiveHour"), sevenDay: window("sevenDay"),
+                             updatedAt: (saved["updated"] as? Double).map(Date.init(timeIntervalSince1970:)), now: .now)
+    }
+
+    /// Publishes the restored meters once the island is listening.
+    func publishGauges() {
+        onGaugesChange?(Self.gauges(fiveHour: tracker.fiveHour, sevenDay: tracker.sevenDay, updatedAt: tracker.ratesUpdatedAt))
+    }
+
+    private func saveRates() {
+        var saved: [String: Double] = [:]
+        if let w = tracker.fiveHour { saved["fiveHour.used"] = w.usedPercent; saved["fiveHour.resets"] = w.resetsAt.timeIntervalSince1970 }
+        if let w = tracker.sevenDay { saved["sevenDay.used"] = w.usedPercent; saved["sevenDay.resets"] = w.resetsAt.timeIntervalSince1970 }
+        if let updated = tracker.ratesUpdatedAt { saved["updated"] = updated.timeIntervalSince1970 }
+        UserDefaults.standard.set(saved, forKey: Self.ratesKey)
+    }
+
     /// Where a session runs, for jumping to its window.
     func origin(of sessionID: String) -> HookOrigin? {
         tracker.sessions[sessionID]?.origin
@@ -44,7 +71,8 @@ final class SessionStore {
 
     private func publish() {
         onChange?(tracker.ordered.map(Self.item))
-        onGaugesChange?(Self.gauges(fiveHour: tracker.fiveHour, sevenDay: tracker.sevenDay))
+        publishGauges()
+        saveRates()
     }
 
     // MARK: - Mapping
@@ -124,22 +152,31 @@ final class SessionStore {
         return String(format: "$%.2f", usd)
     }
 
-    static func gauges(fiveHour: RateWindow?, sevenDay: RateWindow?, now: Date = .now) -> [IslandGauge] {
+    static func gauges(fiveHour: RateWindow?, sevenDay: RateWindow?, updatedAt: Date? = nil,
+                       now: Date = .now) -> [IslandGauge] {
         var gauges: [IslandGauge] = []
+        // Older than 10 minutes: say so, since usage may have grown since.
+        let age = updatedAt.flatMap { now.timeIntervalSince($0) > 600 ? " · " + Self.ago.localizedString(for: $0, relativeTo: now) : nil } ?? ""
         if let fiveHour {
             gauges.append(IslandGauge(
                 id: "five-hour", label: "5h", fraction: fiveHour.usedPercent / 100,
-                caption: "\(Int(fiveHour.usedPercent.rounded()))% · resets \(time.string(from: fiveHour.resetsAt))"
+                caption: "\(Int(fiveHour.usedPercent.rounded()))% · resets \(time.string(from: fiveHour.resetsAt))\(age)"
             ))
         }
         if let sevenDay {
             gauges.append(IslandGauge(
                 id: "seven-day", label: "7d", fraction: sevenDay.usedPercent / 100,
-                caption: "\(Int(sevenDay.usedPercent.rounded()))% · resets \(day.string(from: sevenDay.resetsAt))"
+                caption: "\(Int(sevenDay.usedPercent.rounded()))% · resets \(day.string(from: sevenDay.resetsAt))\(age)"
             ))
         }
         return gauges
     }
+
+    private static let ago: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        return formatter
+    }()
 
     private static let time: DateFormatter = {
         let formatter = DateFormatter()

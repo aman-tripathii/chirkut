@@ -1,3 +1,4 @@
+import AppKit
 import AgentBridge
 import Foundation
 import Observation
@@ -10,6 +11,10 @@ final class AgentConnection {
     let agent: AgentKind
     private(set) var status: HookInstaller.Status = .notInstalled
     private(set) var lastError: String?
+    /// Codex only: whether Codex will actually run the hooks (the user trusts them in Codex).
+    private(set) var codexTrust: CodexHookTrust.Status?
+    /// Called after every refresh, so the app can react to trust arriving.
+    @ObservationIgnored var onRefresh: (() -> Void)?
 
     private let installer: HookInstaller
     private let binaryURL = HookInstaller.defaultBinaryURL()
@@ -25,8 +30,26 @@ final class AgentConnection {
         return false
     }
 
+    /// Installed but Codex will not run the hooks until the user trusts them.
+    var needsCodexTrust: Bool {
+        guard isConnected, let codexTrust else { return false }
+        if case .needsReview = codexTrust { return true }
+        return false
+    }
+
+    /// Codex's desktop app (installed as ChatGPT.app, bundle id verified on this Mac).
+    static let codexBundleID = "com.openai.codex"
+
+    /// Opens Codex so the user can trust the hooks (Settings > Hooks > Trust all).
+    func openCodex() {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.codexBundleID) {
+            NSWorkspace.shared.openApplication(at: url, configuration: .init())
+        }
+    }
+
     var statusText: String {
         let name = agent.displayName
+        if needsCodexTrust { return "\(name): trust the hooks in Codex" }
         return switch status {
         case .installed: "\(name): connected"
         case .notInstalled: "\(name): not connected"
@@ -37,6 +60,12 @@ final class AgentConnection {
 
     func refresh() {
         status = installer.status()
+        if agent == .codex {
+            let codexHome = installer.settingsURL.deletingLastPathComponent()
+            codexTrust = CodexHookTrust.status(hooksURL: installer.settingsURL,
+                                               configURL: codexHome.appendingPathComponent("config.toml"))
+        }
+        onRefresh?()
     }
 
     /// Copies the hook binary to its stable location, then adds Chirkut's hooks to the agent's
