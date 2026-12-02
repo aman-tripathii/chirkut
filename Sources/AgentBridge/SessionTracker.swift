@@ -48,6 +48,11 @@ public struct AgentSession: Equatable, Sendable, Identifiable {
     public var title: String?
     /// The latest prompt's first line, shortened. Shown on screen only; never logged or stored.
     public var lastPrompt: String?
+    /// What the agent last did ("Edited Auth.swift +12 −3"), from PostToolUse. Cleared on a new
+    /// prompt.
+    public var lastStep: String?
+    /// The first line of the agent's final message for the turn, from Stop.
+    public var lastAnswer: String?
     /// From the status line: Claude Code's cost figure at list price, context fill, model.
     public var costUSD: Double?
     public var contextPercent: Double?
@@ -104,8 +109,17 @@ public struct SessionTracker: Equatable, Sendable {
         if let cwd = event.cwd { session.cwd = cwd }
         if let origin = event.origin { session.origin = origin }
         if let title = event.sessionTitle, !title.isEmpty { session.title = title }
-        if event.hookEventName == "UserPromptSubmit", let prompt = event.prompt {
-            session.lastPrompt = Self.shorten(prompt) ?? session.lastPrompt
+        if event.hookEventName == "UserPromptSubmit" {
+            if let prompt = event.prompt { session.lastPrompt = Self.shorten(prompt) ?? session.lastPrompt }
+            session.lastStep = nil
+            session.lastAnswer = nil
+        }
+        if event.hookEventName == "PostToolUse",
+           let step = StepDescriber.describe(toolName: event.toolName, input: event.toolInput) {
+            session.lastStep = step
+        }
+        if event.hookEventName == "Stop", let message = event.lastAssistantMessage {
+            session.lastAnswer = Self.shorten(message)
         }
         if event.hookEventName == "StatusLine", let status = event.status {
             let snapshot = StatusSnapshot(status)

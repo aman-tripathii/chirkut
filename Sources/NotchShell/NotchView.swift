@@ -329,7 +329,7 @@ private struct PromptCard: View {
                     .accessibilityIdentifier("prompt-warning")
             }
             if waitingCount > 0 {
-                Text("+\(waitingCount) more")
+                Text("1 of \(waitingCount + 1)")
                     .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.5))
             }

@@ -68,8 +68,17 @@ final class SessionStore {
         }
         // The label (title or last prompt) tells apart several sessions in one project. A pending
         // approval already names its command, so it does not need the prompt too.
+        // Working shows the latest step, done shows the answer's first line; otherwise the label
+        // (title or prompt) tells sessions in one project apart. A pending approval already names
+        // its command.
         let detail: String
-        if let label = session.label, !status.isApprovalLike(session.state) {
+        if status.isApprovalLike(session.state) {
+            detail = state
+        } else if case .working = session.state, let step = session.lastStep {
+            detail = "\(state) · \(step)"
+        } else if case .done = session.state, let answer = session.lastAnswer {
+            detail = "\(state) · \(answer)"
+        } else if let label = session.label {
             detail = "\(state) · \u{201C}\(label)\u{201D}"
         } else {
             detail = state

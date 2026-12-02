@@ -102,10 +102,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.start()
         claudeCode.refreshBinaryIfConnected()
 
-        sessions.onChange = { [notch, attention] items in
+        sessions.onChange = { [notch, attention, sessions] items in
             let previous = notch.state.items
             notch.setItems(items)
-            attention.update(from: previous, to: items)
+            attention.update(from: previous, to: items) { id in
+                AttentionPresenter.isFrontmost(sessions.origin(of: id))
+            }
         }
         sessions.onGaugesChange = { [notch] gauges in notch.setGauges(gauges) }
         notch.onItemTap = { [sessions] sessionID in

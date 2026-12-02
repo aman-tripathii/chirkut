@@ -80,6 +80,45 @@ The smallest useful app, and the feature nobody else combines with a local assis
 - [ ] 1.13d Settle the bundle id (now `app.chirkut.Chirkut`) and replace the placeholder icon
       before the first public release
 
+## Phase 1B: coucou parity for coding agents (priority, set 2026-12-02)
+
+The owner's direction: Phase 1 matches coucou (Louis-CFM/coucou, MIT code; its names, character,
+icons and sounds are reserved and never copied) in coding-agent features, UI/UX and behaviour.
+Source study 2026-12-02 against coucou 0.9.1 (`30109a3`); OpenBar agent study pending.
+Where Chirkut is already ahead, keep it: approvals for terminal sessions on by default,
+pid-based dead-session detection (10 s vs coucou's 12 h silence), per-session cost.
+coucou claims that its code does not deliver, so do not copy the claim: exact-tab jump (it is
+app-level only), plan approval from the notch (its relay vetoes ExitPlanMode).
+
+Batch A (done):
+- [x] Jump-to-session via `NSWorkspace.openApplication` (`activate()` is ignored on macOS 14+
+      from a non-active app)
+- [x] Step ticker from PostToolUse ("Edited Auth.swift +12 −3", "Ran npm test")
+- [x] Last answer on finish from Stop's `last_assistant_message`
+- [x] "1 of N" counter on waiting cards
+- [x] No finish sound when the session's app is already in front
+
+Batch B (next, by visibility):
+- [ ] Live diff card: tap an edit step to see hunks with +/- colour, open in editor
+- [ ] Question card: free-text "Other…" answer, digit-key shortcuts, up to 4 questions with Next
+- [ ] "Handled in VS Code" note when a card is answered elsewhere
+- [ ] Session titles from the transcript (`custom-title` from /rename, `ai-title`)
+- [ ] Global shortcuts: jump to the waiting card, jump to terminal, switch session, mute
+- [ ] Island feel: auto-open on alerts with a countdown bar, fold after 15 s, card colour by
+      kind (amber approval, cyan question, red error, green finished), spring motion
+- [ ] Hook update detection: "Update hooks" when the installed hooks are older
+
+Batch C:
+- [ ] Codex (hooks.json + app-server limits), then Gemini CLI, Antigravity, Copilot CLI,
+      OpenCode through one `--agent` tag on chirkut-hook
+- [ ] New session from the notch (recent projects, `claude "<prompt>"` in the terminal)
+- [ ] Drop a file on a session (paste its path into that terminal; needs Accessibility)
+- [ ] Remote sessions over SSH (socket path override + `ssh -R`)
+- [ ] Weekly recap (time, sessions, lines, approvals)
+- [ ] Onboarding with a pretend approval card
+- [ ] Exact terminal-tab jump (iTerm / Terminal by tty), which coucou does not have
+- [ ] Later: session memory and search (`claude --resume` list first), background repo agents
+
 ## Phase 2: models and the chat panel
 
 Engines (checked 2026-12-02 on this Mac, Command Line Tools only):

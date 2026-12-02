@@ -25,6 +25,9 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
     public let message: String?
     public let notificationType: String?
 
+    // Stop.
+    public let lastAssistantMessage: String?
+
     // UserPromptSubmit and SessionStart.
     public let prompt: String?
     public let sessionTitle: String?
@@ -49,6 +52,7 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         case message
         case notificationType = "notification_type"
         case prompt
+        case lastAssistantMessage = "last_assistant_message"
         case sessionTitle = "session_title"
         case status
     }
@@ -66,11 +70,13 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         message: String? = nil,
         notificationType: String? = nil,
         prompt: String? = nil,
+        lastAssistantMessage: String? = nil,
         sessionTitle: String? = nil,
         status: JSONValue? = nil,
         origin: HookOrigin? = nil
     ) {
         self.prompt = prompt
+        self.lastAssistantMessage = lastAssistantMessage
         self.sessionTitle = sessionTitle
         self.status = status
         self.origin = origin
