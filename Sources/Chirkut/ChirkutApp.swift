@@ -174,7 +174,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.onOpenFile = { path in
             NSWorkspace.shared.open(URL(fileURLWithPath: path))
         }
-        notch.onPromptAction = { [approvals, sessions] promptID, actionID, selections, custom in
+        notch.onPromptAction = { [weak self, approvals, sessions] promptID, actionID, selections, custom in
+            if promptID == Self.sampleCardID {
+                self?.answerSample(actionID)
+                return
+            }
             guard let id = UUID(uuidString: promptID),
                   let pending = approvals.pending.first(where: { $0.id == id }),
                   case .decide(let decision) = ApprovalPresenter.resolution(
@@ -208,6 +212,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         codex.onRefresh = { [weak self] in self?.codexTrustChanged() }
         codex.refresh()
+        // First launch: the Get started pane, once.
+        if !UserDefaults.standard.bool(forKey: OnboardingView.completedKey) {
+            openSettingsWindow(.welcome)
+        }
 
         notch.onMediaAction = { [weak self] action in self?.handleMedia(action) }
         // Everything lives in the island (docs/ISLAND-V2.md): chat and settings are tabs.
@@ -284,6 +292,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func openSettingsWindow(_ pane: SettingsWindowController.Pane? = nil) {
         notch.stepAside()
         settingsWindow.show(pane)
+    }
+
+    func closeSettingsWindow() { settingsWindow.close() }
+
+    static let sampleCardID = "onboarding-sample"
+
+    /// Onboarding's "Show me": a pretend approval card in the island. Its buttons only explain;
+    /// nothing reaches an agent.
+    func showOnboardingSample() {
+        var sample = IslandPrompt(
+            id: Self.sampleCardID, title: "your-project", headline: "Run command", body: "npm test",
+            actions: [
+                .init(id: "useTerminal", label: "Use terminal", role: .secondary),
+                .init(id: "deny", label: "Deny", role: .destructive),
+                .init(id: "allow", label: "Allow", role: .primary),
+            ]
+        )
+        sample.tint = .approval
+        notch.stepAside(for: .zero)
+        notch.setPrompts([sample] + approvals.pending.map { ApprovalPresenter.prompt(for: $0, waitLimit: approvals.waitLimit) })
+    }
+
+    /// A click on the sample card: say what it would have done, then put the real cards back.
+    private func answerSample(_ actionID: String) {
+        notch.setPrompts(approvals.pending.map { ApprovalPresenter.prompt(for: $0, waitLimit: approvals.waitLimit) })
+        let note = switch actionID {
+        case "allow": "Allow lets the agent run it"
+        case "deny": "Deny tells the agent no"
+        default: "Use terminal hands the question back to the agent's own prompt"
+        }
+        notch.flash(note, for: .seconds(4))
     }
 
     /// Registers or drops the ⌃⌥ shortcuts to match the menu toggle.

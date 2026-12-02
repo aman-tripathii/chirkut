@@ -9,11 +9,12 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     enum Pane: String, CaseIterable, Identifiable {
-        case general, agents, assistant, models, calendar, island, about
+        case welcome, general, agents, assistant, models, calendar, island, about
         var id: String { rawValue }
 
         var title: String {
             switch self {
+            case .welcome: "Get started"
             case .general: "General"
             case .agents: "Coding agents"
             case .assistant: "Assistant"
@@ -26,6 +27,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
         var symbol: String {
             switch self {
+            case .welcome: "hand.wave"
             case .general: "gearshape"
             case .agents: "sparkles"
             case .assistant: "key"
@@ -75,6 +77,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         NSApp.activate()
     }
 
+    func close() { window?.close() }
+
     func windowWillClose(_ notification: Notification) {
         // Back to a menu-bar app once the window is gone.
         NSApp.setActivationPolicy(.accessory)
@@ -111,6 +115,7 @@ private struct SettingsWindowView: View {
     @ViewBuilder
     private var pane: some View {
         switch navigation.pane {
+        case .welcome: OnboardingView(app: app)
         case .general: GeneralPane(app: app)
         case .agents: AgentsPane(app: app)
         case .assistant: ProvidersPane(settings: app.providers)

@@ -171,7 +171,10 @@ Batch C:
 - [ ] Drop a file on a session (paste its path into that terminal; needs Accessibility)
 - [ ] Remote sessions over SSH (socket path override + `ssh -R`)
 - [ ] Weekly recap (time, sessions, lines, approvals)
-- [ ] Onboarding with a pretend approval card
+- [x] Onboarding: "Get started" pane opens on first launch (agents detected, Connect, Codex trust
+      status, Calendar, a note on Music's Automation prompt) and "Show me" puts a pretend approval
+      card in the island whose buttons only explain
+- [ ] Onboarding: fold in the reference research (permission order, launch at login)
 - [ ] Later: session memory and search (`claude --resume` list first), background repo agents
 
 ## Phase 1C: Island v2, everything in the notch (set 2026-12-02)
