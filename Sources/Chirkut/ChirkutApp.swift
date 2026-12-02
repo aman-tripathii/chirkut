@@ -410,8 +410,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeys.register(shortcuts)
     }
 
+    /// Artwork for the current track, fetched once per track.
+    private var artworkKey: String?
+    private var artworkData: Data?
+
     private func refreshMedia() {
         nowPlaying = media.current()
+        if let track = nowPlaying, track.trackKey != artworkKey {
+            artworkKey = track.trackKey
+            artworkData = nil
+            Task { [weak self] in
+                guard let self else { return }
+                let data = await self.media.artwork(for: track)
+                guard self.artworkKey == track.trackKey else { return }
+                self.artworkData = data
+                self.publishMedia()
+            }
+        }
+        publishMedia()
+    }
+
+    private func publishMedia() {
         notch.setMedia(nowPlaying.map { track in
             IslandMedia(
                 title: track.title,
@@ -419,7 +438,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 isPlaying: track.isPlaying,
                 appBundleID: track.player.bundleID,
                 position: track.position,
-                duration: track.duration
+                duration: track.duration,
+                artwork: artworkData
             )
         })
     }

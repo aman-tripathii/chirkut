@@ -91,9 +91,12 @@ public struct IslandMedia: Equatable, Sendable {
     /// Seconds, when the player reports them.
     public let position: Double?
     public let duration: Double?
+    /// Album art as image data, when known.
+    public let artwork: Data?
 
     public init(title: String, subtitle: String, isPlaying: Bool, appBundleID: String?,
-                position: Double? = nil, duration: Double? = nil) {
+                position: Double? = nil, duration: Double? = nil, artwork: Data? = nil) {
+        self.artwork = artwork
         self.title = title
         self.subtitle = subtitle
         self.isPlaying = isPlaying

@@ -51,6 +51,15 @@ struct NotchView: View {
             .fill(.black)
 
             if isExpanded {
+                // Usage meters at notch level, either side of the cutout: space that was empty,
+                // so the tabs below keep all their height.
+                NotchStrip(gauges: state.gauges, cutoutWidth: state.geometry?.restingFrame.width ?? 200,
+                           canStartSession: state.launcher.map { !$0.agents.isEmpty } ?? false,
+                           onNewSession: onOpenLauncher)
+                    .frame(height: restingHeight)
+                    .padding(.horizontal, 18)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .transition(.opacity)
                 VStack(spacing: 6) {
                     if let note = state.note {
                         Text(note)
@@ -112,10 +121,18 @@ struct NotchView: View {
     /// Agents own the compact slots; media shows there only when no agent does.
     private func compactMedia(_ media: IslandMedia) -> some View {
         HStack(spacing: 0) {
-            Image(systemName: "music.note")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.85))
-                .frame(width: NotchController.sideSlotWidth)
+            Group {
+                if let data = media.artwork, let art = NSImage(data: data) {
+                    Image(nsImage: art).resizable().aspectRatio(contentMode: .fill)
+                        .frame(width: 20, height: 20)
+                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                } else {
+                    Image(systemName: "music.note")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+            }
+            .frame(width: NotchController.sideSlotWidth)
             Spacer(minLength: 0)
             EqualizerBars(isPlaying: media.isPlaying)
                 .frame(width: 14, height: 11)
@@ -170,31 +187,12 @@ struct NotchView: View {
         switch state.selectedTab {
         case .agents:
             VStack(spacing: 0) {
-                if !state.gauges.isEmpty {
-                    GaugeRow(gauges: state.gauges)
-                        .frame(height: NotchController.gaugeRowHeight)
-                }
                 if let prompt = state.prompts.first {
                     // The reference layout: the session and its steps on the left, the card on the right.
                     promptLayout(prompt)
                 } else if state.launcherOpen, let launcher = state.launcher {
                     launcherCard(launcher)
                 } else {
-                    if state.launcher.map({ !$0.agents.isEmpty }) == true {
-                        HStack {
-                            Spacer()
-                            Button(action: onOpenLauncher) {
-                                Label("New session", systemImage: "plus")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.8))
-                                    .padding(.horizontal, 9).padding(.vertical, 3)
-                                    .background(Capsule().fill(.white.opacity(0.08)))
-                            }
-                            .buttonStyle(PressScaleStyle())
-                            .accessibilityIdentifier("new-session")
-                        }
-                        .padding(.bottom, 2)
-                    }
                     ScrollView { expandedContent }
                         .scrollIndicators(.never)
                 }
@@ -1005,7 +1003,14 @@ private struct MusicTab: View {
     var body: some View {
         if let media {
             HStack(spacing: 16) {
-                if let id = media.appBundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+                if let data = media.artwork, let art = NSImage(data: data) {
+                    Image(nsImage: art)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 110, height: 110)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .accessibilityHidden(true)
+                } else if let id = media.appBundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
                         .resizable()
                         .frame(width: 96, height: 96)
@@ -1071,6 +1076,74 @@ private struct MusicTab: View {
 }
 
 /// Plan meters side by side: label, bar, caption.
+/// The top strip of the open island: the 5-hour meter left of the notch, the 7-day meter right.
+/// Each keeps its side when the other is missing.
+private struct NotchStrip: View {
+    let gauges: [IslandGauge]
+    let cutoutWidth: CGFloat
+    var canStartSession = false
+    var onNewSession: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if canStartSession {
+                Button(action: onNewSession) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(.white.opacity(0.12)))
+                }
+                .buttonStyle(PressScaleStyle())
+                .help("New session")
+                .accessibilityLabel("New session")
+                .accessibilityIdentifier("new-session")
+                .padding(.trailing, 8)
+            }
+            side(gauges.first { $0.id == "five-hour" }, alignment: .leading)
+            Color.clear.frame(width: cutoutWidth + 16)
+            side(gauges.first { $0.id == "seven-day" }, alignment: .trailing)
+        }
+    }
+
+    private func side(_ gauge: IslandGauge?, alignment: Alignment) -> some View {
+        Group {
+            if let gauge { CompactGauge(gauge: gauge) }
+        }
+        .frame(maxWidth: .infinity, alignment: alignment)
+    }
+}
+
+private struct CompactGauge: View {
+    let gauge: IslandGauge
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(gauge.label)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.6))
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.12))
+                    Capsule()
+                        .fill(GaugeRow.color(for: gauge.fraction))
+                        .frame(width: proxy.size.width * min(max(gauge.fraction, 0), 1))
+                }
+            }
+            .frame(width: 40, height: 4)
+            Text(gauge.caption)
+                .font(.system(size: 10, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.55))
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .help(gauge.caption)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("gauge-\(gauge.id)")
+    }
+}
+
 private struct GaugeRow: View {
     let gauges: [IslandGauge]
 

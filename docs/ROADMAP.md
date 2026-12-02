@@ -207,7 +207,11 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
 - [ ] Settings window: chat history, widgets, launch at login (packaged app only)
 - [x] Agents layout: the asking session and its steps (ending "Waiting for you") beside the card;
       the finished session shows its ticked steps, "Done" and a Reply shortcut
-- [ ] Music artwork
+- [x] Music artwork: Spotify's `artwork url` (downloaded once per track), Music's
+      `data of artwork 1`; in the Music tab and the closed notch's wing
+- [x] Usage meters and the New session "+" at notch level, either side of the cutout, on every
+      tab; the Agents tab gets its full height
+- [ ] Media: the players' change notifications instead of the 2 s poll
 - [x] Keyboard only while typing (Atoll a2638a4): the front app is remembered when the island
       takes the keyboard and gets it back on Escape, Send, Start, a typed answer closing, or
       switching to a tab that does not type
