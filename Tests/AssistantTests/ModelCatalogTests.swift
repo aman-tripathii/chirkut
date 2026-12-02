@@ -16,7 +16,7 @@ struct ModelCatalogTests {
             #expect(model.file.hasSuffix(".gguf"), "\(model.id) file")
             #expect(["apache-2.0", "mit"].contains(model.license), "\(model.id) licence")
             #expect(model.downloadURL.absoluteString == "https://huggingface.co/\(model.repo)/resolve/main/\(model.file)")
-            #expect(model.sizeBytes > 1_000_000_000)
+            #expect(model.sizeBytes > 100_000_000, "\(model.id) size looks wrong")
         }
     }
 
@@ -37,12 +37,21 @@ struct ModelCatalogTests {
         #expect(ModelFit.of(moe, on: DeviceProfile(memoryBytes: 32 * gb)) == .tight)
     }
 
+    @Test("Tiers: edge under 2.5 GB, large over 10 GB; the catalogue is sorted smallest first")
+    func tiers() {
+        let models = ModelCatalog.builtIn
+        #expect(models.filter { $0.tier == .edge }.map(\.id) == ["qwen3.5-0.8b-q4", "minicpm5-1b-q4", "qwen3.5-2b-q4", "smollm3-3b-q4", "granite-4.2-3b-q4"])
+        #expect(models.filter { $0.tier == .large }.count == 2)
+        #expect(models.map(\.sizeBytes) == models.map(\.sizeBytes).sorted())
+    }
+
     static let recommendations: [(Int64, String?)] = [
         (8, "qwen3.5-4b-q4"),       // the only comfortable one
         (16, "qwen3.5-9b-q4"),      // this Mac (M5, 16 GB)
         (32, "gemma-4-12b-q4"),
         (64, "qwen3.6-35b-a3b-q4"),
-        (4, nil),                   // nothing fits
+        (4, "minicpm5-1b-q4"),      // edge models make even 4 GB work
+        (1, nil),                   // nothing fits
     ]
 
     @Test("The recommendation is the largest comfortable model", arguments: recommendations)

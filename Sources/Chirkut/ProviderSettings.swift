@@ -23,6 +23,8 @@ final class ProviderSettings {
 
     private(set) var services: [CloudService: ServiceState] = [:]
     private(set) var selectedID: String
+    /// Downloads for on-device models; shared so progress survives closing Settings.
+    let downloader = ModelDownloader()
     private let keychain = KeychainStore()
     /// Called with the new provider whenever the active one changes.
     var onProviderChange: ((any ChatProvider) -> Void)?
@@ -167,7 +169,7 @@ struct SettingsView: View {
                 ForEach(CloudService.allCases) { service in
                     ServiceSection(service: service, settings: settings)
                 }
-                OnDeviceModelsSection()
+                OnDeviceModelsSection(downloader: settings.downloader)
             }
             .padding(20)
         }
@@ -232,18 +234,28 @@ private struct ServiceSection: View {
 
 /// The downloadable catalogue, with how each model fits this Mac.
 private struct OnDeviceModelsSection: View {
+    let downloader: ModelDownloader
     private let device = DeviceProfile.current
     private var recommendedID: String? { ModelCatalog.recommended(for: device)?.id }
 
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Models that run entirely on this Mac (\(Self.gigabytes(device.memoryBytes)) of memory). Downloads are coming next.")
+                Text("Models that run entirely on this Mac (\(Self.gigabytes(device.memoryBytes)) of memory). Downloads are checked against their published checksum before use.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                ForEach(ModelCatalog.builtIn) { model in
-                    row(model)
-                    if model.id != ModelCatalog.builtIn.last?.id { Divider() }
+                ForEach(CatalogModel.Tier.allCases, id: \.self) { tier in
+                    let models = ModelCatalog.builtIn.filter { $0.tier == tier }
+                    if !models.isEmpty {
+                        Text(tier.title.uppercased())
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 4)
+                        ForEach(models) { model in
+                            row(model)
+                            Divider()
+                        }
+                    }
                 }
             }
             .padding(4)
@@ -274,12 +286,44 @@ private struct OnDeviceModelsSection: View {
                 Text("Download \(Self.gigabytes(model.sizeBytes))")
                 Text("Needs \(Self.gigabytes(model.memoryNeededBytes))")
                 Link(model.license.uppercased(), destination: model.pageURL)
+                Spacer()
+                actions(model, fit: fit)
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("model-\(model.id)")
+    }
+
+    @ViewBuilder
+    private func actions(_ model: CatalogModel, fit: ModelFit) -> some View {
+        switch downloader.state(model) {
+        case .notDownloaded:
+            Button("Download") { downloader.download(model) }
+                .disabled(fit == .tooLarge)
+                .accessibilityIdentifier("download-\(model.id)")
+        case .downloading(let fraction):
+            ProgressView(value: fraction).frame(width: 80)
+            Text("\(Int(fraction * 100))%").monospacedDigit()
+            Button("Pause") { downloader.pause(model) }
+                .accessibilityIdentifier("pause-\(model.id)")
+        case .paused(let fraction):
+            if fraction > 0 { Text("Paused at \(Int(fraction * 100))%") } else { Text("Paused") }
+            Button("Resume") { downloader.download(model) }
+                .accessibilityIdentifier("resume-\(model.id)")
+            Button("Cancel") { downloader.cancel(model) }
+        case .verifying:
+            ProgressView().controlSize(.small)
+            Text("Checking…")
+        case .installed:
+            Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Button("Delete") { downloader.delete(model) }
+                .accessibilityIdentifier("delete-\(model.id)")
+        case .failed(let message):
+            Text(message).foregroundStyle(.red).lineLimit(2)
+            Button("Retry") { downloader.download(model) }
+        }
     }
 
     static func gigabytes(_ bytes: Int64) -> String {

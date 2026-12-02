@@ -104,13 +104,25 @@ Engines (checked 2026-12-02 on this Mac, Command Line Tools only):
       nothing is from memory). Fit: needs = size x 1.15 + 1 GB; comfortable under half the RAM,
       tight under three quarters. Recommended = largest comfortable (this M5 16 GB: Qwen3.5 9B).
       Listed in Settings with fit badges
-- [ ] 2.4 Downloader: resume, sha256 check, progress, Application Support/Chirkut/Models
+- [x] 2.4 Downloader: Application Support/Chirkut/Models, disk-space check (size + 10%),
+      pause with the resume point on disk (survives relaunch), sha256 against the catalogue
+      before install (a mismatch is deleted), delete. Settings groups models into Edge /
+      Standard / Large with download, pause, resume, cancel, delete. Edge tier added from the
+      user's request and Hugging Face likes: Qwen3.5 0.8B and 2B, MiniCPM5 1B, SmolLM3 3B,
+      Granite 4.2 3B (all Apache-2.0). Live check pending: one real download from Hugging Face
 - [ ] 2.5 llama.cpp runtime in an XPC service (a model that runs out of memory never takes the
       island down)
 - [ ] 2.6 Per-job routing (chat, voice later); Ollama when present; island button and global
       hotkey to open chat
 
 ## Phase 3: voice
+
+Candidates from the user's Hugging Face likes (2026-12-02; all need "accept terms" before
+download, and none are GGUF, so they need their own runtime, e.g. ONNX Runtime):
+- bharatgenai/Shrutam-HindiASR-1.0: Hindi speech-to-text, Apache-2.0
+- ai4bharat/indic-conformer-600m-multilingual: Indic speech-to-text (ONNX), MIT
+- ai4bharat/IndicF5: Indic text-to-speech, MIT
+- ai4bharat/indic-parler-tts: Indic text-to-speech, Apache-2.0
 
 - [ ] Push-to-talk: WhisperKit speech-to-text, on-device text-to-speech
 - [ ] Hands-free mode with a wake word

@@ -13,9 +13,45 @@ public struct CatalogModel: Identifiable, Equatable, Sendable {
     /// SPDX id from the model card.
     public let license: String
     public let summary: String
+    /// Where the file comes from. Hugging Face by default; tests point it at a local file.
+    public let downloadURL: URL
 
-    public var downloadURL: URL {
-        URL(string: "https://huggingface.co/\(repo)/resolve/main/\(file)")!
+    public init(
+        id: String, name: String, maker: String, repo: String, file: String, sizeBytes: Int64,
+        sha256: String, license: String, summary: String, downloadURL: URL? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.maker = maker
+        self.repo = repo
+        self.file = file
+        self.sizeBytes = sizeBytes
+        self.sha256 = sha256
+        self.license = license
+        self.summary = summary
+        self.downloadURL = downloadURL ?? URL(string: "https://huggingface.co/\(repo)/resolve/main/\(file)")!
+    }
+
+    public enum Tier: String, CaseIterable, Sendable {
+        /// Under 2.5 GB: runs on any Apple Silicon Mac, starts fast, light on battery.
+        case edge
+        case standard
+        /// Over 10 GB: for Macs with a lot of memory.
+        case large
+
+        public var title: String {
+            switch self {
+            case .edge: "Edge"
+            case .standard: "Standard"
+            case .large: "Large"
+            }
+        }
+    }
+
+    public var tier: Tier {
+        if sizeBytes < 2_500_000_000 { return .edge }
+        if sizeBytes > 10_000_000_000 { return .large }
+        return .standard
     }
 
     public var pageURL: URL {
@@ -28,11 +64,46 @@ public struct CatalogModel: Identifiable, Equatable, Sendable {
     }
 }
 
-/// The built-in catalogue. Every value below was read from the Hugging Face API on 2026-12-02
+/// The built-in catalogue, smallest first. Every value below was read from the Hugging Face API on 2026-12-02
 /// (`/api/models/<repo>?blobs=true`: file size, LFS sha256, model-card licence). Permissive
 /// licences only (CLAUDE.md). Moves to a fetched data file with 2.4 so new models need no update.
 public enum ModelCatalog {
     public static let builtIn: [CatalogModel] = [
+        CatalogModel(
+            id: "qwen3.5-0.8b-q4", name: "Qwen3.5 0.8B", maker: "Qwen",
+            repo: "unsloth/Qwen3.5-0.8B-GGUF", file: "Qwen3.5-0.8B-Q4_K_M.gguf",
+            sizeBytes: 532_517_120,
+            sha256: "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+            license: "apache-2.0", summary: "Tiny and instant. Simple rewrites, short answers, quick lookups."
+        ),
+        CatalogModel(
+            id: "minicpm5-1b-q4", name: "MiniCPM5 1B", maker: "OpenBMB",
+            repo: "openbmb/MiniCPM5-1B-GGUF", file: "MiniCPM5-1B-Q4_K_M.gguf",
+            sizeBytes: 688_065_920,
+            sha256: "81b64d05a23b17b34c475f42b3e72fbde62d4b92cc34541f7a8031d0752deafa",
+            license: "apache-2.0", summary: "OpenBMB's on-device model, published as GGUF by its makers."
+        ),
+        CatalogModel(
+            id: "qwen3.5-2b-q4", name: "Qwen3.5 2B", maker: "Qwen",
+            repo: "unsloth/Qwen3.5-2B-GGUF", file: "Qwen3.5-2B-Q4_K_M.gguf",
+            sizeBytes: 1_280_835_840,
+            sha256: "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+            license: "apache-2.0", summary: "Small and quick, with noticeably better answers than 0.8B."
+        ),
+        CatalogModel(
+            id: "smollm3-3b-q4", name: "SmolLM3 3B", maker: "Hugging Face",
+            repo: "bartowski/HuggingFaceTB_SmolLM3-3B-GGUF", file: "HuggingFaceTB_SmolLM3-3B-Q4_K_M.gguf",
+            sizeBytes: 1_915_305_792,
+            sha256: "519732558d5fa7420ab058e1b776dcfe73da78013c2fe59c7ca43c325ef89132",
+            license: "apache-2.0", summary: "Hugging Face's open edge model, built for on-device use."
+        ),
+        CatalogModel(
+            id: "granite-4.2-3b-q4", name: "Granite 4.2 3B", maker: "IBM",
+            repo: "ibm-granite/granite-4.2-3b-GGUF", file: "granite-4.2-3b-Q4_K_M.gguf",
+            sizeBytes: 2_244_011_552,
+            sha256: "e0406663965846ae22a403456eb826ccce5f450840491f71952f18a7cb78e7d5",
+            license: "apache-2.0", summary: "IBM's small model, tuned for following instructions."
+        ),
         CatalogModel(
             id: "qwen3.5-4b-q4", name: "Qwen3.5 4B", maker: "Qwen",
             repo: "unsloth/Qwen3.5-4B-GGUF", file: "Qwen3.5-4B-Q4_K_M.gguf",
