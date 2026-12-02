@@ -34,9 +34,23 @@ public enum ApprovalChoice: String, CaseIterable, Sendable {
 @MainActor
 public final class ApprovalQueue {
     public struct Pending: Identifiable, Equatable, Sendable {
+        public enum Kind: Equatable, Sendable {
+            case permission
+            case question
+            case plan
+        }
+
         public let id: UUID
         public let envelope: HookEnvelope
         public let receivedAt: Date
+
+        public var kind: Kind {
+            switch envelope.toolName {
+            case "AskUserQuestion" where envelope.hookEventName == "PreToolUse": .question
+            case "ExitPlanMode" where envelope.hookEventName == "PreToolUse": .plan
+            default: .permission
+            }
+        }
 
         /// "Always allow" is offered only when the agent suggested a rule to save.
         public var canAlwaysAllow: Bool {
@@ -80,13 +94,23 @@ public final class ApprovalQueue {
         }
     }
 
-    /// The user's click. Returns the decision sent, or nil if the card was already gone.
+    /// The user's click on a permission card. Returns the decision sent, or nil if the card was
+    /// already gone.
     @discardableResult
     public func answer(_ id: UUID, with choice: ApprovalChoice) -> HookDecision? {
         guard let item = pending.first(where: { $0.id == id }) else { return nil }
         let decision = choice.decision(for: item.envelope)
         finish(id, with: decision)
         return decision
+    }
+
+    /// Resolves a card with a decision built elsewhere (question answers, plan review). Nil means
+    /// "no decision". Returns false if the card was already gone.
+    @discardableResult
+    public func resolve(_ id: UUID, with decision: HookDecision?) -> Bool {
+        guard continuations[id] != nil else { return false }
+        finish(id, with: decision)
+        return true
     }
 
     /// Drops cards the session has moved past, so a request answered in the terminal does not
@@ -99,9 +123,12 @@ public final class ApprovalQueue {
             stale = pending.filter { $0.envelope.sessionID == event.sessionID }.map(\.id)
         case "PostToolUse":
             stale = pending.filter {
-                $0.envelope.sessionID == event.sessionID
-                    && $0.envelope.toolName == event.toolName
-                    && $0.envelope.toolInput == event.toolInput
+                guard $0.envelope.sessionID == event.sessionID, $0.envelope.toolName == event.toolName else {
+                    return false
+                }
+                // A question or plan answered elsewhere comes back with a changed input (the
+                // answers), so match those by tool alone; there is only ever one at a time.
+                return $0.kind != .permission || $0.envelope.toolInput == event.toolInput
             }.map(\.id)
         default:
             stale = []

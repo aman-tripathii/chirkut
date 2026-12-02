@@ -56,7 +56,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sessions.apply(envelope)
             approvals.dismissResolved(by: envelope)
         }
-        guard envelope.hookEventName == "PermissionRequest" else { return nil }
+        let asksUser = envelope.hookEventName == "PermissionRequest"
+            || (envelope.hookEventName == "PreToolUse"
+                && ["AskUserQuestion", "ExitPlanMode"].contains(envelope.toolName ?? ""))
+        guard asksUser else { return nil }
         return await approvals.request(envelope)
     }
 
@@ -70,12 +73,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         approvals.onChange = { [notch, approvals] in
             notch.setPrompts(approvals.pending.map(ApprovalPresenter.prompt))
         }
-        notch.onPromptAction = { [approvals, sessions] promptID, actionID in
-            guard let (id, choice) = ApprovalPresenter.parse(promptID: promptID, actionID: actionID),
-                  let sessionID = approvals.pending.first(where: { $0.id == id })?.envelope.sessionID
+        notch.onPromptAction = { [approvals, sessions] promptID, actionID, selections in
+            guard let id = UUID(uuidString: promptID),
+                  let pending = approvals.pending.first(where: { $0.id == id }),
+                  case .decide(let decision) = ApprovalPresenter.resolution(
+                      for: actionID, selections: selections, pending: pending
+                  )
             else { return }
-            approvals.answer(id, with: choice)
-            if choice != .useTerminal { sessions.markApprovalAnswered(sessionID: sessionID) }
+            approvals.resolve(id, with: decision)
+            if decision != nil { sessions.markApprovalAnswered(sessionID: pending.envelope.sessionID) }
         }
         pruneTask = Task { [sessions] in
             while !Task.isCancelled {

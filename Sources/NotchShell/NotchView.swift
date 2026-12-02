@@ -2,12 +2,13 @@ import SwiftUI
 
 /// The island's look: a black shape hugging the top edge with rounded bottom corners.
 ///
-/// At rest with items: a status dot left of the cutout and a count right of it. Open: one row per
-/// item, most urgent first.
+/// At rest with items: a status dot left of the cutout and a count right of it. Open: a prompt
+/// card when something waits for the user, then one row per item, most urgent first.
 struct NotchView: View {
     let state: NotchState
     let onHover: (Bool) -> Void
     let onAction: (String, String) -> Void
+    let onPick: (String, Int, Int) -> Void
 
     private var isExpanded: Bool { state.mode == .expanded }
     private var restingHeight: CGFloat { state.geometry?.restingFrame.height ?? 32 }
@@ -61,8 +62,14 @@ struct NotchView: View {
     private var expandedContent: some View {
         if let prompt = state.prompts.first {
             VStack(spacing: 6) {
-                PromptCard(prompt: prompt, waitingCount: state.prompts.count - 1, onAction: onAction)
-                    .frame(height: NotchController.promptHeight)
+                PromptCard(
+                    prompt: prompt,
+                    selections: state.selection(for: prompt),
+                    waitingCount: state.prompts.count - 1,
+                    onAction: onAction,
+                    onPick: onPick
+                )
+                .frame(height: prompt.height)
                 ForEach(state.items.prefix(NotchController.maxRowsBesidePrompt)) { item in
                     ItemRow(item: item)
                         .frame(height: NotchController.rowHeight)
@@ -114,73 +121,130 @@ private struct ItemRow: View {
     }
 }
 
-/// A question with buttons: what is asked, the exact thing (monospaced), and the actions.
+/// A question with buttons: a header, then a body (command, diff or plan) or choice chips, then
+/// the actions.
 private struct PromptCard: View {
     let prompt: IslandPrompt
+    let selections: [[Int]]
     let waitingCount: Int
     let onAction: (String, String) -> Void
+    let onPick: (String, Int, Int) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                StatusDot(status: .needsYou, size: 8)
-                Text(prompt.title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                Text(prompt.headline)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .lineLimit(1)
-                Spacer(minLength: 6)
-                if let warning = prompt.warning {
-                    Text(warning.uppercased())
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(.red.opacity(0.85)))
-                        .accessibilityIdentifier("approval-warning")
-                }
-                if waitingCount > 0 {
-                    Text("+\(waitingCount) more")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.5))
-                }
+            header
+            switch prompt.layout {
+            case .standard: bodyText.lineLimit(6)
+            case .long: ScrollView { bodyText }.frame(maxHeight: .infinity)
+            case .choices: choices
             }
-
-            Text(prompt.body)
-                .font(.system(size: 11.5, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.9))
-                .lineLimit(6)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(8)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(.white.opacity(0.07))
-                        .strokeBorder(prompt.warning == nil ? .clear : .red.opacity(0.6), lineWidth: 1)
-                )
-                .textSelection(.enabled)
-                .accessibilityIdentifier("approval-body")
-
-            HStack(spacing: 8) {
-                ForEach(prompt.actions.filter { $0.role == .secondary }) { action in
-                    button(action)
-                }
-                Spacer(minLength: 0)
-                ForEach(prompt.actions.filter { $0.role != .secondary }) { action in
-                    button(action)
-                }
-            }
+            actions
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.05)))
-        .accessibilityIdentifier("approval-card")
+        .accessibilityIdentifier("prompt-card")
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            StatusDot(status: .needsYou, size: 8)
+            Text(prompt.title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Text(prompt.headline)
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(0.6))
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            if let warning = prompt.warning {
+                Text(warning.uppercased())
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(.red.opacity(0.85)))
+                    .accessibilityIdentifier("prompt-warning")
+            }
+            if waitingCount > 0 {
+                Text("+\(waitingCount) more")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+        }
+    }
+
+    private var bodyText: some View {
+        Text(prompt.body)
+            .font(.system(size: 11.5, design: prompt.layout == .long ? .default : .monospaced))
+            .foregroundStyle(.white.opacity(0.9))
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, maxHeight: prompt.layout == .long ? nil : .infinity, alignment: .topLeading)
+            .padding(8)
+            .background(
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(.white.opacity(0.07))
+                    .strokeBorder(prompt.warning == nil ? .clear : .red.opacity(0.6), lineWidth: 1)
+            )
+            .textSelection(.enabled)
+            .accessibilityIdentifier("prompt-body")
+    }
+
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(prompt.choices.enumerated()), id: \.offset) { groupIndex, group in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(group.text + (group.allowsMultiple ? "  (pick any)" : ""))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                    HStack(spacing: 6) {
+                        ForEach(Array(group.options.enumerated()), id: \.offset) { optionIndex, option in
+                            chip(option, selected: isSelected(groupIndex, optionIndex)) {
+                                onPick(prompt.id, groupIndex, optionIndex)
+                            }
+                            .accessibilityIdentifier("prompt-option-\(groupIndex)-\(optionIndex)")
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func isSelected(_ group: Int, _ option: Int) -> Bool {
+        selections.indices.contains(group) && selections[group].contains(option)
+    }
+
+    private func chip(_ option: IslandPrompt.ChoiceGroup.Option, selected: Bool, tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            Text(option.label)
+                .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? .black : .white)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(selected ? .white : .white.opacity(0.15)))
+        }
+        .buttonStyle(.plain)
+        .help(option.detail ?? option.label)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            ForEach(prompt.actions.filter { $0.role == .secondary }) { action in
+                button(action)
+            }
+            Spacer(minLength: 0)
+            ForEach(prompt.actions.filter { $0.role != .secondary }) { action in
+                button(action)
+            }
+        }
     }
 
     private func button(_ action: IslandPrompt.Action) -> some View {
-        Button {
+        let enabled = !action.needsCompleteSelection || prompt.isComplete(selections)
+        return Button {
             onAction(prompt.id, action.id)
         } label: {
             Text(action.label)
@@ -191,7 +255,9 @@ private struct PromptCard: View {
                 .background(Capsule().fill(background(action.role)))
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("approval-\(action.id)")
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
+        .accessibilityIdentifier("prompt-\(action.id)")
     }
 
     private func foreground(_ role: IslandPrompt.Action.Role) -> Color {

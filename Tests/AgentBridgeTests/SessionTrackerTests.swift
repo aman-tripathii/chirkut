@@ -142,6 +142,10 @@ struct SessionTrackerTests {
         #expect(tracker.sessions["s1"]?.state == .done)
         tracker.markApprovalAnswered(sessionID: "missing", at: at(10))
         #expect(tracker.sessions.count == 1)
+
+        tracker.apply(event("PreToolUse", tool: "AskUserQuestion"), at: at(20))
+        tracker.markApprovalAnswered(sessionID: "s1", at: at(21))
+        #expect(tracker.sessions["s1"]?.state == .working)
     }
 
     @Test("A later event without cwd keeps the known project")

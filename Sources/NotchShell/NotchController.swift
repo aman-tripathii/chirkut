@@ -16,8 +16,15 @@ public final class NotchState {
     public internal(set) var items: [IslandItem] = []
     /// Questions waiting for the user. While any exist the island stays open.
     public internal(set) var prompts: [IslandPrompt] = []
+    /// Picked options per prompt id: one index list per choice group. Lives here, not in view
+    /// state, because the Command Line Tools cannot expand SwiftUI's `@State` macro.
+    public internal(set) var selections: [String: [[Int]]] = [:]
 
     public init() {}
+
+    func selection(for prompt: IslandPrompt) -> [[Int]] {
+        selections[prompt.id] ?? Array(repeating: [], count: prompt.choices.count)
+    }
 }
 
 /// Owns the island window: places it on the right screen, resizes it when it opens and closes,
@@ -30,11 +37,10 @@ public final class NotchController {
     static let rowHeight: CGFloat = 40
     static let maxVisibleRows = 5
     static let maxRowsBesidePrompt = 2
-    static let promptHeight: CGFloat = 178
 
     public let state = NotchState()
-    /// Called with (prompt id, action id) when the user clicks a prompt button.
-    public var onPromptAction: ((String, String) -> Void)?
+    /// Called with (prompt id, action id, selections) when the user acts on a prompt.
+    public var onPromptAction: ((String, String, [[Int]]) -> Void)?
 
     private var panel: NotchPanel?
     private var screenObserver: NSObjectProtocol?
@@ -72,7 +78,25 @@ public final class NotchController {
     public func setPrompts(_ prompts: [IslandPrompt]) {
         guard prompts != state.prompts else { return }
         state.prompts = prompts
+        let live = Set(prompts.map(\.id))
+        state.selections = state.selections.filter { live.contains($0.key) }
         refreshMode()
+    }
+
+    // MARK: - User input
+
+    func pick(promptID: String, group: Int, option: Int) {
+        guard let prompt = state.prompts.first(where: { $0.id == promptID }) else { return }
+        let updated = prompt.toggling(state.selection(for: prompt), group: group, option: option)
+        state.selections[promptID] = updated
+        if let action = prompt.actionOnPick, prompt.isComplete(updated) {
+            onPromptAction?(promptID, action, updated)
+        }
+    }
+
+    func act(promptID: String, actionID: String) {
+        guard let prompt = state.prompts.first(where: { $0.id == promptID }) else { return }
+        onPromptAction?(promptID, actionID, state.selection(for: prompt))
     }
 
     private func setHovering(_ hovering: Bool) {
@@ -95,7 +119,10 @@ public final class NotchController {
             let root = NotchView(
                 state: state,
                 onHover: { [weak self] hovering in self?.setHovering(hovering) },
-                onAction: { [weak self] promptID, actionID in self?.onPromptAction?(promptID, actionID) }
+                onAction: { [weak self] promptID, actionID in self?.act(promptID: promptID, actionID: actionID) },
+                onPick: { [weak self] promptID, group, option in
+                    self?.pick(promptID: promptID, group: group, option: option)
+                }
             )
             panel.contentView = NSHostingView(rootView: root)
             panel.orderFrontRegardless()
@@ -104,10 +131,11 @@ public final class NotchController {
         applyFrame()
     }
 
-    /// The open island's size: a prompt card (if any) plus item rows, or the empty message.
-    static func expandedSize(itemCount: Int, promptCount: Int = 0, restingHeight: CGFloat) -> CGSize {
+    /// The open island's size: a prompt card of `promptHeight` (if any) plus item rows, or the
+    /// item rows alone (one row for the empty message).
+    static func expandedSize(itemCount: Int, promptHeight: CGFloat? = nil, restingHeight: CGFloat) -> CGSize {
         let height: CGFloat
-        if promptCount > 0 {
+        if let promptHeight {
             let rows = CGFloat(min(itemCount, maxRowsBesidePrompt))
             height = restingHeight + 14 + promptHeight + rows * rowHeight + 14
         } else {
@@ -127,7 +155,7 @@ public final class NotchController {
         case .expanded:
             let size = Self.expandedSize(
                 itemCount: state.items.count,
-                promptCount: state.prompts.count,
+                promptHeight: state.prompts.first?.height,
                 restingHeight: geometry.restingFrame.height
             )
             return geometry.expandedFrame(size: size)

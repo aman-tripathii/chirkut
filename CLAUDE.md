@@ -77,8 +77,11 @@ swift run Chirkut     launch the app
 - "plugin for module 'TestingMacros' not found" on every file of one test target means a test in
   that target crashed the macro plugin server, not a missing plugin. Known trigger: a
   two-parameter `@Test` fed `arguments:` of tuples; pass one tuple parameter instead. Move new
-  test files aside to find the culprit. After a `Package.swift` change it can also be a one-off;
-  rerun once first.
+  test files aside to find the culprit. Inline nested-array literals in `arguments:` and a
+  `#require` nested inside `#expect` are suspects too. If it persists with no code change, the
+  build cache is corrupt: `rm -rf .build` (regenerated) fixes it.
+- In `#expect`, compare `CGFloat` against `CGFloat(...)`, not a bare integer sum: the sum was
+  typed `Int` and `238.0 == 238` evaluated to false.
 
 ## Reference projects
 

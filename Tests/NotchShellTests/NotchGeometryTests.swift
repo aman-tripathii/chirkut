@@ -85,10 +85,12 @@ struct NotchGeometryTests {
         #expect(three.height - one.height == 2 * NotchController.rowHeight)
         #expect(many == NotchController.expandedSize(itemCount: 5, restingHeight: 32))
 
-        // A prompt adds the card and keeps at most two rows beside it.
-        let prompt = NotchController.expandedSize(itemCount: 0, promptCount: 1, restingHeight: 32)
-        let promptRows = NotchController.expandedSize(itemCount: 9, promptCount: 3, restingHeight: 32)
-        #expect(prompt.height == 32 + 28 + NotchController.promptHeight)
+        // A prompt adds its card and keeps at most two rows beside it.
+        let prompt = NotchController.expandedSize(itemCount: 0, promptHeight: 178, restingHeight: 32)
+        let promptRows = NotchController.expandedSize(itemCount: 9, promptHeight: 178, restingHeight: 32)
+        // Explicit CGFloat: inside #expect the bare literal sum was typed Int, and
+        // `238.0 == 238` evaluated to false.
+        #expect(prompt.height == CGFloat(32 + 28 + 178))
         #expect(promptRows.height - prompt.height == 2 * NotchController.rowHeight)
     }
 

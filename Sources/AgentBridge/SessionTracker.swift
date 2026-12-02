@@ -83,10 +83,15 @@ public struct SessionTracker: Equatable, Sendable {
         sessions[event.sessionID] = session
     }
 
-    /// The user answered this session's approval in Chirkut, so it is working again. A deny sends
-    /// no `PostToolUse`, so without this the session would show "needs approval" until it stops.
+    /// The user answered this session's approval, question or plan in Chirkut, so it is working
+    /// again. A deny sends no `PostToolUse`, so without this the session would keep showing that it
+    /// needs the user until it stops.
     public mutating func markApprovalAnswered(sessionID: String, at now: Date) {
-        guard var session = sessions[sessionID], case .needsApproval = session.state else { return }
+        guard var session = sessions[sessionID] else { return }
+        switch session.state {
+        case .needsApproval, .needsAnswer: break
+        default: return
+        }
         session.state = .working
         session.stateSince = now
         session.lastActivity = now

@@ -126,6 +126,36 @@ struct ApprovalQueueTests {
         #expect(await test.value == nil)
     }
 
+    @Test("Questions and plans get their own kind and resolve with any decision")
+    func questionKind() async throws {
+        let queue = ApprovalQueue()
+        let question = HookEnvelope(
+            sessionID: "s1", hookEventName: "PreToolUse", toolName: "AskUserQuestion",
+            toolInput: .object(["questions": .array([])])
+        )
+        let task = await show(queue, question)
+        let pending = try #require(queue.pending.first)
+        #expect(pending.kind == .question)
+        let answer = HookDecision.allowToolUse(updatedInput: .object(["answers": .object([:])]))
+        #expect(queue.resolve(pending.id, with: answer))
+        #expect(await task.value == answer)
+        #expect(!queue.resolve(pending.id, with: nil))
+    }
+
+    @Test("A question answered in the terminal clears its card even though the input changed")
+    func questionAnsweredElsewhere() async {
+        let queue = ApprovalQueue()
+        let task = await show(queue, HookEnvelope(
+            sessionID: "s1", hookEventName: "PreToolUse", toolName: "AskUserQuestion",
+            toolInput: .object(["questions": .array([])])
+        ))
+        queue.dismissResolved(by: HookEnvelope(
+            sessionID: "s1", hookEventName: "PostToolUse", toolName: "AskUserQuestion",
+            toolInput: .object(["questions": .array([]), "answers": .object(["Q": .string("A")])])
+        ))
+        #expect(await task.value == nil)
+    }
+
     @Test("A finished turn clears only that session's cards")
     func stopIsPerSession() async throws {
         let queue = ApprovalQueue()

@@ -45,7 +45,12 @@ The smallest useful app, and the feature nobody else combines with a local assis
       waits 2 min, then the agent's own dialog takes over; it also clears when the session moves
       past it (`PostToolUse` for that exact call, `Stop`, `SessionEnd`). Every non-click path is
       no decision; the timeout path is mutation-tested. Live click-through: see 1.5a
-- [ ] 1.9 Question card: AskUserQuestion options; plan approval
+- [x] 1.9 Question card: AskUserQuestion questions as option chips (one click answers a single
+      single-choice question; otherwise pick, then Send), descriptions on hover, answers sent as
+      `answers: {question: label}` with multi-select comma-joined. Plan card: scrollable plan with
+      Approve plan / Keep planning (deny with a reason Claude reads) / Review in terminal.
+      `ApprovalQueue` now carries all three kinds. Live checks pending: does allow-with-input
+      approve a plan outright, and is a comma-joined multi-select answer accepted (1.5a)
 - [ ] 1.10 Attention: pulse, sound, click to focus the session's terminal or IDE
 - [ ] 1.11 Usage: statusLine `rate_limits`, per-session cost from transcripts
 - [ ] 1.12 Now playing (behind a fallback; MediaRemote is locked down since macOS 15.4)
