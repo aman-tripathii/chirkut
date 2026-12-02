@@ -24,12 +24,15 @@ public struct IslandItem: Identifiable, Equatable, Sendable {
     public let canReply: Bool
     /// The latest file edit, shown on demand in the diff card.
     public let diff: IslandDiff?
+    /// What it did lately, oldest first ("Read Auth.swift", "Ran npm test"), for the checklist.
+    public let steps: [String]
 
     public init(
         id: String, title: String, detail: String?, status: Status, since: Date, trailing: String? = nil,
-        iconBundleID: String? = nil, canReply: Bool = false, diff: IslandDiff? = nil
+        iconBundleID: String? = nil, canReply: Bool = false, diff: IslandDiff? = nil, steps: [String] = []
     ) {
         self.diff = diff
+        self.steps = steps
         self.id = id
         self.title = title
         self.detail = detail
@@ -75,12 +78,18 @@ public struct IslandMedia: Equatable, Sendable {
     public let isPlaying: Bool
     /// Bundle id of the playing app, for its icon.
     public let appBundleID: String?
+    /// Seconds, when the player reports them.
+    public let position: Double?
+    public let duration: Double?
 
-    public init(title: String, subtitle: String, isPlaying: Bool, appBundleID: String?) {
+    public init(title: String, subtitle: String, isPlaying: Bool, appBundleID: String?,
+                position: Double? = nil, duration: Double? = nil) {
         self.title = title
         self.subtitle = subtitle
         self.isPlaying = isPlaying
         self.appBundleID = appBundleID
+        self.position = position
+        self.duration = duration
     }
 
     /// Button ids sent through `NotchController.onMediaAction`.

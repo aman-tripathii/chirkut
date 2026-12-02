@@ -24,6 +24,26 @@ struct SessionProgressTests {
         #expect(tracker.sessions["s"]?.lastAnswer == nil)
     }
 
+    @Test("Steps keep the last eight of the turn and reset on a new prompt")
+    func stepHistory() {
+        var tracker = SessionTracker()
+        for index in 1...10 {
+            tracker.apply(HookEnvelope(sessionID: "s", hookEventName: "PostToolUse", toolName: "Read",
+                                       toolInput: .object(["file_path": .string("/x/f\(index).swift")])), at: t0)
+        }
+        #expect(tracker.sessions["s"]?.steps.count == SessionTracker.maxSteps)
+        #expect(tracker.sessions["s"]?.steps.last == "Read f10.swift")
+        tracker.apply(HookEnvelope(sessionID: "s", hookEventName: "UserPromptSubmit", prompt: "next"), at: t0)
+        #expect(tracker.sessions["s"]?.steps.isEmpty == true)
+    }
+
+    @Test("A question arriving as a permission request is waiting for an answer, not an approval")
+    func questionState() {
+        var tracker = SessionTracker()
+        tracker.apply(HookEnvelope(sessionID: "s", hookEventName: "PermissionRequest", toolName: "AskUserQuestion"), at: t0)
+        #expect(tracker.sessions["s"]?.state == .needsAnswer)
+    }
+
     @Test("Stop's last_assistant_message decodes from the wire")
     func decodes() throws {
         let envelope = try JSONDecoder().decode(HookEnvelope.self, from: Data(

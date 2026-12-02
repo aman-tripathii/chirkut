@@ -125,35 +125,6 @@ final class ProviderSettings {
     }
 }
 
-/// The Settings window: one section per cloud service.
-@MainActor
-final class SettingsWindowController {
-    private let settings: ProviderSettings
-    private var window: NSWindow?
-
-    init(settings: ProviderSettings) {
-        self.settings = settings
-    }
-
-    func show() {
-        let window = self.window ?? {
-            let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
-                styleMask: [.titled, .closable, .resizable],
-                backing: .buffered, defer: false
-            )
-            window.title = "Chirkut Settings"
-            window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: SettingsView(settings: settings))
-            window.center()
-            return window
-        }()
-        self.window = window
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
-    }
-}
-
 struct SettingsView: View {
     let settings: ProviderSettings
 

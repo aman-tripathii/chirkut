@@ -1,0 +1,31 @@
+import SwiftUI
+
+/// The tabs of the open island (docs/ISLAND-V2.md).
+public enum IslandTab: String, CaseIterable, Identifiable, Sendable {
+    case agents, chat, music, calendar, settings
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .agents: "Agents"
+        case .chat: "Chat"
+        case .music: "Music"
+        case .calendar: "Calendar"
+        case .settings: "Settings"
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .agents: "sparkles"
+        case .chat: "bubble.left.and.text.bubble.right"
+        case .music: "play.fill"
+        case .calendar: "calendar"
+        case .settings: "gearshape"
+        }
+    }
+
+    /// Tabs the user can hide; Agents and Settings always stay.
+    public var canHide: Bool { self != .agents && self != .settings }
+}

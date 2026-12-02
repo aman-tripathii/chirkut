@@ -38,6 +38,14 @@ public final class NotchState {
     public internal(set) var diffItemID: String?
     /// A short note shown at the top of the open island ("Answered in VS Code").
     public internal(set) var note: String?
+    /// The open island's tab, remembered between openings.
+    public internal(set) var selectedTab: IslandTab = .agents
+    /// The tabs shown in the tab bar, in order.
+    public internal(set) var visibleTabs: [IslandTab] = IslandTab.allCases
+    /// True while the island holds the keyboard (the user is typing in it).
+    public internal(set) var isKey = false
+    /// Opened from the menu or a shortcut: stays open until the pointer has visited and left.
+    public internal(set) var pinnedOpen = false
 
     func isShownInFull(_ prompt: IslandPrompt) -> Bool { shownInFull.contains(prompt.id) }
 
@@ -55,6 +63,9 @@ public final class NotchController {
     /// Width of each compact slot beside the cutout.
     public static let sideSlotWidth: CGFloat = 34
     static let expandedWidth: CGFloat = 520
+    /// The open island below the notch strip: content plus the tab bar.
+    static let openSize = CGSize(width: 640, height: 340)
+    static let tabBarHeight: CGFloat = 34
     static let rowHeight: CGFloat = 40
     static let maxVisibleRows = 5
     static let maxRowsBesidePrompt = 2
@@ -97,6 +108,7 @@ public final class NotchController {
         if state.mode == .expanded {
             peekUntil = nil
             peekTask?.cancel()
+            state.pinnedOpen = false
             state.replyingItemID = nil
             state.diffItemID = nil
             refreshMode()
@@ -155,11 +167,52 @@ public final class NotchController {
     private var isHovering = false
     private var peekUntil: Date?
     private var peekTask: Task<Void, Never>?
+    private var keyObservers: [NSObjectProtocol] = []
+    /// Content the app provides for tabs NotchShell cannot draw itself (chat, settings, calendar).
+    private(set) var tabViews: [IslandTab: AnyView] = [:]
+
+    /// Provides the view for `tab`.
+    public func setTabContent(_ tab: IslandTab, _ view: AnyView) {
+        tabViews[tab] = view
+    }
+
+    public func selectTab(_ tab: IslandTab) {
+        state.selectedTab = tab
+        UserDefaults.standard.set(tab.rawValue, forKey: Self.tabKey)
+    }
+
+    /// Opens the island on `tab` and keeps it open until the pointer has been over it and left.
+    public func open(tab: IslandTab) {
+        selectTab(tab)
+        state.pinnedOpen = true
+        refreshMode()
+    }
+
+    public func setVisibleTabs(_ tabs: [IslandTab]) {
+        let kept = tabs.filter { !$0.canHide || tabs.contains($0) }
+        state.visibleTabs = kept.isEmpty ? [.agents, .settings] : kept
+        if !state.visibleTabs.contains(state.selectedTab) { selectTab(.agents) }
+    }
+
+    static let tabKey = "island.selectedTab"
 
     public init() {}
 
     public func start() {
+        if let saved = UserDefaults.standard.string(forKey: Self.tabKey), let tab = IslandTab(rawValue: saved) {
+            state.selectedTab = tab
+        }
         layout()
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            keyObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let window = (note.object as AnyObject?).map(ObjectIdentifier.init)
+                MainActor.assumeIsolated {
+                    guard let self, let panel = self.panel, window == ObjectIdentifier(panel) else { return }
+                    self.state.isKey = panel.isKeyWindow
+                    self.refreshMode()
+                }
+            })
+        }
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -209,7 +262,10 @@ public final class NotchController {
         let known = Set(state.prompts.map(\.id))
         let arrived = prompts.contains { !known.contains($0.id) }
         state.prompts = prompts
-        if arrived { peek(for: Self.promptPeek) }
+        if arrived {
+            selectTab(.agents) // an alert always wins
+            peek(for: Self.promptPeek)
+        }
         let live = Set(prompts.map(\.id))
         state.selections = state.selections.filter { live.contains($0.key) }
         state.shownInFull = state.shownInFull.intersection(live)
@@ -317,6 +373,7 @@ public final class NotchController {
     }
 
     private func setHovering(_ hovering: Bool) {
+        if isHovering && !hovering { state.pinnedOpen = false }
         isHovering = hovering
         refreshMode()
     }
@@ -324,7 +381,9 @@ public final class NotchController {
     /// Open while hovered or peeking; resting otherwise. A waiting prompt does not hold it open.
     private func refreshMode() {
         let peeking = peekUntil.map { $0 > Date() } ?? false
-        state.mode = (isHovering || peeking || state.replyingItemID != nil || state.diffItemID != nil) ? .expanded : .resting
+        let open = isHovering || peeking || state.pinnedOpen || state.isKey
+            || state.replyingItemID != nil || state.diffItemID != nil
+        state.mode = open ? .expanded : .resting
         applyFrame()
     }
 
@@ -343,6 +402,8 @@ public final class NotchController {
                     self?.pick(promptID: promptID, group: group, option: option)
                 },
                 onItemTap: { [weak self] itemID in self?.onItemTap?(itemID) },
+                onSelectTab: { [weak self] tab in self?.selectTab(tab) },
+                tabContent: { [weak self] tab in self?.tabViews[tab] },
                 onItemReply: { [weak self] itemID in self?.startReply(itemID: itemID) },
                 onItemDiff: { [weak self] itemID in self?.toggleDiff(itemID: itemID) },
                 onOpenFile: { [weak self] path in self?.onOpenFile?(path) },
@@ -400,16 +461,8 @@ public final class NotchController {
                 ? geometry.restingFrame
                 : geometry.compactFrame(sideWidth: Self.sideSlotWidth)
         case .expanded:
-            let size = Self.expandedSize(
-                itemCount: state.items.count,
-                promptHeight: state.prompts.first.map { $0.height(shownInFull: state.isShownInFull($0)) },
-                hasGauges: !state.gauges.isEmpty,
-                hasMedia: state.media != nil,
-                isReplying: state.replyingItemID != nil,
-                hasDiff: state.diffItemID != nil && state.prompts.isEmpty,
-                hasNote: state.note != nil,
-                restingHeight: geometry.restingFrame.height
-            )
+            // One size for every tab; content scrolls inside (docs/ISLAND-V2.md).
+            let size = CGSize(width: Self.openSize.width, height: geometry.restingFrame.height + Self.openSize.height)
             return geometry.expandedFrame(size: size)
         }
     }

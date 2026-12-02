@@ -12,6 +12,8 @@ struct NotchView: View {
     let onShowInFull: (String) -> Void
     let onPick: (String, Int, Int) -> Void
     let onItemTap: (String) -> Void
+    let onSelectTab: (IslandTab) -> Void
+    let tabContent: (IslandTab) -> AnyView?
     let onItemReply: (String) -> Void
     let onItemDiff: (String) -> Void
     let onOpenFile: (String) -> Void
@@ -36,7 +38,7 @@ struct NotchView: View {
             .fill(.black)
 
             if isExpanded {
-                VStack(spacing: 0) {
+                VStack(spacing: 6) {
                     if let note = state.note {
                         Text(note)
                             .font(.system(size: 11, weight: .medium))
@@ -46,18 +48,15 @@ struct NotchView: View {
                             .transition(.opacity)
                             .accessibilityIdentifier("island-note")
                     }
-                    if !state.gauges.isEmpty {
-                        GaugeRow(gauges: state.gauges)
-                            .frame(height: NotchController.gaugeRowHeight)
-                    }
-                    if let media = state.media {
-                        MediaRow(media: media, onAction: onMediaAction)
-                            .frame(height: NotchController.mediaRowHeight)
-                    }
-                    expandedContent
+                    tabBody
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    TabBar(tabs: state.visibleTabs, selected: state.selectedTab, waiting: !state.prompts.isEmpty,
+                           onSelect: onSelectTab)
+                        .frame(height: NotchController.tabBarHeight)
                 }
-                    .padding(.top, restingHeight + 10)
-                    .padding(.horizontal, 18)
+                    .padding(.top, restingHeight + 8)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
                     .transition(.opacity)
             } else if let headline = state.items.headlineStatus {
                 compactContent(headline)
@@ -80,7 +79,7 @@ struct NotchView: View {
 
     private func compactContent(_ headline: IslandItem.Status) -> some View {
         HStack(spacing: 0) {
-            StatusDot(status: headline, size: 9)
+            CompactIcon(bundleID: state.items.first(where: { $0.status == headline })?.iconBundleID, status: headline)
                 .frame(width: NotchController.sideSlotWidth)
                 .accessibilityIdentifier("notch-compact-status")
             Spacer(minLength: 0)
@@ -147,6 +146,39 @@ struct NotchView: View {
         .accessibilityIdentifier("reply-composer")
     }
 
+    /// The selected tab's content. Agents and Music are drawn here; Chat, Calendar and Settings
+    /// come from the app (NotchShell never imports a feature module).
+    @ViewBuilder
+    private var tabBody: some View {
+        switch state.selectedTab {
+        case .agents:
+            ScrollView {
+                VStack(spacing: 0) {
+                    if !state.gauges.isEmpty {
+                        GaugeRow(gauges: state.gauges)
+                            .frame(height: NotchController.gaugeRowHeight)
+                    }
+                    expandedContent
+                }
+            }
+            .scrollIndicators(.never)
+        case .music:
+            MusicTab(media: state.media, onAction: onMediaAction)
+        case .chat, .calendar, .settings:
+            if let view = tabContent(state.selectedTab) {
+                view.environment(\.colorScheme, .dark)
+            } else {
+                Text("\(state.selectedTab.title) is coming soon.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    /// The session whose steps the Agents tab shows: the first one working.
+    private var firstWorkingID: String? { state.items.first(where: { $0.status == .working })?.id }
+
     // MARK: - Expanded
 
     @ViewBuilder
@@ -167,11 +199,13 @@ struct NotchView: View {
                     onOtherText: onOtherText,
                     onOtherSubmit: onOtherSubmit
                 )
-                .frame(height: prompt.height(shownInFull: state.isShownInFull(prompt)))
+                .frame(height: prompt.layout == .choices ? nil : prompt.height(shownInFull: state.isShownInFull(prompt)))
+                .fixedSize(horizontal: false, vertical: prompt.layout == .choices)
                 ForEach(state.items.prefix(NotchController.maxRowsBesidePrompt)) { item in
                     ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onDiff: onItemDiff, onHover: onItemHover)
                         .frame(height: NotchController.rowHeight)
                     if state.replyingItemID == item.id { replyComposer(for: item) }
+                    if item.id == firstWorkingID, !item.steps.isEmpty { StepChecklist(steps: Array(item.steps.suffix(4))) }
                 }
             }
         } else if let id = state.diffItemID, let item = state.items.first(where: { $0.id == id }), let diff = item.diff {
@@ -196,6 +230,7 @@ struct NotchView: View {
                     ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onDiff: onItemDiff, onHover: onItemHover)
                         .frame(height: NotchController.rowHeight)
                     if state.replyingItemID == item.id { replyComposer(for: item) }
+                    if item.id == firstWorkingID, !item.steps.isEmpty { StepChecklist(steps: Array(item.steps.suffix(4))) }
                 }
             }
         }
@@ -296,6 +331,29 @@ private struct AppIconWithStatus: View {
                 .frame(width: 26, height: 26)
         } else {
             StatusDot(status: status, size: 8).frame(width: 26, height: 26)
+        }
+    }
+}
+
+/// The resting island's left wing: the most urgent session's real app icon with its status dot,
+/// or the dot alone when the app is unknown.
+private struct CompactIcon: View {
+    let bundleID: String?
+    let status: IslandItem.Status
+
+    var body: some View {
+        if let bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                .resizable()
+                .frame(width: 18, height: 18)
+                .overlay(alignment: .bottomTrailing) {
+                    StatusDot(status: status, size: 6)
+                        .padding(1)
+                        .background(Circle().fill(.black))
+                        .offset(x: 2, y: 2)
+                }
+        } else {
+            StatusDot(status: status, size: 9)
         }
     }
 }
@@ -462,6 +520,148 @@ private struct DiffCard: View {
     }
 }
 
+/// A working session's latest steps as a checklist (✓ done, the last one in progress).
+private struct StepChecklist: View {
+    let steps: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                HStack(spacing: 8) {
+                    Image(systemName: index == steps.count - 1 ? "circle.dotted" : "checkmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(index == steps.count - 1 ? Color.blue : Color.green.opacity(0.8))
+                        .frame(width: 12)
+                    Text(step)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(index == steps.count - 1 ? 0.85 : 0.5))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+        }
+        .padding(.leading, 42)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("step-checklist")
+    }
+}
+
+/// The tab bar under the open island: icons, the selected one with its title.
+private struct TabBar: View {
+    let tabs: [IslandTab]
+    let selected: IslandTab
+    /// Something waits on the user: the Agents tab gets a dot.
+    let waiting: Bool
+    let onSelect: (IslandTab) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(tabs) { tab in
+                Button { onSelect(tab) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: tab.symbol)
+                            .font(.system(size: 12, weight: .semibold))
+                        if tab == selected {
+                            Text(tab.title).font(.system(size: 12, weight: .semibold))
+                        }
+                    }
+                    .foregroundStyle(.white.opacity(tab == selected ? 1 : 0.55))
+                    .padding(.horizontal, tab == selected ? 12 : 10)
+                    .frame(height: 26)
+                    .background(Capsule().fill(.white.opacity(tab == selected ? 0.14 : 0)))
+                    .overlay(alignment: .topTrailing) {
+                        if tab == .agents && waiting && tab != selected {
+                            Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -4, y: 3)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(PressScaleStyle())
+                .help(tab.title)
+                .accessibilityLabel(tab.title)
+                .accessibilityIdentifier("tab-\(tab.rawValue)")
+            }
+        }
+        .padding(4)
+        .background(Capsule().fill(.white.opacity(0.06)))
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: selected)
+    }
+}
+
+/// The Music tab: a large player.
+private struct MusicTab: View {
+    let media: IslandMedia?
+    let onAction: (IslandMedia.Action) -> Void
+
+    var body: some View {
+        if let media {
+            HStack(spacing: 16) {
+                if let id = media.appBundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                        .resizable()
+                        .frame(width: 96, height: 96)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(media.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                        Text(media.subtitle).font(.system(size: 13)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                    }
+                    if let position = media.position, let duration = media.duration, duration > 0 {
+                        VStack(spacing: 3) {
+                            GeometryReader { proxy in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(.white.opacity(0.15))
+                                    Capsule().fill(.white.opacity(0.85))
+                                        .frame(width: proxy.size.width * min(max(position / duration, 0), 1))
+                                }
+                            }
+                            .frame(height: 4)
+                            HStack {
+                                Text(Self.time(position))
+                                Spacer()
+                                Text("-" + Self.time(max(duration - position, 0)))
+                            }
+                            .font(.system(size: 10, design: .rounded)).monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.5))
+                        }
+                    }
+                    HStack(spacing: 22) {
+                        control("backward.fill", .previous, "Previous")
+                        control(media.isPlaying ? "pause.fill" : "play.fill", .playPause, media.isPlaying ? "Pause" : "Play", size: 22)
+                        control("forward.fill", .next, "Next")
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .accessibilityIdentifier("music-tab")
+        } else {
+            VStack(spacing: 6) {
+                Image(systemName: "music.note").font(.system(size: 22)).foregroundStyle(.white.opacity(0.4))
+                Text("Nothing is playing in Music or Spotify.")
+                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func control(_ symbol: String, _ action: IslandMedia.Action, _ label: String, size: CGFloat = 16) -> some View {
+        Button { onAction(action) } label: {
+            Image(systemName: symbol).font(.system(size: size, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 34, height: 30).contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("music-\(action.rawValue)")
+    }
+
+    static func time(_ seconds: Double) -> String {
+        let total = Int(seconds.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
 /// Plan meters side by side: label, bar, caption.
 private struct GaugeRow: View {
     let gauges: [IslandGauge]
@@ -538,7 +738,7 @@ private struct PromptCard: View {
                 ScrollView { bodyText }.frame(maxHeight: .infinity)
             case .standard: bodyText.lineLimit(6)
             case .long: ScrollView { bodyText }.frame(maxHeight: .infinity)
-            case .choices: ScrollView { choices }.frame(maxHeight: .infinity)
+            case .choices: choices
             }
             actions
         }

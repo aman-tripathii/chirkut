@@ -55,6 +55,8 @@ public struct AgentSession: Equatable, Sendable, Identifiable {
     public var lastAnswer: String?
     /// The latest file edit, for the diff card.
     public var lastDiff: LineDiff?
+    /// What it did this turn, oldest first, at most `SessionTracker.maxSteps`.
+    public var steps: [String] = []
     /// From the status line: Claude Code's cost figure at list price, context fill, model.
     public var costUSD: Double?
     public var contextPercent: Double?
@@ -85,6 +87,7 @@ public struct SessionTracker: Equatable, Sendable {
     public private(set) var sevenDay: RateWindow?
 
     static let promptLength = 60
+    public static let maxSteps = 8
 
     public init() {}
 
@@ -115,10 +118,13 @@ public struct SessionTracker: Equatable, Sendable {
             if let prompt = event.prompt { session.lastPrompt = Self.shorten(prompt) ?? session.lastPrompt }
             session.lastStep = nil
             session.lastAnswer = nil
+            session.steps = []
         }
         if event.hookEventName == "PostToolUse" {
             if let step = StepDescriber.describe(toolName: event.toolName, input: event.toolInput) {
                 session.lastStep = step
+                session.steps.append(step)
+                if session.steps.count > Self.maxSteps { session.steps.removeFirst(session.steps.count - Self.maxSteps) }
             }
             if let diff = LineDiff.from(toolName: event.toolName, input: event.toolInput) {
                 session.lastDiff = diff
@@ -205,6 +211,9 @@ public struct SessionTracker: Equatable, Sendable {
         case "UserPromptSubmit", "PostToolUse":
             return .working
         case "PermissionRequest":
+            // Claude Code also asks permission to use AskUserQuestion / ExitPlanMode: that is a
+            // question or a plan waiting, not an approval.
+            if ["AskUserQuestion", "ExitPlanMode"].contains(event.toolName ?? "") { return .needsAnswer }
             return .needsApproval(event.summary)
         case "PreToolUse":
             switch event.toolName {

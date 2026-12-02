@@ -31,9 +31,9 @@ struct ChirkutApp: App {
                     .accessibilityIdentifier("menu-connect-claude-code")
             }
             Divider()
-            Button("Open Chat") { appDelegate.chat.show() }
+            Button("Open Chat") { appDelegate.openTab(.chat) }
                 .accessibilityIdentifier("menu-open-chat")
-            Button("Settings…") { appDelegate.settingsWindow.show() }
+            Button("Settings…") { appDelegate.openTab(.settings) }
                 .keyboardShortcut(",")
                 .accessibilityIdentifier("menu-settings")
             Divider()
@@ -77,8 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var attention = AttentionPresenter(notch: notch)
     let providers = ProviderSettings()
     private lazy var chatStore = ChatStore(provider: providers.makeProvider())
-    lazy var chat = ChatWindowController(store: chatStore, providers: providers)
-    lazy var settingsWindow = SettingsWindowController(settings: providers)
+
     private let approvals = ApprovalQueue()
     let claudeCode = ClaudeCodeConnection()
     private var pruneTask: Task<Void, Never>?
@@ -176,6 +175,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         notch.onMediaAction = { [weak self] action in self?.handleMedia(action) }
+        // Everything lives in the island (docs/ISLAND-V2.md): chat and settings are tabs.
+        notch.setTabContent(.chat, AnyView(ChatView(store: chatStore, providers: providers, inIsland: true)))
+        notch.setTabContent(.settings, AnyView(IslandSettingsView(app: self)))
+        notch.setTabContent(.calendar, AnyView(CalendarPlaceholder()))
         UserDefaults.standard.register(defaults: [Self.shortcutsKey: true])
         applyShortcuts()
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
@@ -195,6 +198,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Self.log.error("hook server failed to start: \(String(describing: error), privacy: .public)")
         }
     }
+
+    func openTab(_ tab: IslandTab) { notch.open(tab: tab) }
 
     /// Registers or drops the ⌃⌥ shortcuts to match the menu toggle.
     func applyShortcuts() {
@@ -229,7 +234,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 title: track.title,
                 subtitle: [track.artist, track.player.displayName].filter { !$0.isEmpty }.joined(separator: " · "),
                 isPlaying: track.isPlaying,
-                appBundleID: track.player.bundleID
+                appBundleID: track.player.bundleID,
+                position: track.position,
+                duration: track.duration
             )
         })
     }

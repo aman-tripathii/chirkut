@@ -161,6 +161,24 @@ Batch C:
 - [ ] Onboarding with a pretend approval card
 - [ ] Later: session memory and search (`claude --resume` list first), background repo agents
 
+## Phase 1C: Island v2, everything in the notch (set 2026-12-02)
+
+Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tabs.
+
+- [x] Tab bar: Agents, Chat, Music, Calendar, Settings; last tab remembered
+- [x] Chat and Settings moved into the island; their windows removed, menu items open the tab
+- [x] Island stays open while it holds the keyboard or was opened from the menu
+- [x] An alert switches to the Agents tab when it peeks
+- [x] Step checklist (last 8 steps of the turn) under the working session
+- [x] Music tab with progress and times; resting wing shows the app icon and state dot
+- [x] Question cards size to their content (long questions no longer hide the chips)
+- [x] A question arriving as a permission request reads "Waiting for your answer"
+- [ ] Calendar tab on EventKit (needs the Calendar usage string and permission)
+- [ ] Hide tabs from Settings (controller support is in, UI is not)
+- [ ] Agents layout closer to the reference: checklist beside the waiting card, reply after Done
+- [ ] Music artwork; a "Claude finished" banner style
+- [ ] Live check: typing in Chat and Settings fields inside the non-activating panel
+
 ## Phase 2: models and the chat panel
 
 Engines (checked 2026-12-02 on this Mac, Command Line Tools only):

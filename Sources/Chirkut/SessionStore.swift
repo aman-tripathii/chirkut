@@ -100,7 +100,8 @@ final class SessionStore {
             trailing: session.costUSD.map(formatCost),
             iconBundleID: AttentionPresenter.app(for: session.origin)?.bundleIdentifier,
             canReply: target.acceptsReplies && !session.state.needsUser,
-            diff: session.lastDiff.map(islandDiff)
+            diff: session.lastDiff.map(islandDiff),
+            steps: session.steps
         )
     }
 

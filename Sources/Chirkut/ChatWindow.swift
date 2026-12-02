@@ -2,63 +2,13 @@ import AppKit
 import Assistant
 import SwiftUI
 
-/// The chat panel: a small floating window that can take keyboard focus (unlike the island).
-@MainActor
-final class ChatWindowController {
-    private let store: ChatStore
-    private let providers: ProviderSettings
-    private var panel: NSPanel?
-
-    init(store: ChatStore, providers: ProviderSettings) {
-        self.store = store
-        self.providers = providers
-    }
-
-    func toggle() {
-        if let panel, panel.isVisible {
-            panel.orderOut(nil)
-        } else {
-            show()
-        }
-    }
-
-    func show() {
-        let panel = self.panel ?? makePanel()
-        self.panel = panel
-        // A menu-bar app must activate itself, or the text field never gets the keyboard.
-        NSApp.activate()
-        panel.makeKeyAndOrderFront(nil)
-    }
-
-    private func makePanel() -> NSPanel {
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 440, height: 520),
-            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
-        )
-        panel.title = "Chirkut"
-        panel.titlebarAppearsTransparent = true
-        panel.isFloatingPanel = true
-        panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.isReleasedWhenClosed = false
-        panel.hidesOnDeactivate = false
-        panel.minSize = NSSize(width: 360, height: 360)
-        panel.contentView = NSHostingView(rootView: ChatView(store: store, providers: providers))
-        if let screen = NSScreen.main {
-            let frame = screen.visibleFrame
-            panel.setFrameTopLeftPoint(NSPoint(x: frame.midX - 220, y: frame.maxY - 12))
-        }
-        return panel
-    }
-}
-
 /// Transcript, status and composer. No `@State` (the CLT have no SwiftUI macro plugin): all state
 /// lives in the observable `ChatStore`.
 struct ChatView: View {
     let store: ChatStore
     let providers: ProviderSettings
+    /// Drawn inside the island's Chat tab rather than a window: tighter header, no minimum size.
+    var inIsland = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -77,7 +27,7 @@ struct ChatView: View {
             Divider()
             composer
         }
-        .frame(minWidth: 360, minHeight: 360)
+        .frame(minWidth: inIsland ? nil : 360, minHeight: inIsland ? nil : 360)
     }
 
     private var header: some View {
@@ -103,7 +53,7 @@ struct ChatView: View {
                 .accessibilityIdentifier("chat-new")
         }
         .padding(.horizontal, 14)
-        .padding(.top, 30)
+        .padding(.top, inIsland ? 2 : 30)
         .padding(.bottom, 8)
     }
 
