@@ -1,0 +1,19 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+Packages/*/.build/
+
+# Downloaded models and runtime state never go in git
+Models/
+*.gguf
+*.safetensors
+*.mlmodelc/
+
+# Local secrets
+.env
+*.p12
+*.mobileprovision

@@ -1,0 +1,60 @@
+# Chirkut: roadmap
+
+Status: `[ ]` todo · `[~]` in progress · `[x]` done
+
+## Phase 1: the island and Claude Code
+
+The smallest useful app, and the feature nobody else combines with a local assistant.
+
+- [x] 1.1 Package skeleton, NotchShell and AgentBridge targets, tests
+- [x] 1.2 Island window: notch geometry, pill fallback, hover to open, follows display changes
+- [ ] 1.3 Verify Claude Code's hook input and output schema against the current hooks docs
+      (event names, `PermissionRequest` decision shape, `AskUserQuestion` answers, timeouts)
+- [ ] 1.4 Hook server: Unix socket at `SocketLocation`, 0700 dir, 0600 socket, `getpeereid` check,
+      one pending request per `tool_use_id`, timeout, fail open
+- [ ] 1.5 `chirkut-hook`: tiny executable the hooks call; forwards stdin, prints the decision,
+      exits 0 with no output on any failure
+- [ ] 1.6 Hook installer: surgical edit of `~/.claude/settings.json` with backup, marker and
+      uninstall (CLAUDE.md rule 5)
+- [ ] 1.7 Session list: state from `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`
+- [ ] 1.8 Approval card: command or diff, Allow / Deny / Always allow, risky-command highlight
+- [ ] 1.9 Question card: AskUserQuestion options; plan approval
+- [ ] 1.10 Attention: pulse, sound, click to focus the session's terminal or IDE
+- [ ] 1.11 Usage: statusLine `rate_limits`, per-session cost from transcripts
+- [ ] 1.12 Now playing (behind a fallback; MediaRemote is locked down since macOS 15.4)
+- [ ] 1.13 App bundle, signing, notarization, Sparkle; first DMG
+
+## Phase 2: models and the chat panel
+
+- [ ] Model catalogue format (size, RAM, capabilities, licence) served as data
+- [ ] Device check and auto-pick per job
+- [ ] Downloader with resume and checksum
+- [ ] Local runtime in an XPC service: MLX Swift first, llama.cpp second; Foundation Models
+- [ ] Cloud providers with Keychain-stored keys
+- [ ] Chat panel from the notch and a global hotkey
+
+## Phase 3: voice
+
+- [ ] Push-to-talk: WhisperKit speech-to-text, on-device text-to-speech
+- [ ] Hands-free mode with a wake word
+
+## Phase 4: Mac control
+
+- [ ] Accessibility actions, screen capture, OCR as assistant tools
+- [ ] Deterministic confirmation gate for destructive actions
+
+## Phase 5: Chrome extension
+
+- [ ] Separate repo, Manifest V3
+- [ ] Native Messaging host installed by Chirkut
+- [ ] Page reading, clicking, form filling, tab reporting
+
+## Phase 6: wider reach
+
+- [ ] Codex (app-server control socket), Gemini CLI, Antigravity adapters
+- [ ] Phone notifications and approvals over infrastructure we control
+
+## Open decisions
+
+- Licence: open source under GPL, or closed. Tracked through THIRD_PARTY.md until decided.
+- Test on Apple's PROLED MacBook Pro, whose built-in Dynamic Island occupies the same pixels.
