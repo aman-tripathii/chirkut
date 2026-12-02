@@ -29,6 +29,12 @@ struct ChirkutApp: App {
                     .accessibilityIdentifier("menu-connect-claude-code")
             }
             Divider()
+            Toggle("Answer questions in the notch", isOn: Binding(
+                get: { UserDefaults.standard.bool(forKey: AppDelegate.answerQuestionsKey) },
+                set: { UserDefaults.standard.set($0, forKey: AppDelegate.answerQuestionsKey) }
+            ))
+            .help("Off: Claude's questions and plans appear in your terminal or editor, and the notch only tells you one is waiting.")
+            .accessibilityIdentifier("menu-answer-questions")
             Toggle("Sounds", isOn: Binding(
                 get: { appDelegate.attention.soundsEnabled },
                 set: { appDelegate.attention.soundsEnabled = $0 }
@@ -45,6 +51,10 @@ struct ChirkutApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     nonisolated private static let log = Logger(subsystem: "app.chirkut", category: "hooks")
+    /// Off by default: Claude Code waits for a PreToolUse hook before showing a question or plan,
+    /// so holding it in the notch hides it from the terminal. Permissions are unaffected: Claude
+    /// Code shows its own dialog alongside the card.
+    nonisolated static let answerQuestionsKey = "prompts.answerQuestionsInNotch"
 
     private let notch = NotchController()
     private let sessions = SessionStore()
@@ -63,9 +73,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sessions.apply(envelope)
             approvals.dismissResolved(by: envelope)
         }
+        let isQuestionOrPlan = envelope.hookEventName == "PreToolUse"
+            && ["AskUserQuestion", "ExitPlanMode"].contains(envelope.toolName ?? "")
         let asksUser = envelope.hookEventName == "PermissionRequest"
-            || (envelope.hookEventName == "PreToolUse"
-                && ["AskUserQuestion", "ExitPlanMode"].contains(envelope.toolName ?? ""))
+            || (isQuestionOrPlan && UserDefaults.standard.bool(forKey: AppDelegate.answerQuestionsKey))
         guard asksUser else { return nil }
         return await approvals.request(envelope)
     }

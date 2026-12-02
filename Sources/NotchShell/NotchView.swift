@@ -197,7 +197,7 @@ private struct PromptCard: View {
             switch prompt.layout {
             case .standard: bodyText.lineLimit(6)
             case .long: ScrollView { bodyText }.frame(maxHeight: .infinity)
-            case .choices: choices
+            case .choices: ScrollView { choices }.frame(maxHeight: .infinity)
             }
             actions
         }
@@ -258,8 +258,9 @@ private struct PromptCard: View {
                     Text(group.text + (group.allowsMultiple ? "  (pick any)" : ""))
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white)
-                        .lineLimit(2)
-                    HStack(spacing: 6) {
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                    FlowLayout(spacing: 6) {
                         ForEach(Array(group.options.enumerated()), id: \.offset) { optionIndex, option in
                             chip(option, selected: isSelected(groupIndex, optionIndex)) {
                                 onPick(prompt.id, groupIndex, optionIndex)
@@ -270,7 +271,7 @@ private struct PromptCard: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func isSelected(_ group: Int, _ option: Int) -> Bool {
@@ -282,7 +283,8 @@ private struct PromptCard: View {
             Text(option.label)
                 .font(.system(size: 12, weight: selected ? .semibold : .regular))
                 .foregroundStyle(selected ? .black : .white)
-                .lineLimit(1)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(Capsule().fill(selected ? .white : .white.opacity(0.15)))
@@ -336,6 +338,54 @@ private struct PromptCard: View {
         case .normal: .white.opacity(0.15)
         case .secondary: .clear
         }
+    }
+}
+
+/// Lays children out left to right, wrapping to a new line when the width runs out, so option
+/// labels are shown whole instead of truncated.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+        let height = rows.last.map { $0.y + $0.height } ?? 0
+        let width = rows.map(\.width).max() ?? 0
+        return CGSize(width: proposal.width ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for row in arrange(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for index in row.indexes {
+                let size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+                subviews[index].place(at: CGPoint(x: x, y: bounds.minY + row.y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+        }
+    }
+
+    private struct Row {
+        var indexes: [Int] = []
+        var y: CGFloat = 0
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = []
+        var current = Row()
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
+            if !current.indexes.isEmpty, current.width + spacing + size.width > width {
+                rows.append(current)
+                current = Row(y: current.y + current.height + spacing)
+            }
+            current.width += (current.indexes.isEmpty ? 0 : spacing) + size.width
+            current.height = max(current.height, size.height)
+            current.indexes.append(index)
+        }
+        if !current.indexes.isEmpty { rows.append(current) }
+        return rows
     }
 }
 

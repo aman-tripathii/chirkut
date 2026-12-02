@@ -23,8 +23,10 @@ The smallest useful app, and the feature nobody else combines with a local assis
       - [x] Click-through: a real `claude -p` permission request showed the island card; Allow
             ran the command (the file was created), where no decision had denied it before
       - [ ] Interactive terminal: no output brings up the normal dialog (needs a person watching)
-      - [ ] Interactive terminal: does Claude Code wait for the hook before showing its dialog,
-            or show both at once? Decides whether the 2 min card timeout is the right default
+      - [x] VS Code, live: a `PermissionRequest` card and Claude Code's own dialog show at the
+            same time; whichever is answered first wins. But a `PreToolUse` question or plan is
+            held: Claude Code shows nothing until the hook returns. So questions and plans now
+            pass straight through by default (menu toggle to answer them in the notch)
       - [ ] Desktop app fires the hooks
       - [ ] Timeout fallback (needs 1.8, which can hold a request)
       - [ ] Multi-select AskUserQuestion answers (needs 1.9)

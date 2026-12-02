@@ -121,6 +121,10 @@ public final class ApprovalQueue {
         switch event.hookEventName {
         case "Stop", "SessionEnd", "UserPromptSubmit":
             stale = pending.filter { $0.envelope.sessionID == event.sessionID }.map(\.id)
+        case "PermissionRequest":
+            // A newer request means the older one was settled elsewhere (e.g. "No" in the
+            // terminal, which sends no PostToolUse).
+            stale = pending.filter { $0.envelope.sessionID == event.sessionID && $0.kind == .permission }.map(\.id)
         case "PostToolUse":
             stale = pending.filter {
                 guard $0.envelope.sessionID == event.sessionID, $0.envelope.toolName == event.toolName else {

@@ -91,7 +91,7 @@ public struct IslandPrompt: Identifiable, Equatable, Sendable {
         switch layout {
         case .standard: 178
         case .long: 250
-        case .choices: 72 + CGFloat(choices.count) * 56
+        case .choices: min(340, 72 + CGFloat(choices.count) * 92)
         }
     }
 

@@ -156,6 +156,20 @@ struct ApprovalQueueTests {
         #expect(await task.value == nil)
     }
 
+    @Test("A newer permission request from the same session replaces the older card")
+    func supersededByNewerRequest() async {
+        let queue = ApprovalQueue()
+        let first = await show(queue, request(session: "s1", command: "rm -rf build"))
+        let other = await show(queue, request(session: "s2", command: "ls"))
+        // Answered "No" in the terminal; Claude moves on and asks for something else.
+        let next = request(session: "s1", command: "npm test")
+        queue.dismissResolved(by: next)
+        #expect(await first.value == nil)
+        #expect(queue.pending.map(\.envelope.sessionID) == ["s2"])
+        queue.dismissResolved(by: HookEnvelope(sessionID: "s2", hookEventName: "Stop"))
+        _ = await other.value
+    }
+
     @Test("A finished turn clears only that session's cards")
     func stopIsPerSession() async throws {
         let queue = ApprovalQueue()

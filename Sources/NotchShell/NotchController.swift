@@ -88,10 +88,17 @@ public final class NotchController {
         applyFrame()
     }
 
-    /// Replaces the open questions. A prompt opens the island and keeps it open until answered.
+    /// How long a new prompt holds the island open before it folds back to the notch. The prompt
+    /// stays reachable on hover; the island never blocks the screen until answered.
+    public static let promptPeek: Duration = .seconds(8)
+
+    /// Replaces the open questions. A new prompt opens the island briefly (see `promptPeek`).
     public func setPrompts(_ prompts: [IslandPrompt]) {
         guard prompts != state.prompts else { return }
+        let known = Set(state.prompts.map(\.id))
+        let arrived = prompts.contains { !known.contains($0.id) }
         state.prompts = prompts
+        if arrived { peek(for: Self.promptPeek) }
         let live = Set(prompts.map(\.id))
         state.selections = state.selections.filter { live.contains($0.key) }
         refreshMode()
@@ -133,10 +140,10 @@ public final class NotchController {
         refreshMode()
     }
 
-    /// Open while hovered, peeking, or while a prompt waits; resting otherwise.
+    /// Open while hovered or peeking; resting otherwise. A waiting prompt does not hold it open.
     private func refreshMode() {
         let peeking = peekUntil.map { $0 > Date() } ?? false
-        state.mode = (isHovering || peeking || !state.prompts.isEmpty) ? .expanded : .resting
+        state.mode = (isHovering || peeking) ? .expanded : .resting
         applyFrame()
     }
 
