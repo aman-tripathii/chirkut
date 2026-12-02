@@ -26,6 +26,9 @@ public struct HookInstaller: Sendable {
         Registration(event: "PermissionRequest", matcher: "*", timeout: 600),
         Registration(event: "PreToolUse", matcher: "AskUserQuestion|ExitPlanMode", timeout: 600),
         Registration(event: "UserPromptSubmit", matcher: nil, timeout: 10),
+        // After any tool runs: flips a session back to "working" once the user approved in the
+        // terminal, which no other event reports.
+        Registration(event: "PostToolUse", matcher: "*", timeout: 10),
         Registration(event: "Notification", matcher: nil, timeout: 10),
         Registration(event: "Stop", matcher: nil, timeout: 10),
         Registration(event: "SessionStart", matcher: nil, timeout: 10),

@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import NotchShell
 
@@ -59,6 +60,42 @@ struct NotchGeometryTests {
         #expect(open.midX == geometry.restingFrame.midX)
         #expect(open.maxY == macBook.maxY)
         #expect(open.size == CGSize(width: 520, height: 180))
+    }
+
+    @Test("Compact slots widen the island equally on both sides, same height")
+    func compact() {
+        let geometry = NotchGeometry.resolve(
+            screenFrame: macBook, safeAreaTop: 32,
+            auxiliaryLeftWidth: 662, auxiliaryRightWidth: 662
+        )
+        let compact = geometry.compactFrame(sideWidth: 34)
+        #expect(compact == CGRect(x: 628, y: 950, width: 256, height: 32))
+        #expect(compact.midX == geometry.restingFrame.midX)
+        #expect(geometry.compactFrame(sideWidth: -5) == geometry.restingFrame)
+    }
+
+    @Test("The open island grows a row per item, capped at five, one row when empty")
+    @MainActor
+    func expandedSizing() {
+        let empty = NotchController.expandedSize(itemCount: 0, restingHeight: 32)
+        let one = NotchController.expandedSize(itemCount: 1, restingHeight: 32)
+        let three = NotchController.expandedSize(itemCount: 3, restingHeight: 32)
+        let many = NotchController.expandedSize(itemCount: 12, restingHeight: 32)
+        #expect(empty == one)
+        #expect(three.height - one.height == 2 * NotchController.rowHeight)
+        #expect(many == NotchController.expandedSize(itemCount: 5, restingHeight: 32))
+    }
+
+    @Test("The compact island headlines the most urgent status")
+    func headline() {
+        func item(_ status: IslandItem.Status) -> IslandItem {
+            IslandItem(id: UUID().uuidString, title: "t", detail: nil, status: status, since: .now)
+        }
+        #expect([IslandItem]().headlineStatus == nil)
+        #expect([item(.done), item(.idle)].headlineStatus == .done)
+        #expect([item(.done), item(.working)].headlineStatus == .working)
+        #expect([item(.working), item(.needsYou), item(.done)].headlineStatus == .needsYou)
+        #expect([item(.idle)].headlineStatus == .idle)
     }
 
     @Test("Opening never shrinks below the island at rest")

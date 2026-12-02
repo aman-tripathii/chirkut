@@ -70,6 +70,12 @@ swift run Chirkut     launch the app
   without a comment explaining why.
 - Accessibility identifiers on every interactive view: stable, kebab-case.
 - Tests use Swift Testing (`import Testing`).
+- **No SwiftUI macros while building with the Command Line Tools**: `@State`, `@Entry`,
+  `@Previewable`, `#Preview` fail ("plugin for module 'SwiftUIMacros' not found"). The CLT ship
+  only the Observation, Swift and Testing macro plugins. Use `@Observable` models and
+  `TimelineView` instead. Lift this once Xcode is the build tool.
+- After a `Package.swift` change, the first `swift test` sometimes fails with "plugin for module
+  'TestingMacros' not found". Rerun once before investigating.
 
 ## Reference projects
 

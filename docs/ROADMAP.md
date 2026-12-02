@@ -29,7 +29,12 @@ The smallest useful app, and the feature nobody else combines with a local assis
       idempotent, exact uninstall. Hook binary copied to Application Support. Menu: Connect /
       Disconnect Claude Code. `chirkut-cli hooks status|preview|install|uninstall`. 19 tests;
       backup, refusal and symlink guarantees mutation-tested
-- [ ] 1.7 Session list: state from `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`
+- [x] 1.7 Session list: `SessionTracker` (idle, working, needs approval / answer / input, done;
+      done fades after 15 min, silence after 6 h). New `PostToolUse` hook flips a session back to
+      working after a terminal approval. Island: compact status dot + count beside the cutout,
+      hover for one row per session with a live timer. NotchShell stays agent-agnostic
+      (`IslandItem`). Follow-up: detect a killed terminal sooner than 6 h (pass the agent's pid
+      from `chirkut-hook`)
 - [ ] 1.8 Approval card: command or diff, Allow / Deny / Always allow, risky-command highlight
 - [ ] 1.9 Question card: AskUserQuestion options; plan approval
 - [ ] 1.10 Attention: pulse, sound, click to focus the session's terminal or IDE

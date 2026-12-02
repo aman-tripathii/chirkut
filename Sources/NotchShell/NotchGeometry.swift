@@ -66,6 +66,12 @@ public struct NotchGeometry: Equatable, Sendable {
         return NotchGeometry(kind: .floatingPill, restingFrame: frame)
     }
 
+    /// The island at rest with a slot of `sideWidth` on each side of the cutout, for the status dot
+    /// and the count. Same height, still centred and pinned to the top.
+    public func compactFrame(sideWidth: CGFloat) -> CGRect {
+        restingFrame.insetBy(dx: -max(0, sideWidth), dy: 0)
+    }
+
     /// The frame for the island opened to `size`: centred on the resting island, top edge pinned
     /// to the top of the screen, and never narrower or shorter than the island at rest.
     public func expandedFrame(size: CGSize) -> CGRect {

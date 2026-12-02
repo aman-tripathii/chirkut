@@ -1,0 +1,139 @@
+import Foundation
+import Testing
+@testable import AgentBridge
+
+@Suite("SessionTracker")
+struct SessionTrackerTests {
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func event(
+        _ name: String, session: String = "s1", cwd: String? = "/code/chirkut",
+        tool: String? = nil, input: JSONValue? = nil, type: String? = nil, message: String? = nil
+    ) -> HookEnvelope {
+        HookEnvelope(
+            sessionID: session, hookEventName: name, cwd: cwd, toolName: tool, toolInput: input,
+            message: message, notificationType: type
+        )
+    }
+
+    private func at(_ seconds: TimeInterval) -> Date { t0.addingTimeInterval(seconds) }
+
+    @Test("The lifecycle seen live: start, prompt, permission, approve, stop, end")
+    func lifecycle() {
+        var tracker = SessionTracker()
+        tracker.apply(event("SessionStart"), at: at(0))
+        #expect(tracker.sessions["s1"]?.state == .idle)
+        #expect(tracker.sessions["s1"]?.projectName == "chirkut")
+
+        tracker.apply(event("UserPromptSubmit"), at: at(2))
+        #expect(tracker.sessions["s1"]?.state == .working)
+
+        tracker.apply(event("PermissionRequest", tool: "Bash",
+                            input: .object(["command": .string("git push")])), at: at(6))
+        #expect(tracker.sessions["s1"]?.state == .needsApproval("git push"))
+        #expect(tracker.sessions["s1"]?.state.needsUser == true)
+
+        // The user approved in the terminal: the tool ran.
+        tracker.apply(event("PostToolUse", tool: "Bash"), at: at(9))
+        #expect(tracker.sessions["s1"]?.state == .working)
+
+        tracker.apply(event("Stop"), at: at(12))
+        #expect(tracker.sessions["s1"]?.state == .done)
+
+        tracker.apply(event("SessionEnd"), at: at(13))
+        #expect(tracker.sessions["s1"] == nil)
+    }
+
+    @Test("stateSince moves only when the state changes")
+    func stateSince() {
+        var tracker = SessionTracker()
+        tracker.apply(event("UserPromptSubmit"), at: at(0))
+        tracker.apply(event("PostToolUse"), at: at(30))
+        tracker.apply(event("PostToolUse"), at: at(60))
+        #expect(tracker.sessions["s1"]?.stateSince == at(0))
+        #expect(tracker.sessions["s1"]?.lastActivity == at(60))
+    }
+
+    @Test("Questions and plans need an answer; other PreToolUse calls change nothing")
+    func preToolUse() {
+        var tracker = SessionTracker()
+        tracker.apply(event("UserPromptSubmit"), at: at(0))
+        tracker.apply(event("PreToolUse", tool: "Read"), at: at(1))
+        #expect(tracker.sessions["s1"]?.state == .working)
+        tracker.apply(event("PreToolUse", tool: "AskUserQuestion"), at: at(2))
+        #expect(tracker.sessions["s1"]?.state == .needsAnswer)
+        tracker.apply(event("PostToolUse", tool: "AskUserQuestion"), at: at(5))
+        tracker.apply(event("PreToolUse", tool: "ExitPlanMode"), at: at(6))
+        #expect(tracker.sessions["s1"]?.state == .needsAnswer)
+    }
+
+    @Test("A permission notification keeps the command from PermissionRequest")
+    func permissionNotification() {
+        var tracker = SessionTracker()
+        tracker.apply(event("PermissionRequest", tool: "Bash",
+                            input: .object(["command": .string("rm -rf build")])), at: at(0))
+        tracker.apply(event("Notification", type: "permission_prompt",
+                            message: "Claude needs your permission to use Bash"), at: at(1))
+        #expect(tracker.sessions["s1"]?.state == .needsApproval("rm -rf build"))
+    }
+
+    @Test("Notifications map to input requests; idle prompts leave a done session done")
+    func notifications() {
+        var tracker = SessionTracker()
+        tracker.apply(event("Notification", type: "elicitation_dialog", message: "Pick a repo"), at: at(0))
+        #expect(tracker.sessions["s1"]?.state == .needsInput("Pick a repo"))
+
+        tracker.apply(event("Stop"), at: at(1))
+        tracker.apply(event("Notification", type: "idle_prompt", message: "Claude is waiting"), at: at(61))
+        #expect(tracker.sessions["s1"]?.state == .done)
+
+        tracker.apply(event("Notification", type: "permission_prompt"), at: at(70))
+        #expect(tracker.sessions["s1"]?.state == .needsApproval(nil))
+    }
+
+    @Test("Sessions needing the user come first, then working, idle, done")
+    func ordering() {
+        var tracker = SessionTracker()
+        tracker.apply(event("Stop", session: "done"), at: at(10))
+        tracker.apply(event("SessionStart", session: "idle"), at: at(11))
+        tracker.apply(event("UserPromptSubmit", session: "old-work"), at: at(1))
+        tracker.apply(event("UserPromptSubmit", session: "new-work"), at: at(5))
+        tracker.apply(event("PermissionRequest", session: "ask"), at: at(2))
+        #expect(tracker.ordered.map(\.id) == ["ask", "new-work", "old-work", "idle", "done"])
+    }
+
+    @Test("Done sessions fade after 15 minutes; silent ones after 6 hours")
+    func prune() {
+        var tracker = SessionTracker()
+        tracker.apply(event("Stop", session: "finished"), at: at(0))
+        tracker.apply(event("UserPromptSubmit", session: "long-run"), at: at(0))
+
+        tracker.prune(at: at(14 * 60))
+        #expect(tracker.sessions.count == 2)
+
+        tracker.prune(at: at(16 * 60))
+        #expect(tracker.sessions["finished"] == nil)
+        #expect(tracker.sessions["long-run"] != nil)
+
+        tracker.prune(at: at(6 * 60 * 60 + 1))
+        #expect(tracker.sessions.isEmpty)
+    }
+
+    @Test("Sessions are tracked independently")
+    func independent() {
+        var tracker = SessionTracker()
+        tracker.apply(event("UserPromptSubmit", session: "a", cwd: "/x/alpha"), at: at(0))
+        tracker.apply(event("PermissionRequest", session: "b", cwd: "/x/beta"), at: at(1))
+        tracker.apply(event("SessionEnd", session: "a"), at: at(2))
+        #expect(tracker.sessions.keys.sorted() == ["b"])
+        #expect(tracker.sessions["b"]?.projectName == "beta")
+    }
+
+    @Test("A later event without cwd keeps the known project")
+    func keepsCwd() {
+        var tracker = SessionTracker()
+        tracker.apply(event("SessionStart", cwd: "/x/alpha"), at: at(0))
+        tracker.apply(event("Stop", cwd: nil), at: at(1))
+        #expect(tracker.sessions["s1"]?.projectName == "alpha")
+    }
+}
