@@ -67,9 +67,17 @@ public struct AgentQuestionSet: Equatable, Sendable {
         return answers
     }
 
-    /// The hook decision answering the call, or nil when the selection is incomplete.
+    /// The hook decision answering the call, or nil when the selection is incomplete. Shaped for
+    /// the event that carried it: a PermissionRequest is allowed with the answers as
+    /// `updatedInput`; a PreToolUse gets `permissionDecision: allow` with the same input.
     public func decision(for envelope: HookEnvelope, selections: [[Int]]) -> HookDecision? {
-        answers(for: selections).flatMap { HookDecision.answering(envelope, with: $0) }
+        guard let answers = answers(for: selections),
+              case .allowToolUse(let input)? = HookDecision.answering(envelope, with: answers)
+        else { return nil }
+        if envelope.hookEventName == "PermissionRequest" {
+            return .allowPermission(updatedInput: input)
+        }
+        return .allowToolUse(updatedInput: input)
     }
 }
 
@@ -88,11 +96,15 @@ public struct PlanReview: Equatable, Sendable {
     /// Approve: allow with the input unchanged. Whether Claude Code also wants its own confirmation
     /// is a live check (ROADMAP 1.5a); either way nothing starts without the user's click.
     public func approve(_ envelope: HookEnvelope) -> HookDecision {
-        .allowToolUse(updatedInput: envelope.toolInput ?? .object([:]))
+        if envelope.hookEventName == "PermissionRequest" { return .allowPermission() }
+        return .allowToolUse(updatedInput: envelope.toolInput ?? .object([:]))
     }
 
     /// Keep planning: deny with a reason Claude reads, so it stays in plan mode and asks.
-    public func keepPlanning() -> HookDecision {
-        .denyToolUse(reason: Self.keepPlanningReason)
+    public func keepPlanning(_ envelope: HookEnvelope) -> HookDecision {
+        if envelope.hookEventName == "PermissionRequest" {
+            return .denyPermission(message: Self.keepPlanningReason)
+        }
+        return .denyToolUse(reason: Self.keepPlanningReason)
     }
 }

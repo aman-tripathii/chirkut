@@ -98,7 +98,7 @@ enum ApprovalPresenter {
         case .approvePlan:
             return PlanReview(envelope).map { .decide($0.approve(envelope)) } ?? .ignore
         case .keepPlanning:
-            return PlanReview(envelope).map { .decide($0.keepPlanning()) } ?? .ignore
+            return PlanReview(envelope).map { .decide($0.keepPlanning(envelope)) } ?? .ignore
         }
     }
 }

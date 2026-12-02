@@ -44,10 +44,13 @@ public final class ApprovalQueue {
         public let envelope: HookEnvelope
         public let receivedAt: Date
 
+        /// The card to show. Claude Code also asks *permission* to use AskUserQuestion and
+        /// ExitPlanMode (seen live in VS Code), so those get the question and plan cards whichever
+        /// event carried them.
         public var kind: Kind {
             switch envelope.toolName {
-            case "AskUserQuestion" where envelope.hookEventName == "PreToolUse": .question
-            case "ExitPlanMode" where envelope.hookEventName == "PreToolUse": .plan
+            case "AskUserQuestion": .question
+            case "ExitPlanMode": .plan
             default: .permission
             }
         }
@@ -121,18 +124,17 @@ public final class ApprovalQueue {
         switch event.hookEventName {
         case "Stop", "SessionEnd", "UserPromptSubmit":
             stale = pending.filter { $0.envelope.sessionID == event.sessionID }.map(\.id)
-        case "PermissionRequest":
-            // A newer request means the older one was settled elsewhere (e.g. "No" in the
-            // terminal, which sends no PostToolUse).
-            stale = pending.filter { $0.envelope.sessionID == event.sessionID && $0.kind == .permission }.map(\.id)
+        case "PermissionRequest", "PreToolUse":
+            // A newer request from the session means the older ones were settled elsewhere (e.g.
+            // "No" in the terminal, which sends no PostToolUse).
+            stale = pending.filter { $0.envelope.sessionID == event.sessionID }.map(\.id)
         case "PostToolUse":
+            // The same tool finished in that session: the card was answered in Claude Code. Match
+            // by tool, not input: the input that comes back can differ (answers added, or
+            // normalised), which left answered cards behind. Two same-tool calls in flight at once
+            // could clear the wrong one; that only hands it back to Claude Code's own dialog.
             stale = pending.filter {
-                guard $0.envelope.sessionID == event.sessionID, $0.envelope.toolName == event.toolName else {
-                    return false
-                }
-                // A question or plan answered elsewhere comes back with a changed input (the
-                // answers), so match those by tool alone; there is only ever one at a time.
-                return $0.kind != .permission || $0.envelope.toolInput == event.toolInput
+                $0.envelope.sessionID == event.sessionID && $0.envelope.toolName == event.toolName
             }.map(\.id)
         default:
             stale = []

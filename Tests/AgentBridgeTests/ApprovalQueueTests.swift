@@ -101,29 +101,42 @@ struct ApprovalQueueTests {
         #expect(await task.value == .allowPermission())
     }
 
-    @Test("PostToolUse clears only the card for that exact call")
+    @Test("PostToolUse clears the card for that tool even when the input comes back different")
     func postToolUseMatches() async {
         let queue = ApprovalQueue()
         let push = await show(queue, request(command: "git push"))
-        let test = await show(queue, request(command: "npm test"))
 
-        // A sibling tool finishing in the same session leaves both cards.
+        // A different tool finishing in the same session leaves the card.
         queue.dismissResolved(by: HookEnvelope(
             sessionID: "s1", hookEventName: "PostToolUse", toolName: "Read",
             toolInput: .object(["file_path": .string("/x")])
         ))
-        #expect(queue.pending.count == 2)
-
-        // The user approved `git push` in the terminal: that card goes.
-        queue.dismissResolved(by: HookEnvelope(
-            sessionID: "s1", hookEventName: "PostToolUse", toolName: "Bash",
-            toolInput: .object(["command": .string("git push")])
-        ))
-        #expect(await push.value == nil)
         #expect(queue.pending.count == 1)
 
-        queue.dismissResolved(by: HookEnvelope(sessionID: "s1", hookEventName: "Stop"))
-        #expect(await test.value == nil)
+        // Approved in Claude Code; the PostToolUse input is normalised, not byte-identical.
+        queue.dismissResolved(by: HookEnvelope(
+            sessionID: "s1", hookEventName: "PostToolUse", toolName: "Bash",
+            toolInput: .object(["command": .string("git push"), "description": .string("Push")])
+        ))
+        // Checked at once, before awaiting: awaiting alone also passes via the 2 min timeout.
+        #expect(queue.pending.isEmpty)
+        #expect(await push.value == nil)
+    }
+
+    @Test("A question answered in Claude Code clears its PermissionRequest card")
+    func permissionQuestionAnsweredElsewhere() async {
+        let queue = ApprovalQueue()
+        let card = await show(queue, HookEnvelope(
+            sessionID: "s1", hookEventName: "PermissionRequest", toolName: "AskUserQuestion",
+            toolInput: .object(["questions": .array([])])
+        ))
+        #expect(queue.pending.first?.kind == .question)
+        queue.dismissResolved(by: HookEnvelope(
+            sessionID: "s1", hookEventName: "PostToolUse", toolName: "AskUserQuestion",
+            toolInput: .object(["questions": .array([]), "answers": .object(["Q": .string("A")])])
+        ))
+        #expect(queue.pending.isEmpty)
+        #expect(await card.value == nil)
     }
 
     @Test("Questions and plans get their own kind and resolve with any decision")

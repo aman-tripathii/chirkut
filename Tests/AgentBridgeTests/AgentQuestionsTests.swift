@@ -84,6 +84,37 @@ struct AgentQuestionSetTests {
     }
 }
 
+@Suite("Questions carried by a PermissionRequest")
+struct PermissionQuestionTests {
+    /// Seen live in VS Code: Claude Code asks permission to use AskUserQuestion.
+    private let envelope = HookEnvelope(
+        sessionID: "s", hookEventName: "PermissionRequest", toolName: "AskUserQuestion",
+        toolInput: .object(["questions": .array([.object([
+            "question": .string("No project yet?"), "header": .string("No project"), "multiSelect": .bool(false),
+            "options": .array([.object(["label": .string("Create it")]), .object(["label": .string("Skip")])]),
+        ])])])
+    )
+
+    @Test("Answers go back as a PermissionRequest allow with the answers in updatedInput")
+    func answer() throws {
+        let set = try #require(AgentQuestionSet(envelope))
+        let decision = try #require(set.decision(for: envelope, selections: [[0]]))
+        let output = decision.output["hookSpecificOutput"]
+        #expect(output?["hookEventName"] == .string("PermissionRequest"))
+        #expect(output?["decision"]?["behavior"] == .string("allow"))
+        #expect(output?["decision"]?["updatedInput"]?["answers"] == .object(["No project yet?": .string("Create it")]))
+    }
+
+    @Test("Plans carried by a PermissionRequest allow or deny in that shape")
+    func plan() throws {
+        let planEnvelope = HookEnvelope(sessionID: "s", hookEventName: "PermissionRequest", toolName: "ExitPlanMode",
+                                        toolInput: .object(["plan": .string("1. Do it")]))
+        let review = try #require(PlanReview(planEnvelope))
+        #expect(review.approve(planEnvelope) == .allowPermission())
+        #expect(review.keepPlanning(planEnvelope) == .denyPermission(message: PlanReview.keepPlanningReason))
+    }
+}
+
 @Suite("PlanReview")
 struct PlanReviewTests {
     private let envelope = HookEnvelope(
@@ -100,7 +131,7 @@ struct PlanReviewTests {
 
     @Test("Keep planning denies with a reason Claude reads")
     func keepPlanning() throws {
-        let decision = try #require(PlanReview(envelope)).keepPlanning()
+        let decision = try #require(PlanReview(envelope)).keepPlanning(envelope)
         #expect(decision.output["hookSpecificOutput"]?["permissionDecision"] == .string("deny"))
         #expect(decision.output["hookSpecificOutput"]?["permissionDecisionReason"]?.stringValue?.contains("keep planning") == true)
     }
