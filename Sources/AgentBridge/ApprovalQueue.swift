@@ -114,7 +114,13 @@ public final class ApprovalQueue {
                 }
             }
         } onCancel: {
-            Task { @MainActor [weak self] in self?.finish(id, with: nil) }
+            // The hook went away while the card waited: the agent ended it because the user
+            // answered in the terminal or editor (or the agent gave up). Close it as answered there.
+            Task { @MainActor [weak self] in
+                guard let self, let sessionID = self.pending.first(where: { $0.id == id })?.envelope.sessionID else { return }
+                self.finish(id, with: nil)
+                self.onSettledElsewhere?(sessionID)
+            }
         }
     }
 

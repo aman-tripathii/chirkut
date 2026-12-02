@@ -160,9 +160,25 @@ public final class HookServer: @unchecked Sendable {
                 close(client)
                 continue
             }
-            serve(client, origin: Self.origin(of: client))
+            serve(client, origin: Self.origin(of: client), peer: Self.peerPID(of: client))
         }
     }
+
+    /// The connecting process (the `chirkut-hook` instance), or nil if the kernel will not say.
+    static func peerPID(of fd: Int32) -> pid_t? {
+        var pid: pid_t = 0
+        var size = socklen_t(MemoryLayout<pid_t>.size)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0, pid > 0 else { return nil }
+        return pid
+    }
+
+    /// Whether `pid` still exists. EPERM means it exists but belongs to someone else.
+    static func isAlive(_ pid: pid_t) -> Bool {
+        kill(pid, 0) == 0 || errno == EPERM
+    }
+
+    /// How often a waiting request checks that its hook is still there.
+    static let peerCheckInterval: Duration = .milliseconds(500)
 
     /// The connecting process's parent chain, read now while it is still alive. Nil if the kernel
     /// will not say (the call is still served, just without an origin).
@@ -174,7 +190,7 @@ public final class HookServer: @unchecked Sendable {
         return chain.isEmpty ? nil : HookOrigin(chain: chain)
     }
 
-    private func serve(_ fd: Int32, origin: HookOrigin?) {
+    private func serve(_ fd: Int32, origin: HookOrigin?, peer: pid_t?) {
         let deadline = Date().addingTimeInterval(readTimeout)
         let limit = maxPayloadBytes
         let handler = handler
@@ -189,7 +205,10 @@ public final class HookServer: @unchecked Sendable {
             }
             envelope.origin = origin
             Task {
-                let decision = await Self.decide(envelope, handler: handler, timeout: pendingTimeout)
+                // The agent ends the hook process when the user answers in the terminal or editor
+                // (or gives up): the card closes at once instead of waiting for later events.
+                let decision = await Self.decide(envelope, handler: handler, timeout: pendingTimeout,
+                                                 peerGone: { peer.map { !Self.isAlive($0) } ?? false })
                 if let decision, let bytes = try? decision.encoded() {
                     _ = SocketIO.writeAll(fd, bytes)
                 }
@@ -202,7 +221,8 @@ public final class HookServer: @unchecked Sendable {
     static func decide(
         _ envelope: HookEnvelope,
         handler: @escaping Handler,
-        timeout: TimeInterval
+        timeout: TimeInterval,
+        peerGone: @escaping @Sendable () -> Bool = { false }
     ) async -> HookDecision? {
         await withCheckedContinuation { continuation in
             let once = Once()
@@ -213,9 +233,20 @@ public final class HookServer: @unchecked Sendable {
                 work.cancel()
                 once.run { continuation.resume(returning: nil) }
             }
+            let watcher = Task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: peerCheckInterval)
+                    if peerGone() {
+                        work.cancel()
+                        once.run { continuation.resume(returning: nil) }
+                        return
+                    }
+                }
+            }
             Task {
                 let decision = await work.value
                 timer.cancel()
+                watcher.cancel()
                 once.run { continuation.resume(returning: decision) }
             }
         }

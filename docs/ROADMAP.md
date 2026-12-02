@@ -209,6 +209,9 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
       takes the keyboard and gets it back on Escape, Send, Start, a typed answer closing, or
       switching to a tab that does not type
 - [ ] Live check: type in Chat, a reply and New session; Escape returns typing to your app
+- [x] Cards close the moment their hook process exits (checked every 0.5 s with the peer pid;
+      macOS reports POLLHUP for a half-closed Unix socket, so the socket cannot tell)
+- [ ] Live check: answer a card in VS Code; the notch card closes within a second
 
 ## Phase 2: models and the chat panel
 
