@@ -86,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var registryTask: Task<Void, Never>?
     private let media = MediaController()
     private var mediaTask: Task<Void, Never>?
+    private lazy var meetings = MeetingPresenter(calendar: calendar, notch: notch, attention: attention)
     private var nowPlaying: NowPlaying?
 
     /// Every event updates the session list and clears approval cards the session has moved past.
@@ -181,6 +182,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.setTabContent(.chat, AnyView(ChatView(store: chatStore, providers: providers, inIsland: true)))
         notch.setTabContent(.settings, AnyView(IslandSettingsView(app: self)))
         notch.setTabContent(.calendar, AnyView(CalendarTab(store: calendar)))
+        notch.onBannerAction = { [weak self] bannerID, actionID in
+            self?.meetings.handle(bannerID: bannerID, actionID: actionID)
+        }
+        meetings.start()
         UserDefaults.standard.register(defaults: [Self.shortcutsKey: true])
         applyShortcuts()
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
@@ -263,6 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         mediaTask?.cancel()
+        meetings.stop()
         registryTask?.cancel()
         pruneTask?.cancel()
         hookServer.stop()

@@ -49,6 +49,8 @@ public final class NotchState {
     public internal(set) var diffItemID: String?
     /// A short note shown at the top of the open island ("Answered in VS Code").
     public internal(set) var note: String?
+    /// The notice at the top of the open island, if any.
+    public internal(set) var banner: IslandBanner?
     /// The open island's tab, remembered between openings.
     public internal(set) var selectedTab: IslandTab = .agents
     /// The tabs shown in the tab bar, in order.
@@ -95,6 +97,37 @@ public final class NotchController {
     /// Opens a changed file (the diff card's "Open file").
     public var onOpenFile: ((String) -> Void)?
     private var noteTask: Task<Void, Never>?
+    private var bannerTask: Task<Void, Never>?
+    /// Called with (banner id, action id) when a banner button is pressed; the banner then closes.
+    public var onBannerAction: ((String, String) -> Void)?
+
+    /// How long a new banner holds the island open; after that it stays until `until` on hover.
+    public static let bannerPeek: Duration = .seconds(12)
+
+    /// Shows `banner` above the current tab and peeks the island open. A newer banner replaces it.
+    public func showBanner(_ banner: IslandBanner) {
+        state.banner = banner
+        peek(for: Self.bannerPeek)
+        bannerTask?.cancel()
+        let id = banner.id
+        let remaining = max(1, banner.until.timeIntervalSinceNow)
+        bannerTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(remaining))
+            guard !Task.isCancelled, self?.state.banner?.id == id else { return }
+            self?.dismissBanner()
+        }
+    }
+
+    public func dismissBanner() {
+        bannerTask?.cancel()
+        state.banner = nil
+    }
+
+    func pressBanner(_ actionID: String) {
+        guard let banner = state.banner else { return }
+        onBannerAction?(banner.id, actionID)
+        dismissBanner()
+    }
 
     /// Shows a short note at the top of the island for a few seconds, peeking it open.
     public func flash(_ text: String, for duration: Duration = .seconds(3)) {
@@ -442,7 +475,8 @@ public final class NotchController {
                     if hovering { self.state.hoveredItemID = itemID }
                     else if self.state.hoveredItemID == itemID { self.state.hoveredItemID = nil }
                 },
-                onMediaAction: { [weak self] action in self?.onMediaAction?(action) }
+                onMediaAction: { [weak self] action in self?.onMediaAction?(action) },
+                onBannerAction: { [weak self] actionID in self?.pressBanner(actionID) }
             )
             panel.contentView = NSHostingView(rootView: root)
             panel.orderFrontRegardless()

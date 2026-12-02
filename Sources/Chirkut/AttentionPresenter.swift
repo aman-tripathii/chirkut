@@ -37,6 +37,9 @@ final class AttentionPresenter {
         }
     }
 
+    /// A meeting is about to start.
+    func meetingSoon() { play("Submarine") }
+
     private func play(_ name: String) {
         guard soundsEnabled, Date().timeIntervalSince(lastSound) > Self.soundCooldown else { return }
         lastSound = .now

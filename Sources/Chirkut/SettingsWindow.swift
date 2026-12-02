@@ -1,3 +1,4 @@
+import CalendarKit
 import AppKit
 import NotchShell
 import Observation
@@ -8,7 +9,7 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     enum Pane: String, CaseIterable, Identifiable {
-        case general, agents, assistant, models, island, about
+        case general, agents, assistant, models, calendar, island, about
         var id: String { rawValue }
 
         var title: String {
@@ -17,6 +18,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             case .agents: "Coding agents"
             case .assistant: "Assistant"
             case .models: "On-device models"
+            case .calendar: "Calendar"
             case .island: "Island"
             case .about: "About"
             }
@@ -28,6 +30,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             case .agents: "sparkles"
             case .assistant: "key"
             case .models: "cpu"
+            case .calendar: "calendar"
             case .island: "capsule.tophalf.filled"
             case .about: "info.circle"
             }
@@ -112,6 +115,7 @@ private struct SettingsWindowView: View {
         case .agents: AgentsPane(app: app)
         case .assistant: ProvidersPane(settings: app.providers)
         case .models: ModelsPane(settings: app.providers)
+        case .calendar: CalendarPane(store: app.calendar)
         case .island: IslandPane(notch: app.notch)
         case .about: AboutPane()
         }
@@ -218,6 +222,36 @@ private struct IslandPane: View {
                     .accessibilityIdentifier("island-tab-\(tab.rawValue)")
                 }
                 Text("Agents and Settings always stay.").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct CalendarPane: View {
+    let store: CalendarStore
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                Picker("Before a meeting, open the island", selection: Binding(
+                    get: { UserDefaults.standard.integer(forKey: MeetingPresenter.leadKey) },
+                    set: { UserDefaults.standard.set($0, forKey: MeetingPresenter.leadKey) }
+                )) {
+                    ForEach(MeetingReminder.leadChoices, id: \.self) { minutes in
+                        Text(minutes == 0 ? "Never" : "\(minutes) min before").tag(minutes)
+                    }
+                }
+                .frame(maxWidth: 360)
+                .accessibilityIdentifier("calendar-reminder-lead")
+                Text("Shows the event with a Join button when it has a Meet, Zoom, Teams, Webex or FaceTime link. All-day events never interrupt.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if store.access != .granted {
+                    Text("Allow Calendar access from the island's Calendar tab first.")
+                        .font(.caption).foregroundStyle(.orange)
+                }
             }
             .padding(6)
             .frame(maxWidth: .infinity, alignment: .leading)

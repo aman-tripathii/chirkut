@@ -25,6 +25,7 @@ struct NotchView: View {
     let onOtherSubmit: (String) -> Void
     let onItemHover: (String, Bool) -> Void
     let onMediaAction: (IslandMedia.Action) -> Void
+    let onBannerAction: (String) -> Void
 
     private var isExpanded: Bool { state.mode == .expanded }
     private var restingHeight: CGFloat { state.geometry?.restingFrame.height ?? 32 }
@@ -47,6 +48,10 @@ struct NotchView: View {
                             .frame(height: NotchController.noteRowHeight)
                             .transition(.opacity)
                             .accessibilityIdentifier("island-note")
+                    }
+                    if let banner = state.banner {
+                        BannerRow(banner: banner, onAction: onBannerAction)
+                            .transition(.move(edge: .top).combined(with: .opacity))
                     }
                     tabBody
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -679,6 +684,63 @@ struct StepChecklist: View {
         case .waiting: .orange
         case .finished: .green
         }
+    }
+}
+
+/// The banner across the top of the open island: icon, two lines, its buttons and a close.
+private struct BannerRow: View {
+    let banner: IslandBanner
+    let onAction: (String) -> Void
+
+    /// Colour only for state (docs/DESIGN.md).
+    private var tint: Color {
+        switch banner.tint {
+        case .neutral: .white.opacity(0.7)
+        case .soon: .orange
+        case .now: .green
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: banner.symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(banner.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(banner.subtitle).font(.system(size: 11)).foregroundStyle(tint).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            ForEach(banner.actions, id: \.id) { action in
+                Button { onAction(action.id) } label: {
+                    HStack(spacing: 4) {
+                        if let symbol = action.symbol { Image(systemName: symbol) }
+                        Text(action.label)
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(action.isPrimary ? .black : .white)
+                    .padding(.horizontal, 12).padding(.vertical, 5)
+                    .background(Capsule().fill(action.isPrimary ? tint : .white.opacity(0.12)))
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityIdentifier("banner-\(action.id)")
+            }
+            Button { onAction(IslandBanner.dismissID) } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("Dismiss")
+            .accessibilityIdentifier("banner-dismiss")
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tint.opacity(0.35), lineWidth: 1))
+        .accessibilityIdentifier("island-banner")
     }
 }
 
