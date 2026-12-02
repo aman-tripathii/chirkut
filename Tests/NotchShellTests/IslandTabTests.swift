@@ -32,4 +32,17 @@ struct IslandTabTests {
         controller.setVisibleTabs([.agents, .chat, .settings])
         #expect(controller.state.selectedTab == .agents, "a hidden tab is not left selected")
     }
+
+    @Test("Hiding and showing a tab keeps the usual order and is remembered")
+    func toggleTab() {
+        defer { UserDefaults.standard.removeObject(forKey: NotchController.hiddenTabsKey) }
+        let controller = NotchController()
+        controller.setTab(.music, visible: false)
+        #expect(controller.state.visibleTabs == [.agents, .chat, .calendar, .settings])
+        #expect(UserDefaults.standard.stringArray(forKey: NotchController.hiddenTabsKey) == ["music"])
+        controller.setTab(.music, visible: true)
+        #expect(controller.state.visibleTabs == IslandTab.allCases)
+        controller.setTab(.settings, visible: false)
+        #expect(controller.state.visibleTabs.contains(.settings))
+    }
 }

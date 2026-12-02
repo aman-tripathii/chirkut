@@ -125,27 +125,28 @@ final class ProviderSettings {
     }
 }
 
-struct SettingsView: View {
+/// The Assistant pane: cloud providers and their keys.
+struct ProvidersPane: View {
     let settings: ProviderSettings
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Assistant providers")
-                    .font(.title3.weight(.semibold))
-                Text("Apple Intelligence runs on this Mac and needs nothing. To use a cloud model, add your own API key: it is stored in your Keychain and sent only to that provider.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                ForEach(CloudService.allCases) { service in
-                    ServiceSection(service: service, settings: settings)
-                }
-                OnDeviceModelsSection(downloader: settings.downloader)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Apple Intelligence runs on this Mac and needs nothing. To use a cloud model, add your own API key: it is stored in your Keychain and sent only to that provider.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(CloudService.allCases) { service in
+                ServiceSection(service: service, settings: settings)
             }
-            .padding(20)
         }
-        .frame(minWidth: 480, minHeight: 420)
     }
+}
+
+/// The Models pane: on-device models to download.
+struct ModelsPane: View {
+    let settings: ProviderSettings
+
+    var body: some View { OnDeviceModelsSection(downloader: settings.downloader) }
 }
 
 private struct ServiceSection: View {

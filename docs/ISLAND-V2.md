@@ -25,11 +25,15 @@ references for structure and feel only: none of their assets, art or code is use
 | Chat | The assistant: transcript, provider picker, input. In the island |
 | Music | Artwork, title, artist, progress with times, previous / play-pause / next |
 | Calendar | Upcoming events (EventKit, after Calendar permission), join links |
-| Settings | Connections (Claude Code hooks), assistant providers and keys, on-device models, toggles (sounds, shortcuts, answer questions in the notch), which tabs to show |
+| Settings | Only what changes on the go: Claude Code connection, sounds, shortcuts, answer questions in the notch, and "All settings…" |
 
 ## Rules
 
 - docs/DESIGN.md applies: neutral island, colour only for state, real app icons, press feedback.
 - An alert always wins: a waiting card switches to the Agents tab when it peeks.
-- Tabs can be hidden in Settings (Droppy's modularity), Agents and Settings always stay.
+- Tabs can be hidden in the Settings window's Island pane (Droppy's modularity); Agents and
+  Settings always stay.
+- Revised 2026-12-02 by the owner: one real window is allowed, for Settings. Things set once
+  (API keys, on-device models, which tabs show, later chat history and widgets) live there, in a
+  normal window with a sidebar. Chirkut shows a Dock icon only while it is open.
 - Size: open island 640 x 340 pt, content scrolls inside.

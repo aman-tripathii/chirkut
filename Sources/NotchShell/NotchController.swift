@@ -200,17 +200,29 @@ public final class NotchController {
         refreshMode()
     }
 
+    /// Shows `tabs` in their usual order. Agents and Settings always stay. Remembered.
     public func setVisibleTabs(_ tabs: [IslandTab]) {
-        let kept = tabs.filter { !$0.canHide || tabs.contains($0) }
-        state.visibleTabs = kept.isEmpty ? [.agents, .settings] : kept
+        state.visibleTabs = IslandTab.allCases.filter { !$0.canHide || tabs.contains($0) }
+        UserDefaults.standard.set(IslandTab.allCases.filter { !state.visibleTabs.contains($0) }.map(\.rawValue),
+                                  forKey: Self.hiddenTabsKey)
         if !state.visibleTabs.contains(state.selectedTab) { selectTab(.agents) }
     }
 
+    /// Shows or hides one tab, for the Island pane's switches.
+    public func setTab(_ tab: IslandTab, visible: Bool) {
+        var tabs = state.visibleTabs.filter { $0 != tab }
+        if visible { tabs.append(tab) }
+        setVisibleTabs(tabs)
+    }
+
     static let tabKey = "island.selectedTab"
+    static let hiddenTabsKey = "island.hiddenTabs"
 
     public init() {}
 
     public func start() {
+        let hidden = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenTabsKey) ?? [])
+        state.visibleTabs = IslandTab.allCases.filter { !$0.canHide || !hidden.contains($0.rawValue) }
         if let saved = UserDefaults.standard.string(forKey: Self.tabKey), let tab = IslandTab(rawValue: saved) {
             state.selectedTab = tab
         }

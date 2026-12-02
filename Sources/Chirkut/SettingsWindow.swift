@@ -1,0 +1,237 @@
+import AppKit
+import NotchShell
+import Observation
+import SwiftUI
+
+/// The full Settings window: everything set once (keys, models, which tabs to show). The notch's
+/// Settings tab keeps only the switches flipped on the go.
+@MainActor
+final class SettingsWindowController: NSObject, NSWindowDelegate {
+    enum Pane: String, CaseIterable, Identifiable {
+        case general, agents, assistant, models, island, about
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .general: "General"
+            case .agents: "Coding agents"
+            case .assistant: "Assistant"
+            case .models: "On-device models"
+            case .island: "Island"
+            case .about: "About"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .general: "gearshape"
+            case .agents: "sparkles"
+            case .assistant: "key"
+            case .models: "cpu"
+            case .island: "capsule.tophalf.filled"
+            case .about: "info.circle"
+            }
+        }
+    }
+
+    @Observable
+    final class Navigation {
+        var pane: Pane = .general
+    }
+
+    private weak var app: AppDelegate?
+    private var window: NSWindow?
+    private let navigation = Navigation()
+
+    init(app: AppDelegate) {
+        self.app = app
+    }
+
+    func show(_ pane: Pane? = nil) {
+        guard let app else { return }
+        if let pane { navigation.pane = pane }
+        if window == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 760, height: 520),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                backing: .buffered, defer: false
+            )
+            window.title = "Chirkut Settings"
+            window.contentViewController = NSHostingController(rootView: SettingsWindowView(app: app, navigation: navigation))
+            window.setContentSize(NSSize(width: 760, height: 520))
+            window.minSize = NSSize(width: 640, height: 420)
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.center()
+            window.setFrameAutosaveName("ChirkutSettings")
+            self.window = window
+        }
+        // A normal app while the window is open: Dock icon and ⌘-Tab, like any other Mac app.
+        NSApp.setActivationPolicy(.regular)
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        // Back to a menu-bar app once the window is gone.
+        NSApp.setActivationPolicy(.accessory)
+    }
+}
+
+private struct SettingsWindowView: View {
+    let app: AppDelegate
+    let navigation: SettingsWindowController.Navigation
+
+    var body: some View {
+        NavigationSplitView {
+            List(SettingsWindowController.Pane.allCases, selection: Binding(
+                get: { Optional(navigation.pane) },
+                set: { if let pane = $0 { navigation.pane = pane } }
+            )) { pane in
+                Label(pane.title, systemImage: pane.symbol)
+                    .tag(pane)
+                    .accessibilityIdentifier("settings-pane-\(pane.rawValue)")
+            }
+            .navigationSplitViewColumnWidth(min: 180, ideal: 190, max: 240)
+        } detail: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(navigation.pane.title).font(.title2.weight(.semibold))
+                    pane
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var pane: some View {
+        switch navigation.pane {
+        case .general: GeneralPane(app: app)
+        case .agents: AgentsPane(app: app)
+        case .assistant: ProvidersPane(settings: app.providers)
+        case .models: ModelsPane(settings: app.providers)
+        case .island: IslandPane(notch: app.notch)
+        case .about: AboutPane()
+        }
+    }
+}
+
+/// Switches shared by the notch's Settings tab and the window's General pane.
+struct QuickToggles: View {
+    let app: AppDelegate
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            toggle("Sounds", key: AttentionPresenter.soundsKey, id: "toggle-sounds")
+            toggle("Keyboard shortcuts (⌃⌥)", key: AppDelegate.shortcutsKey, id: "toggle-shortcuts") { app.applyShortcuts() }
+            toggle("Answer questions in the notch", key: AppDelegate.answerQuestionsKey, id: "toggle-answer-questions")
+        }
+    }
+
+    private func toggle(_ title: String, key: String, id: String, onChange: @escaping () -> Void = {}) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { UserDefaults.standard.bool(forKey: key) },
+            set: { UserDefaults.standard.set($0, forKey: key); onChange() }
+        ))
+        .accessibilityIdentifier(id)
+    }
+}
+
+/// Claude Code's connection: status and the one button that fits it.
+struct ClaudeConnectionRow: View {
+    let app: AppDelegate
+
+    var body: some View {
+        let claude = app.claudeCode
+        HStack {
+            Text(claude.statusText)
+            Spacer()
+            switch claude.status {
+            case .installed:
+                Button("Disconnect") { claude.disconnect() }
+            case .partial:
+                Button("Update") { claude.connect() }
+            case .notInstalled, .unreadable:
+                Button("Connect Claude Code") { claude.connect() }
+            }
+        }
+        .accessibilityIdentifier("settings-claude-connection")
+    }
+}
+
+private struct GeneralPane: View {
+    let app: AppDelegate
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                QuickToggles(app: app)
+                Text("Shortcuts: ⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open or close · ⌃⌥1 to 4 pick an answer · ⌃⌥Return main button · ⌃⌥M mute")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct AgentsPane: View {
+    let app: AppDelegate
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Claude Code").font(.headline)
+                ClaudeConnectionRow(app: app)
+                if let error = app.claudeCode.lastError {
+                    Text(error).font(.caption).foregroundStyle(.orange)
+                }
+                Text("Connecting adds Chirkut's hooks to ~/.claude/settings.json and keeps a backup. Disconnecting removes only Chirkut's entries.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        Text("Codex and other agents come next.").font(.callout).foregroundStyle(.secondary)
+    }
+}
+
+private struct IslandPane: View {
+    let notch: NotchController
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Tabs in the island").font(.headline)
+                ForEach(IslandTab.allCases) { tab in
+                    Toggle(isOn: Binding(
+                        get: { notch.state.visibleTabs.contains(tab) },
+                        set: { notch.setTab(tab, visible: $0) }
+                    )) {
+                        Label(tab.title, systemImage: tab.symbol)
+                    }
+                    .disabled(!tab.canHide)
+                    .accessibilityIdentifier("island-tab-\(tab.rawValue)")
+                }
+                Text("Agents and Settings always stay.").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct AboutPane: View {
+    var body: some View {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development build"
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Chirkut \(version)").font(.headline)
+            Text("A notch companion for coding agents, music, your calendar and an assistant.")
+                .foregroundStyle(.secondary)
+        }
+    }
+}

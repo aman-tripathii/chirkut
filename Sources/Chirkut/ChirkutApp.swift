@@ -34,7 +34,7 @@ struct ChirkutApp: App {
             Divider()
             Button("Open Chat") { appDelegate.openTab(.chat) }
                 .accessibilityIdentifier("menu-open-chat")
-            Button("Settings…") { appDelegate.openTab(.settings) }
+            Button("Settings…") { appDelegate.openSettingsWindow() }
                 .keyboardShortcut(",")
                 .accessibilityIdentifier("menu-settings")
             Divider()
@@ -73,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     nonisolated static let shortcutsKey = "shortcuts.enabled"
     private let hotKeys = HotKeys()
 
-    private let notch = NotchController()
+    let notch = NotchController()
     private let sessions = SessionStore()
     lazy var attention = AttentionPresenter(notch: notch)
     let providers = ProviderSettings()
@@ -202,6 +202,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func openTab(_ tab: IslandTab) { notch.open(tab: tab) }
+
+    private lazy var settingsWindow = SettingsWindowController(app: self)
+
+    func openSettingsWindow(_ pane: SettingsWindowController.Pane? = nil) {
+        notch.stepAside()
+        settingsWindow.show(pane)
+    }
 
     /// Registers or drops the ⌃⌥ shortcuts to match the menu toggle.
     func applyShortcuts() {

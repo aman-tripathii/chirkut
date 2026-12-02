@@ -177,7 +177,10 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
       "in 12 min" / "Now" labels, Join for Meet, Zoom, Teams, Webex and FaceTime links, declined
       events hidden; asks for access in the tab, links to Privacy Settings when denied
 - [ ] Calendar: peek the island a few minutes before a meeting with a Join button
-- [ ] Hide tabs from Settings (controller support is in, UI is not)
+- [x] Settings window (sidebar: General, Coding agents, Assistant, On-device models, Island,
+      About); the notch's Settings tab keeps only on-the-go switches and "All settings…"
+- [x] Hide tabs from the Island pane; remembered across launches
+- [ ] Settings window: chat history, widgets, launch at login (packaged app only)
 - [x] Agents layout: the asking session and its steps (ending "Waiting for you") beside the card;
       the finished session shows its ticked steps, "Done" and a Reply shortcut
 - [ ] Music artwork; a "Claude finished" banner style
