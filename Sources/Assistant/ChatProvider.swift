@@ -1,0 +1,56 @@
+import Foundation
+
+/// One turn in a conversation.
+public struct ChatMessage: Identifiable, Equatable, Sendable {
+    public enum Role: String, Sendable {
+        case user
+        case assistant
+    }
+
+    public let id: UUID
+    public let role: Role
+    public var text: String
+
+    public init(id: UUID = UUID(), role: Role, text: String) {
+        self.id = id
+        self.role = role
+        self.text = text
+    }
+}
+
+/// Whether a provider can answer right now, and if not, why (in words the user can act on).
+public enum ProviderStatus: Equatable, Sendable {
+    case ready
+    case unavailable(String)
+
+    public var isReady: Bool { self == .ready }
+}
+
+/// Something that answers chat: Apple's on-device model, a downloaded model, or a cloud API.
+///
+/// Providers are main-actor bound: they are driven by the chat panel, and some (Apple's
+/// `LanguageModelSession`) hold conversation state that must not be touched concurrently.
+@MainActor
+public protocol ChatProvider: AnyObject {
+    var id: String { get }
+    var displayName: String { get }
+    /// True when the provider runs entirely on this Mac.
+    var isOnDevice: Bool { get }
+
+    func status() -> ProviderStatus
+
+    /// Streams the reply to `prompt`. Each element is the full reply so far (cumulative), so a
+    /// consumer can always show the latest element as-is.
+    func reply(to prompt: String) -> AsyncThrowingStream<String, Error>
+
+    /// Forgets the conversation.
+    func reset()
+}
+
+/// The instructions every provider starts from.
+public enum AssistantInstructions {
+    public static let base = """
+    You are Chirkut, a helpful assistant that lives in the Mac's notch. Answer concisely and \
+    directly. Use short paragraphs or lists when they help. If you are not sure, say so.
+    """
+}

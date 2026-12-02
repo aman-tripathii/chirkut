@@ -1,0 +1,100 @@
+import Foundation
+import Observation
+
+/// One conversation: the messages, the draft, and the reply in progress.
+@MainActor
+@Observable
+public final class ChatStore {
+    public private(set) var messages: [ChatMessage] = []
+    public var draft: String = ""
+    public private(set) var isResponding = false
+    /// The last failure, in words; cleared on the next send.
+    public private(set) var errorText: String?
+
+    public private(set) var provider: any ChatProvider
+    private var replyTask: Task<Void, Never>?
+
+    public init(provider: any ChatProvider) {
+        self.provider = provider
+    }
+
+    public var status: ProviderStatus { provider.status() }
+
+    public var canSend: Bool {
+        !isResponding && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && status.isReady
+    }
+
+    /// Sends the draft and streams the reply into a new assistant message.
+    public func send() {
+        let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canSend else { return }
+        draft = ""
+        errorText = nil
+        messages.append(ChatMessage(role: .user, text: prompt))
+        let reply = ChatMessage(role: .assistant, text: "")
+        messages.append(reply)
+        isResponding = true
+
+        let stream = provider.reply(to: prompt)
+        replyTask = Task { [weak self] in
+            do {
+                for try await text in stream {
+                    self?.update(reply.id, text: text)
+                }
+            } catch is CancellationError {
+                // Stopped by the user; keep what arrived.
+            } catch {
+                self?.fail(reply.id, error)
+            }
+            self?.finish(reply.id)
+        }
+    }
+
+    /// Stops the reply in progress, keeping what arrived so far.
+    public func stop() {
+        replyTask?.cancel()
+        replyTask = nil
+    }
+
+    /// Starts over: clears the conversation and the provider's memory of it.
+    public func newChat() {
+        stop()
+        messages = []
+        errorText = nil
+        isResponding = false
+        provider.reset()
+    }
+
+    /// Switches provider; a new provider starts a new conversation.
+    public func use(_ provider: any ChatProvider) {
+        guard provider.id != self.provider.id else { return }
+        newChat()
+        self.provider = provider
+    }
+
+    private func update(_ id: UUID, text: String) {
+        guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
+        messages[index].text = text
+    }
+
+    private func fail(_ id: UUID, _ error: Error) {
+        errorText = Self.describe(error)
+        // Drop an empty reply bubble; keep a partial one.
+        if let index = messages.firstIndex(where: { $0.id == id }), messages[index].text.isEmpty {
+            messages.remove(at: index)
+        }
+    }
+
+    private func finish(_ id: UUID) {
+        isResponding = false
+        replyTask = nil
+        if let index = messages.firstIndex(where: { $0.id == id }), messages[index].text.isEmpty, errorText == nil {
+            messages.remove(at: index)
+        }
+    }
+
+    static func describe(_ error: Error) -> String {
+        let text = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+        return "Could not answer: \(text)"
+    }
+}

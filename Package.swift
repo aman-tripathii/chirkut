@@ -15,7 +15,7 @@ let package = Package(
         // The menu-bar app. Composition root only: wires modules together, holds no feature logic.
         .executableTarget(
             name: "Chirkut",
-            dependencies: ["NotchShell", "AgentBridge", "MediaKit"]
+            dependencies: ["NotchShell", "AgentBridge", "MediaKit", "Assistant"]
         ),
 
         // The command agents' hooks run. Tiny, fails open, see Sources/chirkut-hook/main.swift.
@@ -39,8 +39,12 @@ let package = Package(
         // Now playing: Music and Spotify through their public AppleScript dictionaries.
         .target(name: "MediaKit"),
 
+        // The assistant: chat providers (Apple's on-device model first) and the conversation.
+        .target(name: "Assistant"),
+
         .testTarget(name: "NotchShellTests", dependencies: ["NotchShell"]),
         .testTarget(name: "AgentBridgeTests", dependencies: ["AgentBridge"]),
         .testTarget(name: "MediaKitTests", dependencies: ["MediaKit"]),
+        .testTarget(name: "AssistantTests", dependencies: ["Assistant"]),
     ]
 )

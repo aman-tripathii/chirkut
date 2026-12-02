@@ -1,5 +1,6 @@
 import AgentBridge
 import AppKit
+import Assistant
 import MediaKit
 import NotchShell
 import os
@@ -29,6 +30,9 @@ struct ChirkutApp: App {
                 Button("Connect Claude Code") { claude.connect() }
                     .accessibilityIdentifier("menu-connect-claude-code")
             }
+            Divider()
+            Button("Open Chat") { appDelegate.chat.show() }
+                .accessibilityIdentifier("menu-open-chat")
             Divider()
             Toggle("Answer questions in the notch", isOn: Binding(
                 get: { UserDefaults.standard.bool(forKey: AppDelegate.answerQuestionsKey) },
@@ -60,6 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let notch = NotchController()
     private let sessions = SessionStore()
     lazy var attention = AttentionPresenter(notch: notch)
+    private let chatStore = ChatStore(provider: AppleIntelligenceProvider())
+    lazy var chat = ChatWindowController(store: chatStore)
     private let approvals = ApprovalQueue()
     let claudeCode = ClaudeCodeConnection()
     private var pruneTask: Task<Void, Never>?

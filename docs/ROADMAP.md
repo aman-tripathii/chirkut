@@ -82,12 +82,25 @@ The smallest useful app, and the feature nobody else combines with a local assis
 
 ## Phase 2: models and the chat panel
 
-- [ ] Model catalogue format (size, RAM, capabilities, licence) served as data
-- [ ] Device check and auto-pick per job
-- [ ] Downloader with resume and checksum
-- [ ] Local runtime in an XPC service: MLX Swift first, llama.cpp second; Foundation Models
-- [ ] Cloud providers with Keychain-stored keys
-- [ ] Chat panel from the notch and a global hotkey
+Engines (checked 2026-12-02 on this Mac, Command Line Tools only):
+- Apple Foundation Models: in the SDK, available on this M5, streamed a real reply. No download.
+- llama.cpp (MIT): prebuilt `llama-bNNNN-xcframework.zip` on every release, Metal shaders
+  already compiled, so it works without Xcode. Runs GGUF models.
+- MLX Swift (MIT): blocked until Xcode; building it needs the `metal` compiler.
+- Ollama: optional, only when the user already runs it.
+
+- [x] 2.1 Assistant module: `ChatProvider` protocol (cumulative streaming), Apple Intelligence
+      provider with readable unavailability reasons, `ChatStore` (send, stream, stop, new chat,
+      switch provider), chat panel window from the bird menu (Open Chat)
+- [ ] 2.2 Cloud providers with the user's own keys in the Keychain (Anthropic, OpenAI, Gemini,
+      OpenRouter); keys never logged
+- [ ] 2.3 Model catalogue as data (GGUF: size, RAM needed, capabilities, licence) and an
+      auto-pick for the Mac's chip and memory
+- [ ] 2.4 Downloader: resume, sha256 check, progress, Application Support/Chirkut/Models
+- [ ] 2.5 llama.cpp runtime in an XPC service (a model that runs out of memory never takes the
+      island down)
+- [ ] 2.6 Per-job routing (chat, voice later); Ollama when present; island button and global
+      hotkey to open chat
 
 ## Phase 3: voice
 
