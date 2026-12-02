@@ -125,15 +125,19 @@ Batch B (next, by visibility):
       session's row inside the island (the separate reply window is gone)
 - [x] Step aside for macOS permission dialogs: before a reply is scripted, the island drops
       behind ordinary windows for 8 s (OpenNotch's `yieldForSystemPrompt` idea)
-- [ ] Live diff card: tap an edit step to see hunks with +/- colour, open in editor
+- [x] Diff card: a "+N −M" chip on a row that edited a file opens the change (LCS line diff, so
+      unchanged lines stay context; Write and MultiEdit too), with Open file
 - [x] Question card: an "Other…" chip per question opens a typed answer, which wins for that
       question; a single question submits on Enter
 - [ ] Question card: digit-key shortcuts
-- [ ] "Handled in VS Code" note when a card is answered elsewhere
+- [x] "Answered in VS Code" note (the session's app name) when a card closes because a tool ran,
+      the turn ended, or the registry stopped waiting; a newer request is not counted
 - [ ] Global shortcuts: jump to the waiting card, jump to terminal, switch session, mute
-- [ ] Island feel: auto-open on alerts with a countdown bar, fold after 15 s, card colour by
-      kind (amber approval, cyan question, red error, green finished), spring motion
-- [ ] Hook update detection: "Update hooks" when the installed hooks are older
+- [x] Island feel, part 1: cards peek open on arrival (8 s), a countdown bar shows the time left,
+      a thin tinted edge marks the kind (orange approval, cyan question / plan), spring motion
+- [ ] Island feel, part 2: error state (red) from StopFailure, fold timing review
+- [x] Hook update detection: the menu shows "Update Claude Code connection" whenever installed
+      hooks are partial (done in 1.7 / 1.11)
 - [ ] Context ring per session (transcript usage against the model's window)
 - [ ] Unanswered-wait reminder; quiet hours; mute a session or folder
 - [ ] Sessions started with `--dangerously-skip-permissions` pass through without a card

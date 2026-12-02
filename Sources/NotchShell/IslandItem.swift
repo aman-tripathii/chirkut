@@ -22,11 +22,14 @@ public struct IslandItem: Identifiable, Equatable, Sendable {
     public let iconBundleID: String?
     /// Whether a typed reply can be delivered to it.
     public let canReply: Bool
+    /// The latest file edit, shown on demand in the diff card.
+    public let diff: IslandDiff?
 
     public init(
         id: String, title: String, detail: String?, status: Status, since: Date, trailing: String? = nil,
-        iconBundleID: String? = nil, canReply: Bool = false
+        iconBundleID: String? = nil, canReply: Bool = false, diff: IslandDiff? = nil
     ) {
+        self.diff = diff
         self.id = id
         self.title = title
         self.detail = detail
@@ -83,5 +86,27 @@ public struct IslandMedia: Equatable, Sendable {
     /// Button ids sent through `NotchController.onMediaAction`.
     public enum Action: String, Sendable {
         case previous, playPause, next
+    }
+}
+
+/// A file change for the diff card. Agent-agnostic: the app maps an agent's edit onto it.
+public struct IslandDiff: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable { case context, added, removed }
+
+    public let path: String
+    public let lines: [(kind: Kind, text: String)]
+
+    public init(path: String, lines: [(kind: Kind, text: String)]) {
+        self.path = path
+        self.lines = lines
+    }
+
+    public var fileName: String { URL(fileURLWithPath: path).lastPathComponent }
+    public var added: Int { lines.filter { $0.kind == .added }.count }
+    public var removed: Int { lines.filter { $0.kind == .removed }.count }
+
+    public static func == (lhs: IslandDiff, rhs: IslandDiff) -> Bool {
+        lhs.path == rhs.path && lhs.lines.count == rhs.lines.count
+            && zip(lhs.lines, rhs.lines).allSatisfy { $0.kind == $1.kind && $0.text == $1.text }
     }
 }

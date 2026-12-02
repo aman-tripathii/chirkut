@@ -34,6 +34,10 @@ public final class NotchState {
     /// Typed "Other" answers per prompt: group index -> text; and which group's field is open.
     public internal(set) var customAnswers: [String: [Int: String]] = [:]
     public internal(set) var otherOpen: [String: Int] = [:]
+    /// The row whose diff card is open.
+    public internal(set) var diffItemID: String?
+    /// A short note shown at the top of the open island ("Answered in VS Code").
+    public internal(set) var note: String?
 
     func isShownInFull(_ prompt: IslandPrompt) -> Bool { shownInFull.contains(prompt.id) }
 
@@ -57,12 +61,37 @@ public final class NotchController {
     static let gaugeRowHeight: CGFloat = 26
     static let mediaRowHeight: CGFloat = 46
     static let replyRowHeight: CGFloat = 52
+    static let diffCardHeight: CGFloat = 230
+    static let noteRowHeight: CGFloat = 22
 
     public let state = NotchState()
     /// Called with (prompt id, action id, selections, typed "Other" answers by group).
     public var onPromptAction: ((String, String, [[Int]], [Int: String]) -> Void)?
     /// Called with an item id when the user clicks its row.
     public var onItemTap: ((String) -> Void)?
+    /// Opens a changed file (the diff card's "Open file").
+    public var onOpenFile: ((String) -> Void)?
+    private var noteTask: Task<Void, Never>?
+
+    /// Shows a short note at the top of the island for a few seconds, peeking it open.
+    public func flash(_ text: String, for duration: Duration = .seconds(3)) {
+        state.note = text
+        peek(for: duration)
+        noteTask?.cancel()
+        noteTask = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled else { return }
+            self?.state.note = nil
+            self?.applyFrame()
+        }
+        applyFrame()
+    }
+
+    func toggleDiff(itemID: String) {
+        state.diffItemID = state.diffItemID == itemID ? nil : itemID
+        refreshMode()
+    }
+
     /// Sends an inline reply: (item id, text) -> an error to show, or nil when it went through.
     public var onReplySend: ((String, String) -> String?)?
     /// Called when the user presses a media button.
@@ -99,6 +128,7 @@ public final class NotchController {
     public func setItems(_ items: [IslandItem]) {
         guard items != state.items else { return }
         state.items = items
+        if let id = state.diffItemID, !items.contains(where: { $0.id == id && $0.diff != nil }) { state.diffItemID = nil }
         refreshMode()
     }
 
@@ -241,7 +271,7 @@ public final class NotchController {
     /// Open while hovered or peeking; resting otherwise. A waiting prompt does not hold it open.
     private func refreshMode() {
         let peeking = peekUntil.map { $0 > Date() } ?? false
-        state.mode = (isHovering || peeking || state.replyingItemID != nil) ? .expanded : .resting
+        state.mode = (isHovering || peeking || state.replyingItemID != nil || state.diffItemID != nil) ? .expanded : .resting
         applyFrame()
     }
 
@@ -261,6 +291,8 @@ public final class NotchController {
                 },
                 onItemTap: { [weak self] itemID in self?.onItemTap?(itemID) },
                 onItemReply: { [weak self] itemID in self?.startReply(itemID: itemID) },
+                onItemDiff: { [weak self] itemID in self?.toggleDiff(itemID: itemID) },
+                onOpenFile: { [weak self] path in self?.onOpenFile?(path) },
                 onReplyText: { [weak self] text in self?.setReplyText(text) },
                 onReplySend: { [weak self] in self?.sendReply() },
                 onReplyCancel: { [weak self] in self?.cancelReply() },
@@ -285,7 +317,7 @@ public final class NotchController {
     /// item rows alone (one row for the empty message).
     static func expandedSize(
         itemCount: Int, promptHeight: CGFloat? = nil, hasGauges: Bool = false, hasMedia: Bool = false,
-        isReplying: Bool = false, restingHeight: CGFloat
+        isReplying: Bool = false, hasDiff: Bool = false, hasNote: Bool = false, restingHeight: CGFloat
     ) -> CGSize {
         var height: CGFloat
         if let promptHeight {
@@ -297,6 +329,8 @@ public final class NotchController {
         }
         if hasGauges { height += gaugeRowHeight }
         if isReplying { height += replyRowHeight }
+        if hasDiff { height += diffCardHeight }
+        if hasNote { height += noteRowHeight }
         if hasMedia {
             height += mediaRowHeight
             // With media but no agents, drop the "No agents running." row.
@@ -319,6 +353,8 @@ public final class NotchController {
                 hasGauges: !state.gauges.isEmpty,
                 hasMedia: state.media != nil,
                 isReplying: state.replyingItemID != nil,
+                hasDiff: state.diffItemID != nil && state.prompts.isEmpty,
+                hasNote: state.note != nil,
                 restingHeight: geometry.restingFrame.height
             )
             return geometry.expandedFrame(size: size)

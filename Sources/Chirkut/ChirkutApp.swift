@@ -127,7 +127,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         approvals.onChange = { [notch, approvals] in
-            notch.setPrompts(approvals.pending.map(ApprovalPresenter.prompt))
+            notch.setPrompts(approvals.pending.map { ApprovalPresenter.prompt(for: $0, waitLimit: approvals.waitLimit) })
+        }
+        approvals.onSettledElsewhere = { [notch, sessions] sessionID in
+            let app = AttentionPresenter.app(for: sessions.origin(of: sessionID))?.localizedName
+            notch.flash(app.map { "Answered in \($0)" } ?? "Answered in the terminal")
+        }
+        notch.onOpenFile = { path in
+            NSWorkspace.shared.open(URL(fileURLWithPath: path))
         }
         notch.onPromptAction = { [approvals, sessions] promptID, actionID, selections, custom in
             guard let id = UUID(uuidString: promptID),

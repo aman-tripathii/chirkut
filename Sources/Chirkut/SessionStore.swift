@@ -99,8 +99,21 @@ final class SessionStore {
             since: session.stateSince,
             trailing: session.costUSD.map(formatCost),
             iconBundleID: AttentionPresenter.app(for: session.origin)?.bundleIdentifier,
-            canReply: target.acceptsReplies && !session.state.needsUser
+            canReply: target.acceptsReplies && !session.state.needsUser,
+            diff: session.lastDiff.map(islandDiff)
         )
+    }
+
+    /// The agent's edit as the island's diff, capped so a huge Write stays light to draw.
+    static func islandDiff(_ diff: LineDiff) -> IslandDiff {
+        IslandDiff(path: diff.path, lines: diff.lines.prefix(400).map { line in
+            let kind: IslandDiff.Kind = switch line.kind {
+            case .added: .added
+            case .removed: .removed
+            case .context: .context
+            }
+            return (kind, line.text)
+        })
     }
 
     static func formatCost(_ usd: Double) -> String {

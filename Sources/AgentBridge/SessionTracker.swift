@@ -53,6 +53,8 @@ public struct AgentSession: Equatable, Sendable, Identifiable {
     public var lastStep: String?
     /// The first line of the agent's final message for the turn, from Stop.
     public var lastAnswer: String?
+    /// The latest file edit, for the diff card.
+    public var lastDiff: LineDiff?
     /// From the status line: Claude Code's cost figure at list price, context fill, model.
     public var costUSD: Double?
     public var contextPercent: Double?
@@ -114,9 +116,13 @@ public struct SessionTracker: Equatable, Sendable {
             session.lastStep = nil
             session.lastAnswer = nil
         }
-        if event.hookEventName == "PostToolUse",
-           let step = StepDescriber.describe(toolName: event.toolName, input: event.toolInput) {
-            session.lastStep = step
+        if event.hookEventName == "PostToolUse" {
+            if let step = StepDescriber.describe(toolName: event.toolName, input: event.toolInput) {
+                session.lastStep = step
+            }
+            if let diff = LineDiff.from(toolName: event.toolName, input: event.toolInput) {
+                session.lastDiff = diff
+            }
         }
         if event.hookEventName == "Stop", let message = event.lastAssistantMessage {
             session.lastAnswer = Self.shorten(message)

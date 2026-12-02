@@ -183,6 +183,27 @@ struct ApprovalQueueTests {
         _ = await other.value
     }
 
+    @Test("Cards closed by a finished tool or turn report 'answered elsewhere'; a new request does not")
+    func settledElsewhere() async {
+        let queue = ApprovalQueue()
+        var settled: [String] = []
+        queue.onSettledElsewhere = { settled.append($0) }
+        let first = await show(queue, request(session: "s1"))
+        queue.dismissResolved(by: request(session: "s1", command: "next"))
+        #expect(settled.isEmpty, "superseded is not answered elsewhere")
+        #expect(await first.value == nil)
+
+        let second = await show(queue, request(session: "s1"))
+        queue.dismissResolved(by: HookEnvelope(sessionID: "s1", hookEventName: "PostToolUse", toolName: "Bash"))
+        #expect(settled == ["s1"])
+        #expect(await second.value == nil)
+
+        let third = await show(queue, request(session: "s2"))
+        queue.dismissAll(sessionID: "s2")
+        #expect(settled == ["s1", "s2"])
+        #expect(await third.value == nil)
+    }
+
     @Test("A finished turn clears only that session's cards")
     func stopIsPerSession() async throws {
         let queue = ApprovalQueue()

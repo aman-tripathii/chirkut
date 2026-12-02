@@ -65,6 +65,10 @@ public final class ApprovalQueue {
     public private(set) var pending: [Pending] = []
     /// Called whenever `pending` changes.
     public var onChange: (() -> Void)?
+    /// Called with the session id when cards close because the user answered elsewhere.
+    public var onSettledElsewhere: ((String) -> Void)?
+    /// How long a card waits; the island draws it as a countdown.
+    public var waitLimit: Duration { timeout }
 
     private let timeout: Duration
     private var continuations: [UUID: CheckedContinuation<HookDecision?, Never>] = [:]
@@ -140,13 +144,17 @@ public final class ApprovalQueue {
             stale = []
         }
         for id in stale { finish(id, with: nil) }
+        // A new request or prompt is not an answer elsewhere; a tool finishing or a turn ending is.
+        if !stale.isEmpty, ["PostToolUse", "Stop"].contains(event.hookEventName) {
+            onSettledElsewhere?(event.sessionID)
+        }
     }
 
     /// Drops every card of `sessionID` (answered in the terminal, seen in Claude Code's registry).
     public func dismissAll(sessionID: String) {
-        for id in pending.filter({ $0.envelope.sessionID == sessionID }).map(\.id) {
-            finish(id, with: nil)
-        }
+        let stale = pending.filter({ $0.envelope.sessionID == sessionID }).map(\.id)
+        for id in stale { finish(id, with: nil) }
+        if !stale.isEmpty { onSettledElsewhere?(sessionID) }
     }
 
     private func finish(_ id: UUID, with decision: HookDecision?) {

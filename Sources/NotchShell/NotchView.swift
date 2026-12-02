@@ -13,6 +13,8 @@ struct NotchView: View {
     let onPick: (String, Int, Int) -> Void
     let onItemTap: (String) -> Void
     let onItemReply: (String) -> Void
+    let onItemDiff: (String) -> Void
+    let onOpenFile: (String) -> Void
     let onReplyText: (String) -> Void
     let onReplySend: () -> Void
     let onReplyCancel: () -> Void
@@ -35,6 +37,15 @@ struct NotchView: View {
 
             if isExpanded {
                 VStack(spacing: 0) {
+                    if let note = state.note {
+                        Text(note)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(height: NotchController.noteRowHeight)
+                            .transition(.opacity)
+                            .accessibilityIdentifier("island-note")
+                    }
                     if !state.gauges.isEmpty {
                         GaugeRow(gauges: state.gauges)
                             .frame(height: NotchController.gaugeRowHeight)
@@ -158,9 +169,18 @@ struct NotchView: View {
                 )
                 .frame(height: prompt.height(shownInFull: state.isShownInFull(prompt)))
                 ForEach(state.items.prefix(NotchController.maxRowsBesidePrompt)) { item in
-                    ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onHover: onItemHover)
+                    ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onDiff: onItemDiff, onHover: onItemHover)
                         .frame(height: NotchController.rowHeight)
                     if state.replyingItemID == item.id { replyComposer(for: item) }
+                }
+            }
+        } else if let id = state.diffItemID, let item = state.items.first(where: { $0.id == id }), let diff = item.diff {
+            VStack(spacing: 6) {
+                DiffCard(title: item.title, diff: diff, onOpen: { onOpenFile(diff.path) }, onClose: { onItemDiff(id) })
+                    .frame(height: NotchController.diffCardHeight)
+                ForEach(state.items.prefix(NotchController.maxRowsBesidePrompt)) { item in
+                    ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onDiff: onItemDiff, onHover: onItemHover)
+                        .frame(height: NotchController.rowHeight)
                 }
             }
         } else if state.items.isEmpty && state.media != nil {
@@ -173,7 +193,7 @@ struct NotchView: View {
         } else {
             VStack(spacing: 0) {
                 ForEach(state.items.prefix(NotchController.maxVisibleRows)) { item in
-                    ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onHover: onItemHover)
+                    ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onDiff: onItemDiff, onHover: onItemHover)
                         .frame(height: NotchController.rowHeight)
                     if state.replyingItemID == item.id { replyComposer(for: item) }
                 }
@@ -187,6 +207,7 @@ private struct ItemRow: View {
     let isHovered: Bool
     let onTap: (String) -> Void
     let onReply: (String) -> Void
+    let onDiff: (String) -> Void
     let onHover: (String, Bool) -> Void
 
     var body: some View {
@@ -206,6 +227,18 @@ private struct ItemRow: View {
                 }
             }
             Spacer(minLength: 8)
+            if let diff = item.diff {
+                Button { onDiff(item.id) } label: {
+                    Text("+\(diff.added) \u{2212}\(diff.removed)")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.white.opacity(isHovered ? 0.9 : 0.55))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Capsule().fill(.white.opacity(0.08)))
+                }
+                .buttonStyle(PressScaleStyle())
+                .help("Show the latest change")
+                .accessibilityIdentifier("notch-diff-\(item.id)")
+            }
             if item.canReply {
                 Button { onReply(item.id) } label: {
                     Image(systemName: "arrowshape.turn.up.left.fill")
@@ -350,6 +383,85 @@ struct EqualizerBars: View {
     }
 }
 
+/// A thin bar that empties as a card's wait runs out. Redraws once a second.
+private struct CountdownBar: View {
+    let expiresAt: Date
+    let color: Color
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            GeometryReader { proxy in
+                Capsule()
+                    .fill(color.opacity(0.6))
+                    .frame(width: proxy.size.width * Self.fraction(until: expiresAt, now: context.date))
+            }
+        }
+        .frame(height: 2)
+        .accessibilityHidden(true)
+    }
+
+    /// Share of a 2 minute wait still left, 0...1.
+    static func fraction(until expiresAt: Date, now: Date, total: TimeInterval = 120) -> Double {
+        min(max(expiresAt.timeIntervalSince(now) / total, 0), 1)
+    }
+}
+
+/// The latest change to a file: name, counts, coloured lines, open in its editor.
+private struct DiffCard: View {
+    let title: String
+    let diff: IslandDiff
+    let onOpen: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(diff.fileName).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(title).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+                Text("+\(diff.added)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(.green)
+                Text("\u{2212}\(diff.removed)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(.red)
+                Spacer(minLength: 0)
+                Button("Open file", action: onOpen).buttonStyle(PressScaleStyle())
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.8))
+                    .accessibilityIdentifier("diff-open")
+                Button(action: onClose) {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityLabel("Close")
+                .accessibilityIdentifier("diff-close")
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(diff.lines.enumerated()), id: \.offset) { _, line in
+                        Text(Self.prefix(line.kind) + line.text)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(Self.color(line.kind))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Self.background(line.kind))
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.05)))
+        .accessibilityIdentifier("diff-card")
+    }
+
+    static func prefix(_ kind: IslandDiff.Kind) -> String {
+        switch kind { case .added: "+ "; case .removed: "- "; case .context: "  " }
+    }
+
+    static func color(_ kind: IslandDiff.Kind) -> Color {
+        switch kind { case .added: .green; case .removed: .red; case .context: .white.opacity(0.55) }
+    }
+
+    static func background(_ kind: IslandDiff.Kind) -> Color {
+        switch kind { case .added: .green.opacity(0.08); case .removed: .red.opacity(0.08); case .context: .clear }
+    }
+}
+
 /// Plan meters side by side: label, bar, caption.
 private struct GaugeRow: View {
     let gauges: [IslandGauge]
@@ -411,6 +523,13 @@ private struct PromptCard: View {
 
     private var gated: Bool { prompt.gatedUntilShown && !shownInFull }
 
+    private var tintColor: Color {
+        switch prompt.tint {
+        case .approval: .orange
+        case .question: .cyan
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
@@ -425,6 +544,12 @@ private struct PromptCard: View {
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tintColor.opacity(0.35), lineWidth: 1))
+        .overlay(alignment: .bottom) {
+            if let expiresAt = prompt.expiresAt {
+                CountdownBar(expiresAt: expiresAt, color: tintColor).padding(.horizontal, 12)
+            }
+        }
         .accessibilityIdentifier("prompt-card")
     }
 

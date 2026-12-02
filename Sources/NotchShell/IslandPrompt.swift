@@ -72,6 +72,12 @@ public struct IslandPrompt: Identifiable, Equatable, Sendable {
     public let layout: Layout
     /// When set, picking an option in a single single-choice group fires this action at once.
     public let actionOnPick: String?
+    /// The card's state colour (docs/DESIGN.md: a thin edge and the dot, never a fill).
+    public enum Tint: Equatable, Sendable { case approval, question }
+    public var tint: Tint = .approval
+    /// When the card hands back to the agent's own dialog; drawn as a countdown bar.
+    public var expiresAt: Date?
+
     /// The body is too long to read on the card: actions marked `needsFullView` stay disabled
     /// until the user opens it in full. Nothing gets approved unseen.
     public let gatedUntilShown: Bool

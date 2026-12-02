@@ -19,7 +19,15 @@ enum ApprovalPresenter {
         case ignore
     }
 
-    static func prompt(for pending: ApprovalQueue.Pending) -> IslandPrompt {
+    /// The card for a waiting request, tinted by kind with its countdown.
+    static func prompt(for pending: ApprovalQueue.Pending, waitLimit: Duration) -> IslandPrompt {
+        var prompt = basePrompt(for: pending)
+        prompt.tint = pending.kind == .permission ? .approval : .question
+        prompt.expiresAt = pending.receivedAt.addingTimeInterval(Double(waitLimit.components.seconds))
+        return prompt
+    }
+
+    private static func basePrompt(for pending: ApprovalQueue.Pending) -> IslandPrompt {
         let title = pending.envelope.projectName ?? "Claude Code"
         let id = pending.id.uuidString
         let terminal = IslandPrompt.Action(id: PromptAction.useTerminal.rawValue, label: "Use terminal", role: .secondary)
