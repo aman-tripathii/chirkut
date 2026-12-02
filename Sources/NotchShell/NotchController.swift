@@ -19,6 +19,8 @@ public final class NotchState {
     /// Picked options per prompt id: one index list per choice group. Lives here, not in view
     /// state, because the Command Line Tools cannot expand SwiftUI's `@State` macro.
     public internal(set) var selections: [String: [[Int]]] = [:]
+    /// Meters shown across the top of the open island (plan usage).
+    public internal(set) var gauges: [IslandGauge] = []
 
     public init() {}
 
@@ -37,6 +39,7 @@ public final class NotchController {
     static let rowHeight: CGFloat = 40
     static let maxVisibleRows = 5
     static let maxRowsBesidePrompt = 2
+    static let gaugeRowHeight: CGFloat = 26
 
     public let state = NotchState()
     /// Called with (prompt id, action id, selections) when the user acts on a prompt.
@@ -76,6 +79,13 @@ public final class NotchController {
         guard items != state.items else { return }
         state.items = items
         refreshMode()
+    }
+
+    /// Replaces the meters across the top of the open island.
+    public func setGauges(_ gauges: [IslandGauge]) {
+        guard gauges != state.gauges else { return }
+        state.gauges = gauges
+        applyFrame()
     }
 
     /// Replaces the open questions. A prompt opens the island and keeps it open until answered.
@@ -154,8 +164,10 @@ public final class NotchController {
 
     /// The open island's size: a prompt card of `promptHeight` (if any) plus item rows, or the
     /// item rows alone (one row for the empty message).
-    static func expandedSize(itemCount: Int, promptHeight: CGFloat? = nil, restingHeight: CGFloat) -> CGSize {
-        let height: CGFloat
+    static func expandedSize(
+        itemCount: Int, promptHeight: CGFloat? = nil, hasGauges: Bool = false, restingHeight: CGFloat
+    ) -> CGSize {
+        var height: CGFloat
         if let promptHeight {
             let rows = CGFloat(min(itemCount, maxRowsBesidePrompt))
             height = restingHeight + 14 + promptHeight + rows * rowHeight + 14
@@ -163,6 +175,7 @@ public final class NotchController {
             let rows = CGFloat(min(max(itemCount, 1), maxVisibleRows))
             height = restingHeight + 14 + rows * rowHeight + 14
         }
+        if hasGauges { height += gaugeRowHeight }
         return CGSize(width: expandedWidth, height: height)
     }
 
@@ -177,6 +190,7 @@ public final class NotchController {
             let size = Self.expandedSize(
                 itemCount: state.items.count,
                 promptHeight: state.prompts.first?.height,
+                hasGauges: !state.gauges.isEmpty,
                 restingHeight: geometry.restingFrame.height
             )
             return geometry.expandedFrame(size: size)

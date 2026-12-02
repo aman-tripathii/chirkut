@@ -81,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             notch.setItems(items)
             attention.update(from: previous, to: items)
         }
+        sessions.onGaugesChange = { [notch] gauges in notch.setGauges(gauges) }
         notch.onItemTap = { [sessions] sessionID in
             AttentionPresenter.focus(sessions.origin(of: sessionID))
         }

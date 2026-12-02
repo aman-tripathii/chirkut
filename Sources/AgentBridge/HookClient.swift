@@ -39,4 +39,59 @@ public enum HookClient {
         else { return nil }
         return reply
     }
+
+    /// Wraps Claude Code's status-line JSON as a `StatusLine` event for the app. Nil when the
+    /// input is not a JSON object with a session id.
+    public static func statusEvent(from statusJSON: Data) -> Data? {
+        guard case .object(let status)? = try? JSONDecoder().decode(JSONValue.self, from: statusJSON),
+              case .string(let sessionID)? = status["session_id"]
+        else { return nil }
+        var event: [String: JSONValue] = [
+            "session_id": .string(sessionID),
+            "hook_event_name": .string("StatusLine"),
+            "status": .object(status),
+        ]
+        if let cwd = StatusSnapshot(.object(status)).currentDir { event["cwd"] = .string(cwd) }
+        return try? JSONEncoder().encode(JSONValue.object(event))
+    }
+}
+
+/// The user's own status line, saved when Chirkut's replaced it, so it keeps running (chained)
+/// and comes back on uninstall.
+public enum StatusLineChain {
+    /// `~/Library/Application Support/Chirkut/statusline-original.json`.
+    public static func savedURL(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+        home.appendingPathComponent("Library/Application Support/Chirkut/statusline-original.json")
+    }
+
+    /// The saved original `statusLine` object, if any.
+    public static func savedOriginal(at url: URL = savedURL()) -> OrderedJSON? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? OrderedJSON.parse(data)
+    }
+
+    /// Runs the original status-line command with the same stdin and returns its stdout, or nil
+    /// when there is none or it fails. Bounded so a slow script cannot stall the terminal.
+    public static func runOriginal(input: Data, at url: URL = savedURL(), timeout: TimeInterval = 2) -> Data? {
+        guard let command = savedOriginal(at: url)?["command"]?.stringValue, !command.isEmpty else { return nil }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", command]
+        let stdin = Pipe()
+        let stdout = Pipe()
+        process.standardInput = stdin
+        process.standardOutput = stdout
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return nil }
+        stdin.fileHandleForWriting.write(input)
+        try? stdin.fileHandleForWriting.close()
+
+        let deadline = Date().addingTimeInterval(timeout)
+        while process.isRunning, Date() < deadline { usleep(10_000) }
+        if process.isRunning {
+            process.terminate()
+            return nil
+        }
+        return stdout.fileHandleForReading.readDataToEndOfFile()
+    }
 }

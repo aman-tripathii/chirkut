@@ -44,6 +44,18 @@ public struct AgentSession: Equatable, Sendable, Identifiable {
     public let firstSeen: Date
     /// Where the session runs (the latest hook call's parent chain), if known.
     public var origin: HookOrigin?
+    /// The session's title (SessionStart `session_title` or status-line `session_name`).
+    public var title: String?
+    /// The latest prompt's first line, shortened. Shown on screen only; never logged or stored.
+    public var lastPrompt: String?
+    /// From the status line: Claude Code's cost figure at list price, context fill, model.
+    public var costUSD: Double?
+    public var contextPercent: Double?
+    public var modelName: String?
+
+    /// What tells this session apart from others in the same project: its title, else the
+    /// latest prompt.
+    public var label: String? { title ?? lastPrompt }
 
     public var projectName: String? {
         cwd.map { URL(fileURLWithPath: $0).lastPathComponent }
@@ -61,8 +73,22 @@ public struct SessionTracker: Equatable, Sendable {
     public static let silenceLifetime: TimeInterval = 6 * 60 * 60
 
     public private(set) var sessions: [String: AgentSession] = [:]
+    /// The account's plan windows, from the most recent status line that carried them.
+    public private(set) var fiveHour: RateWindow?
+    public private(set) var sevenDay: RateWindow?
+
+    static let promptLength = 60
 
     public init() {}
+
+    /// A prompt's first non-empty line, at most `promptLength` characters.
+    static func shorten(_ prompt: String) -> String? {
+        guard let line = prompt.split(whereSeparator: \.isNewline)
+            .map({ $0.trimmingCharacters(in: .whitespaces) })
+            .first(where: { !$0.isEmpty })
+        else { return nil }
+        return line.count > promptLength ? String(line.prefix(promptLength - 1)) + "…" : line
+    }
 
     /// Applies one event received at `now`.
     public mutating func apply(_ event: HookEnvelope, at now: Date) {
@@ -77,6 +103,20 @@ public struct SessionTracker: Equatable, Sendable {
         )
         if let cwd = event.cwd { session.cwd = cwd }
         if let origin = event.origin { session.origin = origin }
+        if let title = event.sessionTitle, !title.isEmpty { session.title = title }
+        if event.hookEventName == "UserPromptSubmit", let prompt = event.prompt {
+            session.lastPrompt = Self.shorten(prompt) ?? session.lastPrompt
+        }
+        if event.hookEventName == "StatusLine", let status = event.status {
+            let snapshot = StatusSnapshot(status)
+            if let cost = snapshot.costUSD { session.costUSD = cost }
+            if let context = snapshot.contextPercent { session.contextPercent = context }
+            if let model = snapshot.modelName { session.modelName = model }
+            if let name = snapshot.sessionName, !name.isEmpty { session.title = name }
+            if session.cwd == nil { session.cwd = snapshot.currentDir }
+            if let window = snapshot.fiveHour { fiveHour = window }
+            if let window = snapshot.sevenDay { sevenDay = window }
+        }
         session.lastActivity = now
 
         if let next = Self.nextState(after: event, from: session.state), next != session.state {
@@ -108,6 +148,8 @@ public struct SessionTracker: Equatable, Sendable {
         at now: Date,
         isAlive: (pid_t) -> Bool = ProcessAncestry.isAlive
     ) {
+        if let window = fiveHour, window.resetsAt <= now { fiveHour = nil }
+        if let window = sevenDay, window.resetsAt <= now { sevenDay = nil }
         sessions = sessions.filter { _, session in
             if let pid = session.origin?.agentPID, !isAlive(pid) { return false }
             if now.timeIntervalSince(session.lastActivity) > Self.silenceLifetime { return false }

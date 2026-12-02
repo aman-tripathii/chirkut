@@ -55,7 +55,12 @@ The smallest useful app, and the feature nobody else combines with a local assis
       (`LOCAL_PEERPID`) and walks its parents while it is connected: the agent is the first
       non-shell ancestor, the app the first regular Mac app. Clicking a row activates that app (not
       yet the exact tab); a session whose agent exited is dropped within 10 s (closes the 1.7 gap)
-- [ ] 1.11 Usage: statusLine `rate_limits`, per-session cost from transcripts
+- [x] 1.11 Usage from the status line (no transcripts, no tokens): `chirkut-hook statusline`
+      forwards Claude Code's numbers (0.3 s budget, no reply awaited) and prints a compact
+      terminal line, or runs the user's own status line if Chirkut replaced one (saved to
+      Application Support first, restored byte for byte on uninstall). Island: 5h and 7d gauges
+      with reset times; each row shows Claude Code's own cost figure. Rows now carry the session
+      title or the last prompt's first line, so several sessions in one project are told apart
 - [ ] 1.12 Now playing (behind a fallback; MediaRemote is locked down since macOS 15.4)
 - [ ] 1.13 App bundle, signing, notarization, Sparkle; first DMG
 

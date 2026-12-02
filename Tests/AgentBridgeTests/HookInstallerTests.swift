@@ -15,8 +15,13 @@ struct HookInstallerTests {
         return url
     }
 
+    /// Never the real Application Support: the status-line backup lives beside the test file.
     private func installer(_ settings: URL) -> HookInstaller {
-        HookInstaller(settingsURL: settings, now: { Date(timeIntervalSince1970: 1_800_000_000) })
+        HookInstaller(
+            settingsURL: settings,
+            statusLineBackupURL: settings.deletingLastPathComponent().appendingPathComponent("statusline-original.json"),
+            now: { Date(timeIntervalSince1970: 1_800_000_000) }
+        )
     }
 
     private func read(_ url: URL) throws -> String {
@@ -78,7 +83,8 @@ struct HookInstallerTests {
         let root = try OrderedJSON.parse(Data(after.utf8))
 
         guard case .object(let members) = root else { Issue.record("not an object"); return }
-        #expect(members.map(\.key) == ["model", "hooks", "env"])
+        // The user's keys keep their order; Chirkut's status line is appended after them.
+        #expect(members.map(\.key) == ["model", "hooks", "env", "statusLine"])
         #expect(root["env"]?["RATE"] == .number("1.50"))
 
         guard case .array(let preToolUse)? = root["hooks"]?["PreToolUse"] else {
@@ -213,6 +219,56 @@ struct HookInstallerTests {
         try root.serialized().write(to: settings, atomically: true, encoding: .utf8)
 
         #expect(installer(settings).status() == .partial(missing: ["Stop"]))
+    }
+
+    @Test("Install adds Chirkut's status line; status counts it")
+    func statusLineFresh() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = directory.appendingPathComponent("settings.json")
+        try installer(settings).install(hookCommand: command)
+
+        let root = try OrderedJSON.parse(Data(contentsOf: settings))
+        #expect(root["statusLine"]?["command"] == .string("\(command) statusline"))
+        #expect(root["statusLine"]?["type"] == .string("command"))
+
+        var withoutStatusLine = root
+        withoutStatusLine.remove("statusLine")
+        try withoutStatusLine.serialized().write(to: settings, atomically: true, encoding: .utf8)
+        #expect(installer(settings).status() == .partial(missing: ["statusLine"]))
+    }
+
+    @Test("A user's own status line is saved, chained, and restored byte for byte on uninstall")
+    func statusLineChained() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = directory.appendingPathComponent("settings.json")
+        let original = """
+        {
+          "statusLine": {
+            "type": "command",
+            "command": "~/.claude/my-status.sh",
+            "padding": 2
+          },
+          "model": "opus"
+        }
+
+        """
+        try original.write(to: settings, atomically: true, encoding: .utf8)
+        let saved = directory.appendingPathComponent("statusline-original.json")
+
+        try installer(settings).install(hookCommand: command)
+        #expect(StatusLineChain.savedOriginal(at: saved)?["command"] == .string("~/.claude/my-status.sh"))
+        let root = try OrderedJSON.parse(Data(contentsOf: settings))
+        #expect(HookInstaller.statusLineIsOurs(in: root))
+
+        // Reinstalling must not overwrite the saved original with Chirkut's own line.
+        try installer(settings).install(hookCommand: command)
+        #expect(StatusLineChain.savedOriginal(at: saved)?["command"] == .string("~/.claude/my-status.sh"))
+
+        try installer(settings).uninstall()
+        #expect(try read(settings) == original)
+        #expect(!FileManager.default.fileExists(atPath: saved.path))
     }
 
     @Test("Commands are single-quoted for the shell, including awkward paths")

@@ -135,6 +135,51 @@ struct SessionTrackerTests {
         #expect(tracker.sessions["no-origin"] != nil)
     }
 
+    @Test("The last prompt labels a session; long or multi-line prompts are shortened")
+    func promptLabel() {
+        var tracker = SessionTracker()
+        let long = String(repeating: "word ", count: 30)
+        tracker.apply(HookEnvelope(sessionID: "s1", hookEventName: "UserPromptSubmit", cwd: "/x/p",
+                                   prompt: "\n  fix the login redirect\nand then the tests"), at: at(0))
+        #expect(tracker.sessions["s1"]?.label == "fix the login redirect")
+        tracker.apply(HookEnvelope(sessionID: "s1", hookEventName: "UserPromptSubmit", prompt: long), at: at(1))
+        let label = tracker.sessions["s1"]?.label ?? ""
+        #expect(label.count == SessionTracker.promptLength)
+        #expect(label.hasSuffix("…"))
+    }
+
+    @Test("A session title beats the prompt")
+    func titleLabel() {
+        var tracker = SessionTracker()
+        tracker.apply(HookEnvelope(sessionID: "s1", hookEventName: "SessionStart", sessionTitle: "auth refactor"), at: at(0))
+        tracker.apply(HookEnvelope(sessionID: "s1", hookEventName: "UserPromptSubmit", prompt: "go"), at: at(1))
+        #expect(tracker.sessions["s1"]?.label == "auth refactor")
+    }
+
+    @Test("Status-line events update cost and plan windows without changing state")
+    func statusLine() {
+        var tracker = SessionTracker()
+        tracker.apply(event("UserPromptSubmit"), at: at(0))
+        let status: JSONValue = .object([
+            "session_id": .string("s1"),
+            "cost": .object(["total_cost_usd": .number(1.25)]),
+            "context_window": .object(["used_percentage": .number(40)]),
+            "rate_limits": .object(["five_hour": .object([
+                "used_percentage": .number(42), "resets_at": .number(t0.timeIntervalSince1970 + 600),
+            ])]),
+        ])
+        tracker.apply(HookEnvelope(sessionID: "s1", hookEventName: "StatusLine", status: status), at: at(5))
+        #expect(tracker.sessions["s1"]?.state == .working)
+        #expect(tracker.sessions["s1"]?.stateSince == at(0))
+        #expect(tracker.sessions["s1"]?.costUSD == 1.25)
+        #expect(tracker.sessions["s1"]?.contextPercent == 40)
+        #expect(tracker.fiveHour?.usedPercent == 42)
+
+        // The window disappears once it resets.
+        tracker.prune(at: at(601), isAlive: { _ in true })
+        #expect(tracker.fiveHour == nil)
+    }
+
     @Test("Sessions are tracked independently")
     func independent() {
         var tracker = SessionTracker()

@@ -23,7 +23,13 @@ struct NotchView: View {
             .fill(.black)
 
             if isExpanded {
-                expandedContent
+                VStack(spacing: 0) {
+                    if !state.gauges.isEmpty {
+                        GaugeRow(gauges: state.gauges)
+                            .frame(height: NotchController.gaugeRowHeight)
+                    }
+                    expandedContent
+                }
                     .padding(.top, restingHeight + 10)
                     .padding(.horizontal, 18)
                     .transition(.opacity)
@@ -113,6 +119,12 @@ private struct ItemRow: View {
                 }
             }
             Spacer(minLength: 8)
+            if let trailing = item.trailing {
+                Text(trailing)
+                    .font(.system(size: 11, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.5))
+            }
             Text(item.since, style: .timer)
                 .font(.system(size: 11, design: .rounded))
                 .monospacedDigit()
@@ -124,6 +136,49 @@ private struct ItemRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("notch-item-\(item.id)")
+    }
+}
+
+/// Plan meters side by side: label, bar, caption.
+private struct GaugeRow: View {
+    let gauges: [IslandGauge]
+
+    var body: some View {
+        HStack(spacing: 16) {
+            ForEach(gauges) { gauge in
+                HStack(spacing: 6) {
+                    Text(gauge.label)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.6))
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.white.opacity(0.12))
+                            Capsule()
+                                .fill(Self.color(for: gauge.fraction))
+                                .frame(width: proxy.size.width * min(max(gauge.fraction, 0), 1))
+                        }
+                    }
+                    .frame(width: 70, height: 5)
+                    Text(gauge.caption)
+                        .font(.system(size: 10, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.55))
+                        .lineLimit(1)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("gauge-\(gauge.id)")
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Calm until the window is mostly used.
+    static func color(for fraction: Double) -> Color {
+        switch fraction {
+        case ..<0.7: .white.opacity(0.75)
+        case ..<0.9: .orange
+        default: .red
+        }
     }
 }
 

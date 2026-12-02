@@ -25,6 +25,14 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
     public let message: String?
     public let notificationType: String?
 
+    // UserPromptSubmit and SessionStart.
+    public let prompt: String?
+    public let sessionTitle: String?
+
+    /// `StatusLine` only (sent by `chirkut-hook statusline`, not Claude Code's hooks): the raw
+    /// status-line JSON Claude Code passed to the status-line command.
+    public let status: JSONValue?
+
     /// Set by `HookServer` from the connection, never from the payload: where the call came from.
     public var origin: HookOrigin?
 
@@ -40,6 +48,9 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         case permissionSuggestions = "permission_suggestions"
         case message
         case notificationType = "notification_type"
+        case prompt
+        case sessionTitle = "session_title"
+        case status
     }
 
     public init(
@@ -54,8 +65,14 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         permissionSuggestions: JSONValue? = nil,
         message: String? = nil,
         notificationType: String? = nil,
+        prompt: String? = nil,
+        sessionTitle: String? = nil,
+        status: JSONValue? = nil,
         origin: HookOrigin? = nil
     ) {
+        self.prompt = prompt
+        self.sessionTitle = sessionTitle
+        self.status = status
         self.origin = origin
         self.sessionID = sessionID
         self.hookEventName = hookEventName

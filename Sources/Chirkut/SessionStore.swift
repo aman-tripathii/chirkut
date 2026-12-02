@@ -3,13 +3,15 @@ import Foundation
 import NotchShell
 import Observation
 
-/// Holds the live agent sessions and publishes them to the island as generic items.
+/// Holds the live agent sessions and publishes them to the island as generic items and gauges.
 @MainActor
 @Observable
 final class SessionStore {
     private(set) var tracker = SessionTracker()
     /// Called with the island items whenever the sessions change.
     var onChange: (([IslandItem]) -> Void)?
+    /// Called with the plan meters whenever they change.
+    var onGaugesChange: (([IslandGauge]) -> Void)?
 
     /// Where a session runs, for jumping to its window.
     func origin(of sessionID: String) -> HookOrigin? {
@@ -36,37 +38,91 @@ final class SessionStore {
 
     private func publish() {
         onChange?(tracker.ordered.map(Self.item))
+        onGaugesChange?(Self.gauges(fiveHour: tracker.fiveHour, sevenDay: tracker.sevenDay))
     }
+
+    // MARK: - Mapping
 
     static func item(for session: AgentSession) -> IslandItem {
         let status: IslandItem.Status
-        let detail: String
+        let state: String
         switch session.state {
         case .idle:
             status = .idle
-            detail = "Ready"
+            state = "Ready"
         case .working:
             status = .working
-            detail = "Working"
+            state = "Working"
         case .needsApproval(let summary):
             status = .needsYou
-            detail = summary.map { "Needs approval: \($0)" } ?? "Needs approval"
+            state = summary.map { "Needs approval: \($0)" } ?? "Needs approval"
         case .needsAnswer:
             status = .needsYou
-            detail = "Waiting for your answer"
+            state = "Waiting for your answer"
         case .needsInput(let message):
             status = .needsYou
-            detail = message ?? "Needs your input"
+            state = message ?? "Needs your input"
         case .done:
             status = .done
-            detail = "Done"
+            state = "Done"
+        }
+        // The label (title or last prompt) tells apart several sessions in one project. A pending
+        // approval already names its command, so it does not need the prompt too.
+        let detail: String
+        if let label = session.label, !status.isApprovalLike(session.state) {
+            detail = "\(state) · \u{201C}\(label)\u{201D}"
+        } else {
+            detail = state
         }
         return IslandItem(
             id: session.id,
             title: session.projectName ?? "Claude Code",
             detail: detail,
             status: status,
-            since: session.stateSince
+            since: session.stateSince,
+            trailing: session.costUSD.map(formatCost)
         )
+    }
+
+    static func formatCost(_ usd: Double) -> String {
+        if usd > 0, usd < 0.01 { return "<$0.01" }
+        return String(format: "$%.2f", usd)
+    }
+
+    static func gauges(fiveHour: RateWindow?, sevenDay: RateWindow?, now: Date = .now) -> [IslandGauge] {
+        var gauges: [IslandGauge] = []
+        if let fiveHour {
+            gauges.append(IslandGauge(
+                id: "five-hour", label: "5h", fraction: fiveHour.usedPercent / 100,
+                caption: "\(Int(fiveHour.usedPercent.rounded()))% · resets \(time.string(from: fiveHour.resetsAt))"
+            ))
+        }
+        if let sevenDay {
+            gauges.append(IslandGauge(
+                id: "seven-day", label: "7d", fraction: sevenDay.usedPercent / 100,
+                caption: "\(Int(sevenDay.usedPercent.rounded()))% · resets \(day.string(from: sevenDay.resetsAt))"
+            ))
+        }
+        return gauges
+    }
+
+    private static let time: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.timeStyle = .short
+        formatter.dateStyle = .none
+        return formatter
+    }()
+
+    private static let day: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("EEE")
+        return formatter
+    }()
+}
+
+private extension IslandItem.Status {
+    func isApprovalLike(_ state: AgentSession.State) -> Bool {
+        if case .needsApproval = state { return true }
+        return false
     }
 }

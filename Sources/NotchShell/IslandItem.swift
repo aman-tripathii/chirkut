@@ -16,13 +16,33 @@ public struct IslandItem: Identifiable, Equatable, Sendable {
     public let status: Status
     /// When `status` began; drives the card's timer.
     public let since: Date
+    /// A short figure shown before the timer, e.g. a cost.
+    public let trailing: String?
 
-    public init(id: String, title: String, detail: String?, status: Status, since: Date) {
+    public init(id: String, title: String, detail: String?, status: Status, since: Date, trailing: String? = nil) {
         self.id = id
         self.title = title
         self.detail = detail
         self.status = status
         self.since = since
+        self.trailing = trailing
+    }
+}
+
+/// A labelled meter, e.g. a plan's 5-hour usage.
+public struct IslandGauge: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let label: String
+    /// 0...1; clamped when drawn.
+    public let fraction: Double
+    /// e.g. "42% · resets 3:10 PM".
+    public let caption: String
+
+    public init(id: String, label: String, fraction: Double, caption: String) {
+        self.id = id
+        self.label = label
+        self.fraction = fraction
+        self.caption = caption
     }
 }
 

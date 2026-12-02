@@ -68,14 +68,18 @@ public struct HookInstaller: Sendable {
     }
 
     public let settingsURL: URL
+    /// Where the user's own status line is kept while Chirkut's replaces it.
+    public let statusLineBackupURL: URL
     private let now: @Sendable () -> Date
 
     public init(
         settingsURL: URL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".claude/settings.json"),
+        statusLineBackupURL: URL = StatusLineChain.savedURL(),
         now: @escaping @Sendable () -> Date = Date.init
     ) {
         self.settingsURL = settingsURL
+        self.statusLineBackupURL = statusLineBackupURL
         self.now = now
     }
 
@@ -83,17 +87,25 @@ public struct HookInstaller: Sendable {
 
     /// What `install` would write, without writing.
     public func previewInstall(hookCommand: String) throws -> Change {
+        try plannedInstall(hookCommand: hookCommand).change
+    }
+
+    /// The install change, plus the user's own status line to save first (if Chirkut's is about
+    /// to replace it).
+    private func plannedInstall(hookCommand: String) throws -> (change: Change, originalStatusLine: OrderedJSON?) {
         let (before, root) = try load()
         var updated = try Self.removingOurs(from: root)
         updated = try Self.addingOurs(to: updated, hookCommand: hookCommand)
-        return Change(before: before, after: Self.text(updated, like: before))
+        let (withStatusLine, original) = Self.settingStatusLine(in: updated, hookCommand: hookCommand)
+        return (Change(before: before, after: Self.text(withStatusLine, like: before)), original)
     }
 
     /// What `uninstall` would write, without writing.
     public func previewUninstall() throws -> Change {
         let (before, root) = try load()
         guard before != nil else { return Change(before: nil, after: "") }
-        let updated = try Self.removingOurs(from: root)
+        var updated = try Self.removingOurs(from: root)
+        updated = Self.restoringStatusLine(in: updated, original: StatusLineChain.savedOriginal(at: statusLineBackupURL))
         return Change(before: before, after: Self.text(updated, like: before))
     }
 
@@ -101,7 +113,23 @@ public struct HookInstaller: Sendable {
     /// changed or there was no file to back up.
     @discardableResult
     public func install(hookCommand: String) throws -> URL? {
-        try apply(previewInstall(hookCommand: hookCommand))
+        let plan = try plannedInstall(hookCommand: hookCommand)
+        if let original = plan.originalStatusLine {
+            // Saved before settings change, so the user's status line can never be lost.
+            try saveOriginalStatusLine(original)
+        }
+        return try apply(plan.change)
+    }
+
+    private func saveOriginalStatusLine(_ original: OrderedJSON) throws {
+        do {
+            try FileManager.default.createDirectory(
+                at: statusLineBackupURL.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try Data((original.serialized() + "\n").utf8).write(to: statusLineBackupURL, options: .atomic)
+        } catch {
+            throw InstallerError.io("could not save the existing status line: \(error.localizedDescription)")
+        }
     }
 
     /// Removes Chirkut's hooks and nothing else. Returns the backup's URL, or nil when nothing
@@ -110,7 +138,9 @@ public struct HookInstaller: Sendable {
     public func uninstall() throws -> URL? {
         let change = try previewUninstall()
         guard change.before != nil else { return nil }
-        return try apply(change)
+        let backup = try apply(change)
+        try? FileManager.default.removeItem(at: statusLineBackupURL)
+        return backup
     }
 
     public func status() -> Status {
@@ -120,9 +150,10 @@ public struct HookInstaller: Sendable {
         } catch {
             return .unreadable(String(describing: error))
         }
-        let missing = Self.registrations.filter { !Self.contains($0, in: root) }.map(\.event)
+        var missing = Self.registrations.filter { !Self.contains($0, in: root) }.map(\.event)
+        if !Self.statusLineIsOurs(in: root) { missing.append("statusLine") }
         if missing.isEmpty { return .installed }
-        if missing.count == Self.registrations.count { return .notInstalled }
+        if missing.count == Self.registrations.count + 1 { return .notInstalled }
         return .partial(missing: missing)
     }
 
@@ -321,6 +352,37 @@ public struct HookInstaller: Sendable {
 
         var updated = root
         updated.set("hooks", hooks)
+        return updated
+    }
+
+    // MARK: - Status line
+
+    static func statusLineIsOurs(in root: OrderedJSON) -> Bool {
+        root["statusLine"]?["command"]?.stringValue?.contains(marker) == true
+    }
+
+    /// Points `statusLine` at `chirkut-hook statusline`. Returns the user's own status line when
+    /// it is being replaced, so the caller can save it first.
+    static func settingStatusLine(in root: OrderedJSON, hookCommand: String) -> (OrderedJSON, OrderedJSON?) {
+        let original = (root["statusLine"] != nil && !statusLineIsOurs(in: root)) ? root["statusLine"] : nil
+        var updated = root
+        updated.set("statusLine", .object([
+            .init("type", .string("command")),
+            .init("command", .string("\(hookCommand) statusline")),
+            .init("padding", .number("0")),
+        ]))
+        return (updated, original)
+    }
+
+    /// Puts the user's own status line back (in place), or removes Chirkut's if there was none.
+    static func restoringStatusLine(in root: OrderedJSON, original: OrderedJSON?) -> OrderedJSON {
+        guard statusLineIsOurs(in: root) else { return root }
+        var updated = root
+        if let original {
+            updated.set("statusLine", original)
+        } else {
+            updated.remove("statusLine")
+        }
         return updated
     }
 
