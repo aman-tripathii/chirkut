@@ -33,6 +33,9 @@ struct ChirkutApp: App {
             Divider()
             Button("Open Chat") { appDelegate.chat.show() }
                 .accessibilityIdentifier("menu-open-chat")
+            Button("Settings…") { appDelegate.settingsWindow.show() }
+                .keyboardShortcut(",")
+                .accessibilityIdentifier("menu-settings")
             Divider()
             Toggle("Answer questions in the notch", isOn: Binding(
                 get: { UserDefaults.standard.bool(forKey: AppDelegate.answerQuestionsKey) },
@@ -64,8 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let notch = NotchController()
     private let sessions = SessionStore()
     lazy var attention = AttentionPresenter(notch: notch)
-    private let chatStore = ChatStore(provider: AppleIntelligenceProvider())
-    lazy var chat = ChatWindowController(store: chatStore)
+    let providers = ProviderSettings()
+    private lazy var chatStore = ChatStore(provider: providers.makeProvider())
+    lazy var chat = ChatWindowController(store: chatStore, providers: providers)
+    lazy var settingsWindow = SettingsWindowController(settings: providers)
     private let approvals = ApprovalQueue()
     let claudeCode = ClaudeCodeConnection()
     private var pruneTask: Task<Void, Never>?
@@ -129,6 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         notch.onMediaAction = { [weak self] action in self?.handleMedia(action) }
+        providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
         // Every 2 s, and only for players that are already running (never launches one).
         mediaTask = Task { [weak self] in
             while !Task.isCancelled {

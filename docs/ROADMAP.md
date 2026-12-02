@@ -92,8 +92,12 @@ Engines (checked 2026-12-02 on this Mac, Command Line Tools only):
 - [x] 2.1 Assistant module: `ChatProvider` protocol (cumulative streaming), Apple Intelligence
       provider with readable unavailability reasons, `ChatStore` (send, stream, stop, new chat,
       switch provider), chat panel window from the bird menu (Open Chat)
-- [ ] 2.2 Cloud providers with the user's own keys in the Keychain (Anthropic, OpenAI, Gemini,
-      OpenRouter); keys never logged
+- [x] 2.2 Cloud providers with the user's own keys: Keychain (this device only, never logged;
+      sent only to their provider). Anthropic over raw HTTP per the claude-api reference
+      (`anthropic-version: 2026-10-21`, default `claude-opus-5-5` at low effort, server-side
+      refusal fallback on); OpenAI, Gemini and OpenRouter through the OpenAI chat format. Model
+      lists come live from each `/models` endpoint. Settings window; provider picker in chat.
+      Live check pending: a real key per provider (Gemini's OpenAI-compatible base URL is unverified)
 - [ ] 2.3 Model catalogue as data (GGUF: size, RAM needed, capabilities, licence) and an
       auto-pick for the Mac's chip and memory
 - [ ] 2.4 Downloader: resume, sha256 check, progress, Application Support/Chirkut/Models

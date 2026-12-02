@@ -80,6 +80,8 @@ swift run Chirkut     launch the app
   test files aside to find the culprit. Inline nested-array literals in `arguments:` and a
   `#require` nested inside `#expect` are suspects too. If it persists with no code change, the
   build cache is corrupt: `rm -rf .build` (regenerated) fixes it.
+- Keep one `@Suite` per test file. A file with four suites failed every time with the
+  TestingMacros error while each suite compiled alone; splitting it fixed it.
 - In `#expect`, compare `CGFloat` against `CGFloat(...)`, not a bare integer sum: the sum was
   typed `Int` and `238.0 == 238` evaluated to false.
 

@@ -6,10 +6,12 @@ import SwiftUI
 @MainActor
 final class ChatWindowController {
     private let store: ChatStore
+    private let providers: ProviderSettings
     private var panel: NSPanel?
 
-    init(store: ChatStore) {
+    init(store: ChatStore, providers: ProviderSettings) {
         self.store = store
+        self.providers = providers
     }
 
     func toggle() {
@@ -43,7 +45,7 @@ final class ChatWindowController {
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.minSize = NSSize(width: 360, height: 360)
-        panel.contentView = NSHostingView(rootView: ChatView(store: store))
+        panel.contentView = NSHostingView(rootView: ChatView(store: store, providers: providers))
         if let screen = NSScreen.main {
             let frame = screen.visibleFrame
             panel.setFrameTopLeftPoint(NSPoint(x: frame.midX - 220, y: frame.maxY - 12))
@@ -56,6 +58,7 @@ final class ChatWindowController {
 /// lives in the observable `ChatStore`.
 struct ChatView: View {
     let store: ChatStore
+    let providers: ProviderSettings
 
     var body: some View {
         VStack(spacing: 0) {
@@ -82,8 +85,12 @@ struct ChatView: View {
             Circle()
                 .fill(store.status.isReady ? Color.green : Color.orange)
                 .frame(width: 7, height: 7)
-            Text(store.provider.displayName)
-                .font(.system(size: 12, weight: .semibold))
+            Picker("", selection: Binding(get: { providers.selectedID }, set: { providers.select($0) })) {
+                ForEach(providers.choices, id: \.id) { choice in Text(choice.name).tag(choice.id) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityIdentifier("chat-provider")
             if store.provider.isOnDevice {
                 Text("on this Mac")
                     .font(.system(size: 11))
