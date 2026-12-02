@@ -20,7 +20,11 @@ The smallest useful app, and the feature nobody else combines with a local assis
       - [x] Hooks fire from the VS Code extension (`UserPromptSubmit`, `Stop` seen)
       - [x] Headless `-p`: full lifecycle reaches Chirkut (`SessionStart`, `UserPromptSubmit`,
             `PermissionRequest`, `Stop`, `SessionEnd`); no decision = denied, as documented
+      - [x] Click-through: a real `claude -p` permission request showed the island card; Allow
+            ran the command (the file was created), where no decision had denied it before
       - [ ] Interactive terminal: no output brings up the normal dialog (needs a person watching)
+      - [ ] Interactive terminal: does Claude Code wait for the hook before showing its dialog,
+            or show both at once? Decides whether the 2 min card timeout is the right default
       - [ ] Desktop app fires the hooks
       - [ ] Timeout fallback (needs 1.8, which can hold a request)
       - [ ] Multi-select AskUserQuestion answers (needs 1.9)
