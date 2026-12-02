@@ -32,8 +32,9 @@ struct ApprovalSafetyTests {
                                          toolInput: .object(["command": .string(command)])))
         }
         #expect(!summary("npm test").needsFullView)
-        #expect(summary(String(repeating: "x", count: 400)).needsFullView)
-        #expect(summary((1...8).map { "line \($0)" }.joined(separator: "\n")).needsFullView)
+        #expect(!summary(String(repeating: "x", count: 500)).needsFullView, "fits the open island's card")
+        #expect(summary(String(repeating: "x", count: 700)).needsFullView)
+        #expect(summary((1...12).map { "line \($0)" }.joined(separator: "\n")).needsFullView)
         // A hidden escape sequence is revealed in the body the card shows.
         #expect(summary("ls\u{1B}[8m; rm -rf ~").body.contains("\u{241B}"))
     }

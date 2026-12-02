@@ -1012,7 +1012,7 @@ private struct PromptCard: View {
             switch prompt.layout {
             case .standard where prompt.gatedUntilShown && shownInFull:
                 ScrollView { bodyText }.frame(maxHeight: .infinity)
-            case .standard: bodyText.lineLimit(6)
+            case .standard: bodyText.lineLimit(12)
             case .long: ScrollView { bodyText }.frame(maxHeight: .infinity)
             case .choices: choices
             }
@@ -1149,7 +1149,7 @@ private struct PromptCard: View {
             }
             if gated {
                 Button { onShowInFull(prompt.id) } label: {
-                    Text("Show all to approve")
+                    Text("Read it all to allow")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.orange)
                         .padding(.horizontal, 10)
@@ -1157,6 +1157,7 @@ private struct PromptCard: View {
                         .background(Capsule().fill(.orange.opacity(0.15)))
                 }
                 .buttonStyle(PressScaleStyle())
+                .help("The command is cut off here. Allow unlocks once you have seen all of it.")
                 .accessibilityIdentifier("prompt-show-all")
             }
             Spacer(minLength: 0)

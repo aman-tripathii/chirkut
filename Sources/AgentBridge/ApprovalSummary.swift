@@ -76,9 +76,10 @@ public struct ApprovalSummary: Equatable, Sendable {
         return String(out)
     }
 
-    /// True when the body is too long to read in full on the card at its normal size.
+    /// True when the body is too long to read in full on the card at its normal size (the open
+    /// island's card shows about 12 wrapped lines of the command font).
     public var needsFullView: Bool {
-        body.count > 360 || body.split(separator: "\n", omittingEmptySubsequences: false).count > 6
+        body.count > 600 || body.split(separator: "\n", omittingEmptySubsequences: false).count > 10
     }
 
     private static func lines(_ text: String?, prefix: String) -> [String] {
