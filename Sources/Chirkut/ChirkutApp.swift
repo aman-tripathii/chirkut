@@ -163,8 +163,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .failure(let error): notch.flash(error.errorDescription ?? "Could not compact it")
             }
         }
-        approvals.onChange = { [notch, approvals] in
-            notch.setPrompts(approvals.pending.map { ApprovalPresenter.prompt(for: $0, waitLimit: approvals.waitLimit) })
+        approvals.onChange = { [weak self, notch, approvals] in
+            self?.refreshPrompts()
             notch.setBulkAllow(ApprovalPresenter.bulkAllow(for: approvals.pending))
         }
         notch.onBulkAllow = { [approvals, sessions] promptIDs in
@@ -188,6 +188,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.onPromptAction = { [weak self, approvals, sessions] promptID, actionID, selections, custom in
             if promptID == Self.sampleCardID {
                 self?.answerSample(actionID)
+                return
+            }
+            if promptID.hasPrefix(AssistantApprovals.prefix) {
+                self?.assistantApprovals.resolve(promptID, allow: actionID == "allow")
                 return
             }
             guard let id = UUID(uuidString: promptID),
@@ -268,7 +272,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         meetings.start()
         UserDefaults.standard.register(defaults: [Self.shortcutsKey: true])
         applyShortcuts()
-        providers.tools = ReadTools.all() + [CalendarTool(store: calendar)]
+        providers.tools = ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
+        assistantApprovals.onChange = { [weak self] in self?.refreshPrompts() }
+        providers.approve = { [weak self] title, detail in
+            guard let self else { return false }
+            return await self.assistantApprovals.ask(title: title, detail: detail)
+        }
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
         chatStore.use(providers.makeProvider())
         // Every 2 s, and only for players that are already running (never launches one).
@@ -369,6 +378,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.openLauncher()
     }
 
+    let assistantApprovals = AssistantApprovals()
+    let undoLog = AssistantUndoLog()
+
+    /// Every card the island shows: the assistant's approvals, then the coding agents'.
+    private func currentPrompts() -> [IslandPrompt] {
+        assistantApprovals.prompts + approvals.pending.map { ApprovalPresenter.prompt(for: $0, waitLimit: approvals.waitLimit) }
+    }
+
+    private func refreshPrompts() { notch.setPrompts(currentPrompts()) }
+
     static let sampleCardID = "onboarding-sample"
 
     /// Onboarding's "Show me": a pretend approval card in the island. Its buttons only explain;
@@ -384,12 +403,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         sample.tint = .approval
         notch.stepAside(for: .zero)
-        notch.setPrompts([sample] + approvals.pending.map { ApprovalPresenter.prompt(for: $0, waitLimit: approvals.waitLimit) })
+        notch.setPrompts([sample] + currentPrompts())
     }
 
     /// A click on the sample card: say what it would have done, then put the real cards back.
     private func answerSample(_ actionID: String) {
-        notch.setPrompts(approvals.pending.map { ApprovalPresenter.prompt(for: $0, waitLimit: approvals.waitLimit) })
+        refreshPrompts()
         let note = switch actionID {
         case "allow": "Allow lets the agent run it"
         case "deny": "Deny tells the agent no"

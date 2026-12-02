@@ -26,7 +26,7 @@ Agents tab already draws one).
 walk), screenshot of the front window (1500 px JPEG) and Vision OCR on it, clipboard read,
 Spotlight search, recent files, current time, calendar events.
 
-**C. Safe actions** (confirm in the notch with the existing approval cards): open an app, file or
+**C. Safe actions** (confirm in the notch with the existing approval cards). **Done 2026-12-03**; calendar events left out (Chirkut's Calendar permission promises read only): open an app, file or
 URL; copy to clipboard; create a note, reminder or calendar event; run a named Shortcut;
 AppleScript for Mail / Music / Finder with the -1743 wait-and-retry. Each records how to undo it.
 

@@ -61,7 +61,16 @@ public protocol AgentTool: AnyObject {
     var spec: ToolSpec { get }
     /// The result as text for the model. Throw for a failure the model should hear about.
     func run(_ arguments: [String: Any]) async throws -> String
+    /// For actions: what the approval card says will happen, in plain words.
+    func summary(_ arguments: [String: Any]) -> String
 }
+
+extension AgentTool {
+    public func summary(_ arguments: [String: Any]) -> String { spec.description }
+}
+
+/// Asks the user before an action runs (the island's approval card). True means go ahead.
+public typealias ActionApprover = @MainActor (_ title: String, _ detail: String) async -> Bool
 
 public struct ToolCall: Sendable, Equatable {
     public let id: String
@@ -120,6 +129,8 @@ public final class AgentRunner {
     let toolsByName: [String: AgentTool]
     let specs: [ToolSpec]
     public private(set) var messages: [AgentMessage] = []
+    /// Asked before every action tool. With none set, actions are refused.
+    public var approve: ActionApprover?
 
     public init(backend: AgentBackend, tools: [AgentTool]) {
         self.backend = backend
@@ -170,6 +181,14 @@ public final class AgentRunner {
         let parsed: Any? = text.isEmpty ? [String: Any]() : try? JSONSerialization.jsonObject(with: Data(text.utf8))
         guard let arguments = parsed as? [String: Any] else { return failure("The arguments were not valid JSON; send a JSON object.") }
         if let problem = tool.spec.validate(arguments) { return failure("Invalid arguments: \(problem).") }
+        if tool.spec.effect == .action {
+            // Outside the tool timeout: the user may take their time to decide.
+            guard let approve else { return failure("Actions need the user's approval, which is not available here.") }
+            guard await approve(Self.title(for: tool.spec), tool.summary(arguments)) else {
+                return ToolResult(callID: call.id, name: call.name,
+                                  content: "The user declined. Do not retry; ask what they want instead.", isError: false)
+            }
+        }
         do {
             let output = try await Self.withTimeout(Self.toolTimeout) { try await tool.run(arguments) }
             return ToolResult(callID: call.id, name: call.name, content: Self.truncate(output), isError: false)
@@ -178,6 +197,12 @@ public final class AgentRunner {
         } catch {
             return failure((error as? LocalizedError)?.errorDescription ?? "\(error)")
         }
+    }
+
+    /// The card's headline for an action tool, e.g. "create_note" -> "Create note".
+    static func title(for spec: ToolSpec) -> String {
+        let words = spec.name.replacingOccurrences(of: "_", with: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
     }
 
     static func truncate(_ text: String) -> String {

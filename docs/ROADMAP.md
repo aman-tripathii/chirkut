@@ -272,7 +272,11 @@ Engines (checked 2026-12-02 on this Mac, Command Line Tools only):
       argument checks, orphan repair, history echoed unchanged); read-only tools: front app,
       front window text (Accessibility), screen text (Vision OCR, window only, image deleted),
       clipboard, Spotlight, recent files, time, calendar. Steps show in the chat reply
-- [ ] Live check: ask the assistant in Chat (cloud key or the 9B model; 0.8B is shaky)
+- [x] 2.8 Assistant actions (ASSISTANT-PLAN C), each approved on an island card first (Deny or
+      2 min silence declines; the model is told to stop and ask): open app / link (web and mail
+      only) / file, copy to clipboard, create a note, add a reminder, list and run Shortcuts,
+      undo the last action (clipboard restored, note or reminder deleted). Never bulk-allowed
+- [ ] Live check: ask the assistant in Chat to make a note, approve, then undo it
 - [ ] 2.6 Per-job routing (chat, voice later); Ollama when present; island button and global
       hotkey to open chat
 

@@ -7,8 +7,10 @@ extension AssistantInstructions {
     tools: the front app and its window, text on screen, the clipboard, files via Spotlight and \
     recently used files, the calendar and the time. Use a tool whenever the answer depends on \
     what is on this Mac; never guess file names, paths or window contents. Prefer \
-    read_front_window; use read_screen_text only when it finds no text. You cannot change \
-    anything on the Mac yet: if asked to act, say what you would do. Answer concisely.
+    read_front_window; use read_screen_text only when it finds no text. You can also act: open \
+    apps, links and files, copy text, create notes and reminders, run the user's Shortcuts, and \
+    undo your last action. Each action is shown to the user to approve first; if they decline, \
+    stop and ask what they want. Do only what was asked. Answer concisely.
     """
 }
 
@@ -23,6 +25,8 @@ public final class AgentChatProvider: ChatProvider {
     private let makeBackend: () async throws -> AgentBackend
     private let tools: [AgentTool]
     private var runner: AgentRunner?
+    /// Asked before every action (the island's approval card).
+    public var approve: ActionApprover?
     private var backendKey: ObjectIdentifier?
 
     public init(id: String, displayName: String, isOnDevice: Bool, tools: [AgentTool],
@@ -47,6 +51,7 @@ public final class AgentChatProvider: ChatProvider {
                     let backend = try await self.makeBackend()
                     // A local model may restart on a new port: keep the conversation, swap the link.
                     let runner = self.runner.map { $0.withBackend(backend) } ?? AgentRunner(backend: backend, tools: self.tools)
+                    runner.approve = self.approve
                     self.runner = runner
                     var steps: [String] = []
                     var text = ""
@@ -85,6 +90,15 @@ public final class AgentChatProvider: ChatProvider {
         case "recent_files": "Looking at recent files"
         case "current_time": "Checking the time"
         case "calendar_events": "Looking at the calendar"
+        case "open_app": "Opening the app"
+        case "open_url": "Opening the link"
+        case "open_file": "Opening the file"
+        case "copy_to_clipboard": "Copying to the clipboard"
+        case "create_note": "Creating the note"
+        case "create_reminder": "Adding the reminder"
+        case "list_shortcuts": "Listing your shortcuts"
+        case "run_shortcut": "Running the shortcut"
+        case "undo_last_action": "Undoing"
         default: "Using \(tool)"
         }
     }
