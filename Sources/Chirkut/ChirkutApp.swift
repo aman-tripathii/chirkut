@@ -29,6 +29,12 @@ struct ChirkutApp: App {
                     .accessibilityIdentifier("menu-connect-claude-code")
             }
             Divider()
+            Toggle("Sounds", isOn: Binding(
+                get: { appDelegate.attention.soundsEnabled },
+                set: { appDelegate.attention.soundsEnabled = $0 }
+            ))
+            .accessibilityIdentifier("menu-sounds")
+            Divider()
             Button("Quit Chirkut") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
                 .accessibilityIdentifier("menu-quit")
@@ -42,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let notch = NotchController()
     private let sessions = SessionStore()
+    lazy var attention = AttentionPresenter(notch: notch)
     private let approvals = ApprovalQueue()
     let claudeCode = ClaudeCodeConnection()
     private var pruneTask: Task<Void, Never>?
@@ -69,7 +76,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.start()
         claudeCode.refreshBinaryIfConnected()
 
-        sessions.onChange = { [notch] items in notch.setItems(items) }
+        sessions.onChange = { [notch, attention] items in
+            let previous = notch.state.items
+            notch.setItems(items)
+            attention.update(from: previous, to: items)
+        }
+        notch.onItemTap = { [sessions] sessionID in
+            AttentionPresenter.focus(sessions.origin(of: sessionID))
+        }
         approvals.onChange = { [notch, approvals] in
             notch.setPrompts(approvals.pending.map(ApprovalPresenter.prompt))
         }
@@ -83,9 +97,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             approvals.resolve(id, with: decision)
             if decision != nil { sessions.markApprovalAnswered(sessionID: pending.envelope.sessionID) }
         }
+        // Every 10 s: cheap (one kill(pid, 0) per session) and makes a closed terminal's session
+        // disappear quickly.
         pruneTask = Task { [sessions] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(60))
+                try? await Task.sleep(for: .seconds(10))
                 sessions.prune()
             }
         }

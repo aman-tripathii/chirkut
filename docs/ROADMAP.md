@@ -37,8 +37,7 @@ The smallest useful app, and the feature nobody else combines with a local assis
       done fades after 15 min, silence after 6 h). New `PostToolUse` hook flips a session back to
       working after a terminal approval. Island: compact status dot + count beside the cutout,
       hover for one row per session with a live timer. NotchShell stays agent-agnostic
-      (`IslandItem`). Follow-up: detect a killed terminal sooner than 6 h (pass the agent's pid
-      from `chirkut-hook`)
+      (`IslandItem`). Killed-terminal detection landed in 1.10
 - [x] 1.8 Approval card: the island opens on a `PermissionRequest` with the command or a short
       diff, a red badge with the reason for risky requests (`RiskClassifier`, display only), and
       Allow / Deny / Always allow (only when the agent suggests a rule) / Use terminal. A card
@@ -51,7 +50,11 @@ The smallest useful app, and the feature nobody else combines with a local assis
       Approve plan / Keep planning (deny with a reason Claude reads) / Review in terminal.
       `ApprovalQueue` now carries all three kinds. Live checks pending: does allow-with-input
       approve a plan outright, and is a comma-joined multi-select answer accepted (1.5a)
-- [ ] 1.10 Attention: pulse, sound, click to focus the session's terminal or IDE
+- [x] 1.10 Attention: chime when an agent needs you, pop when one finishes (2 s cooldown, menu
+      toggle), 3 s peek on finish. The server reads the hook's pid from the socket
+      (`LOCAL_PEERPID`) and walks its parents while it is connected: the agent is the first
+      non-shell ancestor, the app the first regular Mac app. Clicking a row activates that app (not
+      yet the exact tab); a session whose agent exited is dropped within 10 s (closes the 1.7 gap)
 - [ ] 1.11 Usage: statusLine `rate_limits`, per-session cost from transcripts
 - [ ] 1.12 Now playing (behind a fallback; MediaRemote is locked down since macOS 15.4)
 - [ ] 1.13 App bundle, signing, notarization, Sparkle; first DMG

@@ -119,6 +119,22 @@ struct SessionTrackerTests {
         #expect(tracker.sessions.isEmpty)
     }
 
+    @Test("A session whose agent process exited is dropped at once; unknown pids wait for the timers")
+    func pruneDeadAgent() {
+        var tracker = SessionTracker()
+        let origin = HookOrigin(chain: [.init(pid: 9, name: "chirkut-hook"), .init(pid: 8, name: "sh"),
+                                        .init(pid: 4242, name: "claude")])
+        var withOrigin = event("UserPromptSubmit", session: "closed-terminal")
+        withOrigin.origin = origin
+        tracker.apply(withOrigin, at: at(0))
+        tracker.apply(event("UserPromptSubmit", session: "no-origin"), at: at(0))
+        #expect(tracker.sessions["closed-terminal"]?.origin?.agentPID == 4242)
+
+        tracker.prune(at: at(1), isAlive: { $0 != 4242 })
+        #expect(tracker.sessions["closed-terminal"] == nil)
+        #expect(tracker.sessions["no-origin"] != nil)
+    }
+
     @Test("Sessions are tracked independently")
     func independent() {
         var tracker = SessionTracker()

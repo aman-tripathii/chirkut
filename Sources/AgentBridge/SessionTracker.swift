@@ -42,6 +42,8 @@ public struct AgentSession: Equatable, Sendable, Identifiable {
     /// When any event for this session last arrived.
     public var lastActivity: Date
     public let firstSeen: Date
+    /// Where the session runs (the latest hook call's parent chain), if known.
+    public var origin: HookOrigin?
 
     public var projectName: String? {
         cwd.map { URL(fileURLWithPath: $0).lastPathComponent }
@@ -74,6 +76,7 @@ public struct SessionTracker: Equatable, Sendable {
             stateSince: now, lastActivity: now, firstSeen: now
         )
         if let cwd = event.cwd { session.cwd = cwd }
+        if let origin = event.origin { session.origin = origin }
         session.lastActivity = now
 
         if let next = Self.nextState(after: event, from: session.state), next != session.state {
@@ -98,9 +101,15 @@ public struct SessionTracker: Equatable, Sendable {
         sessions[sessionID] = session
     }
 
-    /// Drops finished sessions past `doneLifetime` and silent ones past `silenceLifetime`.
-    public mutating func prune(at now: Date) {
+    /// Drops sessions whose agent process has exited (a terminal closed without a clean
+    /// `SessionEnd`), finished sessions past `doneLifetime`, and silent ones past `silenceLifetime`.
+    /// `isAlive` is injectable for tests; sessions with no known agent pid rely on the timers.
+    public mutating func prune(
+        at now: Date,
+        isAlive: (pid_t) -> Bool = ProcessAncestry.isAlive
+    ) {
         sessions = sessions.filter { _, session in
+            if let pid = session.origin?.agentPID, !isAlive(pid) { return false }
             if now.timeIntervalSince(session.lastActivity) > Self.silenceLifetime { return false }
             if session.state == .done, now.timeIntervalSince(session.stateSince) > Self.doneLifetime {
                 return false

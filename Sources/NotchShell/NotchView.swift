@@ -9,6 +9,7 @@ struct NotchView: View {
     let onHover: (Bool) -> Void
     let onAction: (String, String) -> Void
     let onPick: (String, Int, Int) -> Void
+    let onItemTap: (String) -> Void
 
     private var isExpanded: Bool { state.mode == .expanded }
     private var restingHeight: CGFloat { state.geometry?.restingFrame.height ?? 32 }
@@ -71,7 +72,7 @@ struct NotchView: View {
                 )
                 .frame(height: prompt.height)
                 ForEach(state.items.prefix(NotchController.maxRowsBesidePrompt)) { item in
-                    ItemRow(item: item)
+                    ItemRow(item: item, onTap: onItemTap)
                         .frame(height: NotchController.rowHeight)
                 }
             }
@@ -83,7 +84,7 @@ struct NotchView: View {
         } else {
             VStack(spacing: 0) {
                 ForEach(state.items.prefix(NotchController.maxVisibleRows)) { item in
-                    ItemRow(item: item)
+                    ItemRow(item: item, onTap: onItemTap)
                         .frame(height: NotchController.rowHeight)
                 }
             }
@@ -93,6 +94,7 @@ struct NotchView: View {
 
 private struct ItemRow: View {
     let item: IslandItem
+    let onTap: (String) -> Void
 
     var body: some View {
         HStack(spacing: 10) {
@@ -116,7 +118,11 @@ private struct ItemRow: View {
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.5))
         }
+        .contentShape(Rectangle())
+        .onTapGesture { onTap(item.id) }
+        .help("Show this session")
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("notch-item-\(item.id)")
     }
 }

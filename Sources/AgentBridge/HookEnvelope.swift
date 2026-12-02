@@ -25,6 +25,9 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
     public let message: String?
     public let notificationType: String?
 
+    /// Set by `HookServer` from the connection, never from the payload: where the call came from.
+    public var origin: HookOrigin?
+
     enum CodingKeys: String, CodingKey {
         case sessionID = "session_id"
         case hookEventName = "hook_event_name"
@@ -50,8 +53,10 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         toolUseID: String? = nil,
         permissionSuggestions: JSONValue? = nil,
         message: String? = nil,
-        notificationType: String? = nil
+        notificationType: String? = nil,
+        origin: HookOrigin? = nil
     ) {
+        self.origin = origin
         self.sessionID = sessionID
         self.hookEventName = hookEventName
         self.cwd = cwd

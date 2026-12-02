@@ -160,11 +160,21 @@ public final class HookServer: @unchecked Sendable {
                 close(client)
                 continue
             }
-            serve(client)
+            serve(client, origin: Self.origin(of: client))
         }
     }
 
-    private func serve(_ fd: Int32) {
+    /// The connecting process's parent chain, read now while it is still alive. Nil if the kernel
+    /// will not say (the call is still served, just without an origin).
+    static func origin(of fd: Int32) -> HookOrigin? {
+        var pid: pid_t = 0
+        var size = socklen_t(MemoryLayout<pid_t>.size)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0, pid > 0 else { return nil }
+        let chain = ProcessAncestry.chain(from: pid)
+        return chain.isEmpty ? nil : HookOrigin(chain: chain)
+    }
+
+    private func serve(_ fd: Int32, origin: HookOrigin?) {
         let deadline = Date().addingTimeInterval(readTimeout)
         let limit = maxPayloadBytes
         let handler = handler
@@ -172,11 +182,12 @@ public final class HookServer: @unchecked Sendable {
 
         DispatchQueue.global(qos: .userInitiated).async {
             guard let payload = SocketIO.readToEnd(fd, limit: limit, until: deadline),
-                  let envelope = try? JSONDecoder().decode(HookEnvelope.self, from: payload)
+                  var envelope = try? JSONDecoder().decode(HookEnvelope.self, from: payload)
             else {
                 close(fd)
                 return
             }
+            envelope.origin = origin
             Task {
                 let decision = await Self.decide(envelope, handler: handler, timeout: pendingTimeout)
                 if let decision, let bytes = try? decision.encoded() {

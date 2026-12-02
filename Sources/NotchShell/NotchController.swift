@@ -41,10 +41,14 @@ public final class NotchController {
     public let state = NotchState()
     /// Called with (prompt id, action id, selections) when the user acts on a prompt.
     public var onPromptAction: ((String, String, [[Int]]) -> Void)?
+    /// Called with an item id when the user clicks its row.
+    public var onItemTap: ((String) -> Void)?
 
     private var panel: NotchPanel?
     private var screenObserver: NSObjectProtocol?
     private var isHovering = false
+    private var peekUntil: Date?
+    private var peekTask: Task<Void, Never>?
 
     public init() {}
 
@@ -99,14 +103,30 @@ public final class NotchController {
         onPromptAction?(promptID, actionID, state.selection(for: prompt))
     }
 
+    /// Opens the island briefly (for example when a session finishes), then lets it rest again.
+    /// A newer peek extends the current one.
+    public func peek(for duration: Duration = .seconds(3)) {
+        let seconds = Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+        peekUntil = Date().addingTimeInterval(seconds)
+        refreshMode()
+        peekTask?.cancel()
+        peekTask = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled else { return }
+            self?.peekUntil = nil
+            self?.refreshMode()
+        }
+    }
+
     private func setHovering(_ hovering: Bool) {
         isHovering = hovering
         refreshMode()
     }
 
-    /// Open while hovered or while a prompt waits; resting otherwise.
+    /// Open while hovered, peeking, or while a prompt waits; resting otherwise.
     private func refreshMode() {
-        state.mode = (isHovering || !state.prompts.isEmpty) ? .expanded : .resting
+        let peeking = peekUntil.map { $0 > Date() } ?? false
+        state.mode = (isHovering || peeking || !state.prompts.isEmpty) ? .expanded : .resting
         applyFrame()
     }
 
@@ -122,7 +142,8 @@ public final class NotchController {
                 onAction: { [weak self] promptID, actionID in self?.act(promptID: promptID, actionID: actionID) },
                 onPick: { [weak self] promptID, group, option in
                     self?.pick(promptID: promptID, group: group, option: option)
-                }
+                },
+                onItemTap: { [weak self] itemID in self?.onItemTap?(itemID) }
             )
             panel.contentView = NSHostingView(rootView: root)
             panel.orderFrontRegardless()

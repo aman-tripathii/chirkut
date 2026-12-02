@@ -11,6 +11,11 @@ final class SessionStore {
     /// Called with the island items whenever the sessions change.
     var onChange: (([IslandItem]) -> Void)?
 
+    /// Where a session runs, for jumping to its window.
+    func origin(of sessionID: String) -> HookOrigin? {
+        tracker.sessions[sessionID]?.origin
+    }
+
     func apply(_ event: HookEnvelope) {
         let before = tracker
         tracker.apply(event, at: .now)

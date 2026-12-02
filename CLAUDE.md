@@ -13,7 +13,7 @@ for what is being built now.
 
 ```
 swift build           compile (works with Command Line Tools; Xcode not required)
-swift test            all Swift Testing suites
+scripts/test.sh       all Swift Testing suites (retries only the TestingMacros plugin flake)
 swift run Chirkut     launch the app
 ```
 

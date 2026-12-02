@@ -227,6 +227,25 @@ struct HookServerTests {
         #expect(rb == (try HookDecision.denyPermission(message: "no").encoded()))
     }
 
+    @Test("The server attaches the caller's parent chain, read from the socket, to the event")
+    func origin() async throws {
+        let socket = makeSocketURL()
+        defer { cleanUp(socket) }
+        let seen = OriginBox()
+        let server = HookServer(socketURL: socket) { envelope in
+            seen.set(envelope.origin)
+            return nil
+        }
+        try server.start()
+        defer { server.stop() }
+
+        _ = await exchange(permissionRequest, socket)
+        // The client runs in this test process, so the chain starts here.
+        let origin = try #require(seen.value)
+        #expect(origin.chain.first?.pid == getpid())
+        #expect(origin.chain.count >= 2)
+    }
+
     @Test("Stopping removes the socket file")
     func stopRemovesSocket() throws {
         let socket = makeSocketURL()
@@ -237,6 +256,13 @@ struct HookServerTests {
         server.stop()
         #expect(!FileManager.default.fileExists(atPath: socket.path))
     }
+}
+
+/// A thread-safe holder for the origin a handler saw.
+final class OriginBox: Sendable {
+    private let stored = Mutex<HookOrigin?>(nil)
+    func set(_ origin: HookOrigin?) { stored.withLock { $0 = origin } }
+    var value: HookOrigin? { stored.withLock { $0 } }
 }
 
 /// A thread-safe call counter for handler closures.

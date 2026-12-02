@@ -20,7 +20,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ```bash
 swift build          # compile
-swift test           # unit tests
+scripts/test.sh      # unit tests (swift test, retrying the CLT macro-plugin flake)
 swift run Chirkut    # launch; quit from the bird icon in the menu bar
 ```
 
