@@ -178,7 +178,8 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
       events hidden; asks for access in the tab, links to Privacy Settings when denied
 - [ ] Calendar: peek the island a few minutes before a meeting with a Join button
 - [ ] Hide tabs from Settings (controller support is in, UI is not)
-- [ ] Agents layout closer to the reference: checklist beside the waiting card, reply after Done
+- [x] Agents layout: the asking session and its steps (ending "Waiting for you") beside the card;
+      the finished session shows its ticked steps, "Done" and a Reply shortcut
 - [ ] Music artwork; a "Claude finished" banner style
 - [ ] Live check: typing in Chat and Settings fields inside the non-activating panel
 

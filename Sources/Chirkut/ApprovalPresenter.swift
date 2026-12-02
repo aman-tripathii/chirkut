@@ -23,6 +23,7 @@ enum ApprovalPresenter {
     static func prompt(for pending: ApprovalQueue.Pending, waitLimit: Duration) -> IslandPrompt {
         var prompt = basePrompt(for: pending)
         prompt.tint = pending.kind == .permission ? .approval : .question
+        prompt.itemID = pending.envelope.sessionID
         prompt.expiresAt = pending.receivedAt.addingTimeInterval(Double(waitLimit.components.seconds))
         return prompt
     }

@@ -16,6 +16,17 @@ public final class NotchState {
     public internal(set) var items: [IslandItem] = []
     /// Questions waiting for the user. While any exist the island stays open.
     public internal(set) var prompts: [IslandPrompt] = []
+
+    /// For the Agents tab's two columns: the session a prompt came from, and every other session.
+    public func sessionFocus(for prompt: IslandPrompt) -> (focused: IslandItem?, others: [IslandItem]) {
+        let focused = items.first { $0.id == prompt.itemID }
+        return (focused, items.filter { $0.id != focused?.id })
+    }
+
+    /// The session that just finished and gets the "Done" checklist and a reply shortcut.
+    public var latestDone: IslandItem? {
+        items.filter { $0.status == .done }.max { $0.since < $1.since }
+    }
     /// Picked options per prompt id: one index list per choice group. Lives here, not in view
     /// state, because the Command Line Tools cannot expand SwiftUI's `@State` macro.
     public internal(set) var selections: [String: [[Int]]] = [:]
@@ -69,6 +80,7 @@ public final class NotchController {
     static let rowHeight: CGFloat = 40
     static let maxVisibleRows = 5
     static let maxRowsBesidePrompt = 2
+    static let sessionColumnWidth: CGFloat = 200
     static let gaugeRowHeight: CGFloat = 26
     static let mediaRowHeight: CGFloat = 46
     static let replyRowHeight: CGFloat = 52

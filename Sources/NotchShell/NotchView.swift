@@ -152,16 +152,19 @@ struct NotchView: View {
     private var tabBody: some View {
         switch state.selectedTab {
         case .agents:
-            ScrollView {
-                VStack(spacing: 0) {
-                    if !state.gauges.isEmpty {
-                        GaugeRow(gauges: state.gauges)
-                            .frame(height: NotchController.gaugeRowHeight)
-                    }
-                    expandedContent
+            VStack(spacing: 0) {
+                if !state.gauges.isEmpty {
+                    GaugeRow(gauges: state.gauges)
+                        .frame(height: NotchController.gaugeRowHeight)
+                }
+                if let prompt = state.prompts.first {
+                    // The reference layout: the session and its steps on the left, the card on the right.
+                    promptLayout(prompt)
+                } else {
+                    ScrollView { expandedContent }
+                        .scrollIndicators(.never)
                 }
             }
-            .scrollIndicators(.never)
         case .music:
             MusicTab(media: state.media, onAction: onMediaAction)
         case .chat, .calendar, .settings:
@@ -183,32 +186,7 @@ struct NotchView: View {
 
     @ViewBuilder
     private var expandedContent: some View {
-        if let prompt = state.prompts.first {
-            VStack(spacing: 6) {
-                PromptCard(
-                    prompt: prompt,
-                    selections: state.selection(for: prompt),
-                    shownInFull: state.isShownInFull(prompt),
-                    waitingCount: state.prompts.count - 1,
-                    onAction: onAction,
-                    onShowInFull: onShowInFull,
-                    onPick: onPick,
-                    otherOpenGroup: state.otherOpen[prompt.id],
-                    customAnswers: state.customAnswers[prompt.id] ?? [:],
-                    onOpenOther: onOpenOther,
-                    onOtherText: onOtherText,
-                    onOtherSubmit: onOtherSubmit
-                )
-                .frame(height: prompt.layout == .choices ? nil : prompt.height(shownInFull: state.isShownInFull(prompt)))
-                .fixedSize(horizontal: false, vertical: prompt.layout == .choices)
-                ForEach(state.items.prefix(NotchController.maxRowsBesidePrompt)) { item in
-                    ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onDiff: onItemDiff, onHover: onItemHover)
-                        .frame(height: NotchController.rowHeight)
-                    if state.replyingItemID == item.id { replyComposer(for: item) }
-                    if item.id == firstWorkingID, !item.steps.isEmpty { StepChecklist(steps: Array(item.steps.suffix(4))) }
-                }
-            }
-        } else if let id = state.diffItemID, let item = state.items.first(where: { $0.id == id }), let diff = item.diff {
+        if let id = state.diffItemID, let item = state.items.first(where: { $0.id == id }), let diff = item.diff {
             VStack(spacing: 6) {
                 DiffCard(title: item.title, diff: diff, onOpen: { onOpenFile(diff.path) }, onClose: { onItemDiff(id) })
                     .frame(height: NotchController.diffCardHeight)
@@ -217,8 +195,6 @@ struct NotchView: View {
                         .frame(height: NotchController.rowHeight)
                 }
             }
-        } else if state.items.isEmpty && state.media != nil {
-            EmptyView()
         } else if state.items.isEmpty {
             Text("No agents running.")
                 .font(.subheadline)
@@ -229,11 +205,125 @@ struct NotchView: View {
                 ForEach(state.items.prefix(NotchController.maxVisibleRows)) { item in
                     ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onDiff: onItemDiff, onHover: onItemHover)
                         .frame(height: NotchController.rowHeight)
-                    if state.replyingItemID == item.id { replyComposer(for: item) }
-                    if item.id == firstWorkingID, !item.steps.isEmpty { StepChecklist(steps: Array(item.steps.suffix(4))) }
+                    if state.replyingItemID == item.id {
+                        replyComposer(for: item)
+                    } else if item.id == firstWorkingID, !item.steps.isEmpty {
+                        StepChecklist(steps: Array(item.steps.suffix(4)), ending: .working)
+                    } else if item.id == state.latestDone?.id {
+                        doneFooter(for: item)
+                    }
                 }
             }
         }
+    }
+
+    /// A finished session: its steps ticked off, then a shortcut to reply (NotchNook's "Done" card).
+    private func doneFooter(for item: IslandItem) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if !item.steps.isEmpty {
+                StepChecklist(steps: Array(item.steps.suffix(3)), ending: .done)
+            }
+            if item.canReply {
+                Button { onItemReply(item.id) } label: {
+                    Label("Reply", systemImage: "arrowshape.turn.up.left.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Capsule().fill(.white.opacity(0.1)))
+                }
+                .buttonStyle(PressScaleStyle())
+                .padding(.leading, 42)
+                .accessibilityIdentifier("done-reply-\(item.id)")
+            }
+        }
+        .padding(.bottom, 4)
+    }
+
+    /// Two columns while something waits: who is asking and what it did, then the card itself.
+    private func promptLayout(_ prompt: IslandPrompt) -> some View {
+        let focus = state.sessionFocus(for: prompt)
+        return HStack(alignment: .top, spacing: 12) {
+            SessionColumn(item: focus.focused, title: prompt.title, others: focus.others,
+                          waitingCount: state.prompts.count - 1, onTap: onItemTap)
+                .frame(width: NotchController.sessionColumnWidth)
+            Group {
+                if prompt.layout == .choices {
+                    ScrollView { card(prompt).fixedSize(horizontal: false, vertical: true) }
+                        .scrollIndicators(.never)
+                } else {
+                    card(prompt).frame(maxHeight: .infinity)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.top, 4)
+    }
+
+    private func card(_ prompt: IslandPrompt) -> some View {
+        PromptCard(
+            prompt: prompt,
+            selections: state.selection(for: prompt),
+            shownInFull: state.isShownInFull(prompt),
+            waitingCount: state.prompts.count - 1,
+            onAction: onAction,
+            onShowInFull: onShowInFull,
+            onPick: onPick,
+            otherOpenGroup: state.otherOpen[prompt.id],
+            customAnswers: state.customAnswers[prompt.id] ?? [:],
+            onOpenOther: onOpenOther,
+            onOtherText: onOtherText,
+            onOtherSubmit: onOtherSubmit
+        )
+    }
+}
+
+/// The left column beside a waiting card: the asking session, its recent steps ending in
+/// "Waiting for you", then the other sessions in one line each.
+private struct SessionColumn: View {
+    let item: IslandItem?
+    let title: String
+    let others: [IslandItem]
+    let waitingCount: Int
+    let onTap: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                AppIconWithStatus(bundleID: item?.iconBundleID, status: .needsYou)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item?.title ?? title)
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                    if let item {
+                        Text(item.since, style: .timer)
+                            .font(.system(size: 11, design: .rounded)).monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.5))
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { if let id = item?.id { onTap(id) } }
+            .help("Open this session")
+            StepChecklist(steps: Array((item?.steps ?? []).suffix(5)), ending: .waiting, leading: 4)
+            Spacer(minLength: 0)
+            if waitingCount > 0 {
+                Text("\(waitingCount) more waiting")
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.orange.opacity(0.9))
+            }
+            ForEach(others.prefix(NotchController.maxRowsBesidePrompt)) { other in
+                HStack(spacing: 6) {
+                    StatusDot(status: other.status, size: 6)
+                    Text(other.title).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(other.since, style: .timer)
+                        .font(.system(size: 10, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.4))
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { onTap(other.id) }
+                .accessibilityIdentifier("column-item-\(other.id)")
+            }
+        }
+        .accessibilityIdentifier("session-column")
     }
 }
 
@@ -521,30 +611,74 @@ private struct DiffCard: View {
     }
 }
 
-/// A working session's latest steps as a checklist (✓ done, the last one in progress).
-private struct StepChecklist: View {
+/// A session's recent steps as a checklist: ticked off, then how it stands now (in progress,
+/// waiting for you, or done).
+struct StepChecklist: View {
+    enum Ending: Equatable { case working, waiting, done }
+
+    struct Row: Equatable {
+        enum Mark: Equatable { case done, inProgress, waiting, finished }
+        let mark: Mark
+        let text: String
+    }
+
     let steps: [String]
+    let ending: Ending
+    var leading: CGFloat = 42
+
+    /// While working, the last step is the one in progress. Waiting and done add their own row.
+    static func rows(steps: [String], ending: Ending) -> [Row] {
+        switch ending {
+        case .working:
+            return steps.enumerated().map { index, step in
+                Row(mark: index == steps.count - 1 ? .inProgress : .done, text: step)
+            }
+        case .waiting:
+            return steps.map { Row(mark: .done, text: $0) } + [Row(mark: .waiting, text: "Waiting for you")]
+        case .done:
+            return steps.map { Row(mark: .done, text: $0) } + [Row(mark: .finished, text: "Done")]
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+            ForEach(Array(Self.rows(steps: steps, ending: ending).enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 8) {
-                    Image(systemName: index == steps.count - 1 ? "circle.dotted" : "checkmark")
+                    Image(systemName: symbol(row.mark))
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(index == steps.count - 1 ? Color.blue : Color.green.opacity(0.8))
+                        .foregroundStyle(color(row.mark))
                         .frame(width: 12)
-                    Text(step)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(index == steps.count - 1 ? 0.85 : 0.5))
+                    Text(row.text)
+                        .font(.system(size: 11, weight: row.mark == .done ? .regular : .medium))
+                        .foregroundStyle(row.mark == .done ? .white.opacity(0.5) : color(row.mark))
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
             }
         }
-        .padding(.leading, 42)
+        .padding(.leading, leading)
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("step-checklist")
+    }
+
+    private func symbol(_ mark: Row.Mark) -> String {
+        switch mark {
+        case .done: "checkmark"
+        case .inProgress: "circle.dotted"
+        case .waiting: "hand.raised.fill"
+        case .finished: "checkmark.circle.fill"
+        }
+    }
+
+    /// Colour only for state (docs/DESIGN.md).
+    private func color(_ mark: Row.Mark) -> Color {
+        switch mark {
+        case .done: .green.opacity(0.8)
+        case .inProgress: .blue
+        case .waiting: .orange
+        case .finished: .green
+        }
     }
 }
 
