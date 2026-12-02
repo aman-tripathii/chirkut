@@ -7,6 +7,7 @@ import SwiftUI
 struct NotchView: View {
     let state: NotchState
     let onHover: (Bool) -> Void
+    let onAction: (String, String) -> Void
 
     private var isExpanded: Bool { state.mode == .expanded }
     private var restingHeight: CGFloat { state.geometry?.restingFrame.height ?? 32 }
@@ -58,7 +59,16 @@ struct NotchView: View {
 
     @ViewBuilder
     private var expandedContent: some View {
-        if state.items.isEmpty {
+        if let prompt = state.prompts.first {
+            VStack(spacing: 6) {
+                PromptCard(prompt: prompt, waitingCount: state.prompts.count - 1, onAction: onAction)
+                    .frame(height: NotchController.promptHeight)
+                ForEach(state.items.prefix(NotchController.maxRowsBesidePrompt)) { item in
+                    ItemRow(item: item)
+                        .frame(height: NotchController.rowHeight)
+                }
+            }
+        } else if state.items.isEmpty {
             Text("No agents running.")
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.6))
@@ -101,6 +111,104 @@ private struct ItemRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("notch-item-\(item.id)")
+    }
+}
+
+/// A question with buttons: what is asked, the exact thing (monospaced), and the actions.
+private struct PromptCard: View {
+    let prompt: IslandPrompt
+    let waitingCount: Int
+    let onAction: (String, String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                StatusDot(status: .needsYou, size: 8)
+                Text(prompt.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text(prompt.headline)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                if let warning = prompt.warning {
+                    Text(warning.uppercased())
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(.red.opacity(0.85)))
+                        .accessibilityIdentifier("approval-warning")
+                }
+                if waitingCount > 0 {
+                    Text("+\(waitingCount) more")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+            }
+
+            Text(prompt.body)
+                .font(.system(size: 11.5, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.9))
+                .lineLimit(6)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(8)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(.white.opacity(0.07))
+                        .strokeBorder(prompt.warning == nil ? .clear : .red.opacity(0.6), lineWidth: 1)
+                )
+                .textSelection(.enabled)
+                .accessibilityIdentifier("approval-body")
+
+            HStack(spacing: 8) {
+                ForEach(prompt.actions.filter { $0.role == .secondary }) { action in
+                    button(action)
+                }
+                Spacer(minLength: 0)
+                ForEach(prompt.actions.filter { $0.role != .secondary }) { action in
+                    button(action)
+                }
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.05)))
+        .accessibilityIdentifier("approval-card")
+    }
+
+    private func button(_ action: IslandPrompt.Action) -> some View {
+        Button {
+            onAction(prompt.id, action.id)
+        } label: {
+            Text(action.label)
+                .font(.system(size: 12, weight: action.role == .primary ? .semibold : .regular))
+                .foregroundStyle(foreground(action.role))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(background(action.role)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("approval-\(action.id)")
+    }
+
+    private func foreground(_ role: IslandPrompt.Action.Role) -> Color {
+        switch role {
+        case .primary: .black
+        case .destructive, .normal: .white
+        case .secondary: .white.opacity(0.6)
+        }
+    }
+
+    private func background(_ role: IslandPrompt.Action.Role) -> Color {
+        switch role {
+        case .primary: .white
+        case .destructive: .red.opacity(0.7)
+        case .normal: .white.opacity(0.15)
+        case .secondary: .clear
+        }
     }
 }
 

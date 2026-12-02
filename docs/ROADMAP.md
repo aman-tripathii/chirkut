@@ -35,7 +35,12 @@ The smallest useful app, and the feature nobody else combines with a local assis
       hover for one row per session with a live timer. NotchShell stays agent-agnostic
       (`IslandItem`). Follow-up: detect a killed terminal sooner than 6 h (pass the agent's pid
       from `chirkut-hook`)
-- [ ] 1.8 Approval card: command or diff, Allow / Deny / Always allow, risky-command highlight
+- [x] 1.8 Approval card: the island opens on a `PermissionRequest` with the command or a short
+      diff, a red badge with the reason for risky requests (`RiskClassifier`, display only), and
+      Allow / Deny / Always allow (only when the agent suggests a rule) / Use terminal. A card
+      waits 2 min, then the agent's own dialog takes over; it also clears when the session moves
+      past it (`PostToolUse` for that exact call, `Stop`, `SessionEnd`). Every non-click path is
+      no decision; the timeout path is mutation-tested. Live click-through: see 1.5a
 - [ ] 1.9 Question card: AskUserQuestion options; plan approval
 - [ ] 1.10 Attention: pulse, sound, click to focus the session's terminal or IDE
 - [ ] 1.11 Usage: statusLine `rate_limits`, per-session cost from transcripts

@@ -74,8 +74,11 @@ swift run Chirkut     launch the app
   `@Previewable`, `#Preview` fail ("plugin for module 'SwiftUIMacros' not found"). The CLT ship
   only the Observation, Swift and Testing macro plugins. Use `@Observable` models and
   `TimelineView` instead. Lift this once Xcode is the build tool.
-- After a `Package.swift` change, the first `swift test` sometimes fails with "plugin for module
-  'TestingMacros' not found". Rerun once before investigating.
+- "plugin for module 'TestingMacros' not found" on every file of one test target means a test in
+  that target crashed the macro plugin server, not a missing plugin. Known trigger: a
+  two-parameter `@Test` fed `arguments:` of tuples; pass one tuple parameter instead. Move new
+  test files aside to find the culprit. After a `Package.swift` change it can also be a one-off;
+  rerun once first.
 
 ## Reference projects
 

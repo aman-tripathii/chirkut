@@ -42,16 +42,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let notch = NotchController()
     private let sessions = SessionStore()
+    private let approvals = ApprovalQueue()
     let claudeCode = ClaudeCodeConnection()
     private var pruneTask: Task<Void, Never>?
 
-    /// Every event updates the session list. Until the approval cards land (roadmap 1.8) the answer
-    /// is always "no decision", so agents keep showing their own prompts. Only the event type is
-    /// logged: never tool input, paths or prompts.
-    private lazy var hookServer = HookServer { [sessions] envelope in
+    /// Every event updates the session list and clears approval cards the session has moved past.
+    /// Permission requests wait for a click on the island's card; anything else (timeout, "use
+    /// terminal", the session moving on) is "no decision", so the agent shows its own dialog.
+    /// Only the event type is logged: never tool input, paths or prompts.
+    private lazy var hookServer = HookServer { [sessions, approvals] envelope in
         AppDelegate.log.debug("hook event \(envelope.hookEventName, privacy: .public)")
-        await MainActor.run { sessions.apply(envelope) }
-        return nil
+        await MainActor.run {
+            sessions.apply(envelope)
+            approvals.dismissResolved(by: envelope)
+        }
+        guard envelope.hookEventName == "PermissionRequest" else { return nil }
+        return await approvals.request(envelope)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -61,6 +67,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         claudeCode.refreshBinaryIfConnected()
 
         sessions.onChange = { [notch] items in notch.setItems(items) }
+        approvals.onChange = { [notch, approvals] in
+            notch.setPrompts(approvals.pending.map(ApprovalPresenter.prompt))
+        }
+        notch.onPromptAction = { [approvals, sessions] promptID, actionID in
+            guard let (id, choice) = ApprovalPresenter.parse(promptID: promptID, actionID: actionID),
+                  let sessionID = approvals.pending.first(where: { $0.id == id })?.envelope.sessionID
+            else { return }
+            approvals.answer(id, with: choice)
+            if choice != .useTerminal { sessions.markApprovalAnswered(sessionID: sessionID) }
+        }
         pruneTask = Task { [sessions] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))

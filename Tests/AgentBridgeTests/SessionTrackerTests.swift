@@ -129,6 +129,21 @@ struct SessionTrackerTests {
         #expect(tracker.sessions["b"]?.projectName == "beta")
     }
 
+    @Test("Answering in Chirkut returns a waiting session to working; other states are untouched")
+    func approvalAnswered() {
+        var tracker = SessionTracker()
+        tracker.apply(event("PermissionRequest"), at: at(0))
+        tracker.markApprovalAnswered(sessionID: "s1", at: at(5))
+        #expect(tracker.sessions["s1"]?.state == .working)
+        #expect(tracker.sessions["s1"]?.stateSince == at(5))
+
+        tracker.apply(event("Stop"), at: at(9))
+        tracker.markApprovalAnswered(sessionID: "s1", at: at(10))
+        #expect(tracker.sessions["s1"]?.state == .done)
+        tracker.markApprovalAnswered(sessionID: "missing", at: at(10))
+        #expect(tracker.sessions.count == 1)
+    }
+
     @Test("A later event without cwd keeps the known project")
     func keepsCwd() {
         var tracker = SessionTracker()

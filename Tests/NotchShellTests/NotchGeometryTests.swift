@@ -84,6 +84,12 @@ struct NotchGeometryTests {
         #expect(empty == one)
         #expect(three.height - one.height == 2 * NotchController.rowHeight)
         #expect(many == NotchController.expandedSize(itemCount: 5, restingHeight: 32))
+
+        // A prompt adds the card and keeps at most two rows beside it.
+        let prompt = NotchController.expandedSize(itemCount: 0, promptCount: 1, restingHeight: 32)
+        let promptRows = NotchController.expandedSize(itemCount: 9, promptCount: 3, restingHeight: 32)
+        #expect(prompt.height == 32 + 28 + NotchController.promptHeight)
+        #expect(promptRows.height - prompt.height == 2 * NotchController.rowHeight)
     }
 
     @Test("The compact island headlines the most urgent status")

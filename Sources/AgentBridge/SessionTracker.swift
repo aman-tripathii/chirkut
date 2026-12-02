@@ -83,6 +83,16 @@ public struct SessionTracker: Equatable, Sendable {
         sessions[event.sessionID] = session
     }
 
+    /// The user answered this session's approval in Chirkut, so it is working again. A deny sends
+    /// no `PostToolUse`, so without this the session would show "needs approval" until it stops.
+    public mutating func markApprovalAnswered(sessionID: String, at now: Date) {
+        guard var session = sessions[sessionID], case .needsApproval = session.state else { return }
+        session.state = .working
+        session.stateSince = now
+        session.lastActivity = now
+        sessions[sessionID] = session
+    }
+
     /// Drops finished sessions past `doneLifetime` and silent ones past `silenceLifetime`.
     public mutating func prune(at now: Date) {
         sessions = sessions.filter { _, session in

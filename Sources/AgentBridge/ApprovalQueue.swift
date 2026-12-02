@@ -1,0 +1,118 @@
+import Foundation
+
+/// The user's answer on an approval card.
+public enum ApprovalChoice: String, CaseIterable, Sendable {
+    case allow
+    case alwaysAllow
+    case deny
+    /// Hand the decision back to the agent's own dialog.
+    case useTerminal
+
+    /// The hook decision for this choice, or nil for "no decision" (use the terminal).
+    public func decision(for envelope: HookEnvelope) -> HookDecision? {
+        switch self {
+        case .allow:
+            return .allowPermission()
+        case .alwaysAllow:
+            guard let suggestions = envelope.permissionSuggestions,
+                  case .array(let items) = suggestions, !items.isEmpty
+            else { return .allowPermission() }
+            return .allowPermission(updatedPermissions: suggestions)
+        case .deny:
+            return .denyPermission(message: "The user denied this in Chirkut.")
+        case .useTerminal:
+            return nil
+        }
+    }
+}
+
+/// Permission requests waiting for the user, each suspended until answered, timed out, or made
+/// moot by the session moving on.
+///
+/// Fail-open by construction: every path that is not an explicit click resolves to nil
+/// ("no decision"), which makes the agent show its own dialog.
+@MainActor
+public final class ApprovalQueue {
+    public struct Pending: Identifiable, Equatable, Sendable {
+        public let id: UUID
+        public let envelope: HookEnvelope
+        public let receivedAt: Date
+
+        /// "Always allow" is offered only when the agent suggested a rule to save.
+        public var canAlwaysAllow: Bool {
+            if case .array(let items)? = envelope.permissionSuggestions { return !items.isEmpty }
+            return false
+        }
+    }
+
+    public private(set) var pending: [Pending] = []
+    /// Called whenever `pending` changes.
+    public var onChange: (() -> Void)?
+
+    private let timeout: Duration
+    private var continuations: [UUID: CheckedContinuation<HookDecision?, Never>] = [:]
+
+    /// - Parameter timeout: how long a card waits before the agent's own dialog takes over.
+    public init(timeout: Duration = .seconds(120)) {
+        self.timeout = timeout
+    }
+
+    /// Shows a card and waits for the answer. Returns nil on timeout, cancellation, "use terminal",
+    /// or when the session moves on without us.
+    public func request(_ envelope: HookEnvelope) async -> HookDecision? {
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuations[id] = continuation
+                pending.append(Pending(id: id, envelope: envelope, receivedAt: .now))
+                onChange?()
+                Task { [weak self, timeout] in
+                    try? await Task.sleep(for: timeout)
+                    self?.finish(id, with: nil)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.finish(id, with: nil) }
+        }
+    }
+
+    /// The user's click. Returns the decision sent, or nil if the card was already gone.
+    @discardableResult
+    public func answer(_ id: UUID, with choice: ApprovalChoice) -> HookDecision? {
+        guard let item = pending.first(where: { $0.id == id }) else { return nil }
+        let decision = choice.decision(for: item.envelope)
+        finish(id, with: decision)
+        return decision
+    }
+
+    /// Drops cards the session has moved past, so a request answered in the terminal does not
+    /// leave a stale card. A finished turn or ended session clears all of that session's cards;
+    /// `PostToolUse` clears only the card for that exact tool call.
+    public func dismissResolved(by event: HookEnvelope) {
+        let stale: [UUID]
+        switch event.hookEventName {
+        case "Stop", "SessionEnd", "UserPromptSubmit":
+            stale = pending.filter { $0.envelope.sessionID == event.sessionID }.map(\.id)
+        case "PostToolUse":
+            stale = pending.filter {
+                $0.envelope.sessionID == event.sessionID
+                    && $0.envelope.toolName == event.toolName
+                    && $0.envelope.toolInput == event.toolInput
+            }.map(\.id)
+        default:
+            stale = []
+        }
+        for id in stale { finish(id, with: nil) }
+    }
+
+    private func finish(_ id: UUID, with decision: HookDecision?) {
+        guard let continuation = continuations.removeValue(forKey: id) else { return }
+        pending.removeAll { $0.id == id }
+        onChange?()
+        continuation.resume(returning: decision)
+    }
+}

@@ -17,6 +17,12 @@ final class SessionStore {
         if tracker != before { publish() }
     }
 
+    func markApprovalAnswered(sessionID: String) {
+        let before = tracker
+        tracker.markApprovalAnswered(sessionID: sessionID, at: .now)
+        if tracker != before { publish() }
+    }
+
     func prune() {
         let before = tracker
         tracker.prune(at: .now)
