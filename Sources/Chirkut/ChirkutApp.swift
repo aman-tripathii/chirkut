@@ -141,6 +141,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         approvals.onChange = { [notch, approvals] in
             notch.setPrompts(approvals.pending.map { ApprovalPresenter.prompt(for: $0, waitLimit: approvals.waitLimit) })
+            notch.setBulkAllow(ApprovalPresenter.bulkAllow(for: approvals.pending))
+        }
+        notch.onBulkAllow = { [approvals, sessions] promptIDs in
+            let ids = promptIDs.compactMap(UUID.init(uuidString:))
+            let chosen = approvals.pending.filter { ids.contains($0.id) }
+            let sessionIDs = chosen.map(\.envelope.sessionID)
+            let allowed = approvals.allowAll(ids)
+            // Every use is logged (roadmap): count and tool names; commands stay private.
+            let tools = chosen.compactMap(\.envelope.toolName).joined(separator: ",")
+            let commands = chosen.compactMap(\.envelope.summary).joined(separator: " | ")
+            Self.log.notice("allow all: \(allowed.count, privacy: .public) allowed (\(tools, privacy: .public)): \(commands, privacy: .private)")
+            for sessionID in sessionIDs { sessions.markApprovalAnswered(sessionID: sessionID) }
         }
         approvals.onSettledElsewhere = { [notch, sessions] sessionID in
             let app = AttentionPresenter.app(for: sessions.origin(of: sessionID))?.localizedName

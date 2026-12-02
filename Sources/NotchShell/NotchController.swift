@@ -49,6 +49,16 @@ public final class NotchState {
     public internal(set) var diffItemID: String?
     /// A short note shown at the top of the open island ("Answered in VS Code").
     public internal(set) var note: String?
+    /// Safe requests that can be allowed together, and whether their review list is open.
+    public internal(set) var bulkAllow: IslandBulkAllow?
+    public internal(set) var bulkReviewOpen = false
+    /// The ids shown when the list opened: a request arriving later is never added to it.
+    public internal(set) var bulkReviewIDs: [String] = []
+
+    /// The list as shown: what was there when it opened and is still waiting.
+    public var bulkReviewEntries: [IslandBulkAllow.Entry] {
+        (bulkAllow?.entries ?? []).filter { bulkReviewIDs.contains($0.id) }
+    }
     /// The notice at the top of the open island, if any.
     public internal(set) var banner: IslandBanner?
     /// The open island's tab, remembered between openings.
@@ -98,6 +108,34 @@ public final class NotchController {
     public var onOpenFile: ((String) -> Void)?
     private var noteTask: Task<Void, Never>?
     private var bannerTask: Task<Void, Never>?
+    /// Called with the prompt ids the user allowed together from the review list.
+    public var onBulkAllow: (([String]) -> Void)?
+
+    /// What "Allow all" would cover; nil or fewer than two entries hides it.
+    public func setBulkAllow(_ bulk: IslandBulkAllow?) {
+        state.bulkAllow = bulk
+        if state.bulkReviewOpen && state.bulkReviewEntries.count < IslandBulkAllow.minimum {
+            state.bulkReviewOpen = false
+        }
+    }
+
+    func toggleBulkReview() {
+        if state.bulkReviewOpen {
+            state.bulkReviewOpen = false
+            return
+        }
+        guard let bulk = state.bulkAllow, bulk.isOffered else { return }
+        state.bulkReviewIDs = bulk.entries.map(\.id)
+        state.bulkReviewOpen = true
+    }
+
+    /// Sends exactly the listed requests, then closes the list.
+    func confirmBulkAllow() {
+        guard state.bulkReviewOpen else { return }
+        let ids = state.bulkReviewEntries.map(\.id)
+        state.bulkReviewOpen = false
+        if !ids.isEmpty { onBulkAllow?(ids) }
+    }
     /// Called with (banner id, action id) when a banner button is pressed; the banner then closes.
     public var onBannerAction: ((String, String) -> Void)?
 
@@ -476,7 +514,9 @@ public final class NotchController {
                     else if self.state.hoveredItemID == itemID { self.state.hoveredItemID = nil }
                 },
                 onMediaAction: { [weak self] action in self?.onMediaAction?(action) },
-                onBannerAction: { [weak self] actionID in self?.pressBanner(actionID) }
+                onBannerAction: { [weak self] actionID in self?.pressBanner(actionID) },
+                onBulkReview: { [weak self] in self?.toggleBulkReview() },
+                onBulkConfirm: { [weak self] in self?.confirmBulkAllow() }
             )
             panel.contentView = NSHostingView(rootView: root)
             panel.orderFrontRegardless()

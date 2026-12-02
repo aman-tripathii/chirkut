@@ -26,6 +26,8 @@ struct NotchView: View {
     let onItemHover: (String, Bool) -> Void
     let onMediaAction: (IslandMedia.Action) -> Void
     let onBannerAction: (String) -> Void
+    let onBulkReview: () -> Void
+    let onBulkConfirm: () -> Void
 
     private var isExpanded: Bool { state.mode == .expanded }
     private var restingHeight: CGFloat { state.geometry?.restingFrame.height ?? 32 }
@@ -249,10 +251,15 @@ struct NotchView: View {
         let focus = state.sessionFocus(for: prompt)
         return HStack(alignment: .top, spacing: 12) {
             SessionColumn(item: focus.focused, title: prompt.title, others: focus.others,
-                          waitingCount: state.prompts.count - 1, onTap: onItemTap)
+                          waitingCount: state.prompts.count - 1, onTap: onItemTap,
+                          bulk: state.bulkAllow, reviewing: state.bulkReviewOpen, onBulkReview: onBulkReview)
                 .frame(width: NotchController.sessionColumnWidth)
             Group {
-                if prompt.layout == .choices {
+                if state.bulkReviewOpen, let bulk = state.bulkAllow {
+                    BulkAllowCard(bulk: IslandBulkAllow(entries: state.bulkReviewEntries,
+                                                        leftOut: bulk.leftOut + bulk.entries.count - state.bulkReviewEntries.count),
+                                  onCancel: onBulkReview, onConfirm: onBulkConfirm)
+                } else if prompt.layout == .choices {
                     ScrollView { card(prompt).fixedSize(horizontal: false, vertical: true) }
                         .scrollIndicators(.never)
                 } else {
@@ -290,6 +297,9 @@ private struct SessionColumn: View {
     let others: [IslandItem]
     let waitingCount: Int
     let onTap: (String) -> Void
+    var bulk: IslandBulkAllow?
+    var reviewing = false
+    var onBulkReview: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -313,6 +323,18 @@ private struct SessionColumn: View {
             if waitingCount > 0 {
                 Text("\(waitingCount) more waiting")
                     .font(.system(size: 11, weight: .medium)).foregroundStyle(.orange.opacity(0.9))
+            }
+            if let bulk, bulk.isOffered, !reviewing {
+                Button(action: onBulkReview) {
+                    Label("Review \(bulk.entries.count) safe requests", systemImage: "checklist")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Capsule().fill(.white.opacity(0.12)))
+                }
+                .buttonStyle(PressScaleStyle())
+                .help("Lists them first; nothing is allowed until you confirm")
+                .accessibilityIdentifier("bulk-review")
             }
             ForEach(others.prefix(NotchController.maxRowsBesidePrompt)) { other in
                 HStack(spacing: 6) {
@@ -684,6 +706,63 @@ struct StepChecklist: View {
         case .waiting: .orange
         case .finished: .green
         }
+    }
+}
+
+/// The review list for "Allow all": every request that would be allowed, then Cancel and
+/// Allow N. Nothing is sent before the second click.
+private struct BulkAllowCard: View {
+    let bulk: IslandBulkAllow
+    let onCancel: () -> Void
+    let onConfirm: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "checklist").foregroundStyle(.orange)
+                Text("Allow these \(bulk.entries.count) together?")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(bulk.entries) { entry in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(entry.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                            Text(entry.detail)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.65))
+                                .lineLimit(2).truncationMode(.middle)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .scrollIndicators(.never)
+            if bulk.leftOut > 0 {
+                Text("\(bulk.leftOut) other \(bulk.leftOut == 1 ? "request needs" : "requests need") a closer look and stay\(bulk.leftOut == 1 ? "s" : "") waiting.")
+                    .font(.system(size: 10)).foregroundStyle(.orange.opacity(0.9))
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", action: onCancel)
+                    .buttonStyle(PressScaleStyle())
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                    .padding(.horizontal, 12).padding(.vertical, 5)
+                    .background(Capsule().fill(.white.opacity(0.12)))
+                    .accessibilityIdentifier("bulk-cancel")
+                Button("Allow \(bulk.entries.count)", action: onConfirm)
+                    .buttonStyle(PressScaleStyle())
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(.black)
+                    .padding(.horizontal, 12).padding(.vertical, 5)
+                    .background(Capsule().fill(.white))
+                    .accessibilityIdentifier("bulk-confirm")
+            }
+        }
+        .padding(10)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.orange.opacity(0.35), lineWidth: 1))
+        .accessibilityIdentifier("bulk-allow-card")
     }
 }
 

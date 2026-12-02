@@ -19,6 +19,19 @@ enum ApprovalPresenter {
         case ignore
     }
 
+    /// What "Allow all" would cover right now: the safe permission requests, each named by its
+    /// project and the exact command or file.
+    static func bulkAllow(for pending: [ApprovalQueue.Pending]) -> IslandBulkAllow {
+        let safe = ApprovalQueue.safeToAllowTogether(pending)
+        let entries = safe.map { item in
+            let summary = ApprovalSummary(item.envelope)
+            let project = item.envelope.projectName ?? item.envelope.agent.displayName
+            return IslandBulkAllow.Entry(id: item.id.uuidString, title: "\(project) · \(summary.headline)",
+                                         detail: summary.body.isEmpty ? (item.envelope.toolName ?? "") : summary.body)
+        }
+        return IslandBulkAllow(entries: entries, leftOut: pending.count - safe.count)
+    }
+
     /// The card for a waiting request, tinted by kind with its countdown.
     static func prompt(for pending: ApprovalQueue.Pending, waitLimit: Duration) -> IslandPrompt {
         var prompt = basePrompt(for: pending)

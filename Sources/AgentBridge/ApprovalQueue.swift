@@ -62,6 +62,23 @@ public final class ApprovalQueue {
         }
     }
 
+    /// The cards "Allow all" may approve together: plain permission requests with no risk flag
+    /// and short enough to read on the card. Questions, plans, risky commands (RiskClassifier)
+    /// and long bodies are always left for one-by-one review.
+    public nonisolated static func safeToAllowTogether(_ pending: [Pending]) -> [Pending] {
+        pending.filter { item in
+            guard item.kind == .permission else { return false }
+            let summary = ApprovalSummary(item.envelope)
+            return summary.risk == nil && !summary.needsFullView
+        }
+    }
+
+    /// Allows each of `ids` that is still waiting. Returns the ones it allowed.
+    @discardableResult
+    public func allowAll(_ ids: [UUID]) -> [UUID] {
+        ids.filter { answer($0, with: .allow) != nil }
+    }
+
     public private(set) var pending: [Pending] = []
     /// Called whenever `pending` changes.
     public var onChange: (() -> Void)?

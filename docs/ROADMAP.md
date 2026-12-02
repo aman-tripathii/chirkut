@@ -158,7 +158,9 @@ Batch C:
 - [ ] Live check: approve a Codex command from the notch
 - [ ] Codex questions and plans (hooks cannot answer them; needs the app-server socket)
 - [ ] Gemini CLI, Antigravity, Copilot CLI, OpenCode through the same `--agent` tag
-- [ ] Permission queue with a risk-gated "Allow all" (reuses RiskClassifier), every use logged
+- [x] "Allow all", two steps: "Review N safe requests" lists exactly what would run (frozen
+      when opened), "Allow N" sends it; risky (RiskClassifier), long, questions and plans stay
+      for one-by-one review; every use logged (count and tools public, commands private)
 - [ ] Stop and Compact buttons (Escape / `/compact` through the reply path)
 - [ ] Subagent rows; group sessions by project or agent
 - [ ] New session from the notch (recent projects, `claude "<prompt>"` in the terminal), with
