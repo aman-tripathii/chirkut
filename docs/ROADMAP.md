@@ -16,8 +16,14 @@ The smallest useful app, and the feature nobody else combines with a local assis
       mutation-tested. Wired into the app answering "no decision" until 1.8
 - [x] 1.5 `chirkut-hook`: forwards stdin, prints the reply only if it is a JSON object, refuses a
       socket directory others can access, 570 s timeout, always exits 0
-- [ ] 1.5a Live checks once 1.6 installs the hook (from claude-code-hooks.md): no-output fallback,
-      timeout fallback, VS Code and desktop app, multi-select answers
+- [~] 1.5a Live checks (hooks installed 2026-12-02, Claude Code v2.1.326):
+      - [x] Hooks fire from the VS Code extension (`UserPromptSubmit`, `Stop` seen)
+      - [x] Headless `-p`: full lifecycle reaches Chirkut (`SessionStart`, `UserPromptSubmit`,
+            `PermissionRequest`, `Stop`, `SessionEnd`); no decision = denied, as documented
+      - [ ] Interactive terminal: no output brings up the normal dialog (needs a person watching)
+      - [ ] Desktop app fires the hooks
+      - [ ] Timeout fallback (needs 1.8, which can hold a request)
+      - [ ] Multi-select AskUserQuestion answers (needs 1.9)
 - [x] 1.6 Hook installer: order-preserving JSON (`OrderedJSON`), refuse unparseable or odd
       shapes, timestamped backup (never overwritten), atomic write through symlinks, mode kept,
       idempotent, exact uninstall. Hook binary copied to Application Support. Menu: Connect /
