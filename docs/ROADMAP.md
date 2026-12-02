@@ -98,8 +98,12 @@ Engines (checked 2026-12-02 on this Mac, Command Line Tools only):
       refusal fallback on); OpenAI, Gemini and OpenRouter through the OpenAI chat format. Model
       lists come live from each `/models` endpoint. Settings window; provider picker in chat.
       Live check pending: a real key per provider (Gemini's OpenAI-compatible base URL is unverified)
-- [ ] 2.3 Model catalogue as data (GGUF: size, RAM needed, capabilities, licence) and an
-      auto-pick for the Mac's chip and memory
+- [x] 2.3 Model catalogue: 7 GGUF models (Qwen3.5 4B/9B, Gemma 4 E2B/E4B/12B, Gemma 4 26B A4B,
+      Qwen3.6 35B A3B), all Apache-2.0, each with file size, sha256 and licence read from the
+      Hugging Face API on 2026-12-02 (the popular families had changed since training data, so
+      nothing is from memory). Fit: needs = size x 1.15 + 1 GB; comfortable under half the RAM,
+      tight under three quarters. Recommended = largest comfortable (this M5 16 GB: Qwen3.5 9B).
+      Listed in Settings with fit badges
 - [ ] 2.4 Downloader: resume, sha256 check, progress, Application Support/Chirkut/Models
 - [ ] 2.5 llama.cpp runtime in an XPC service (a model that runs out of memory never takes the
       island down)

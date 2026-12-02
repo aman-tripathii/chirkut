@@ -167,6 +167,7 @@ struct SettingsView: View {
                 ForEach(CloudService.allCases) { service in
                     ServiceSection(service: service, settings: settings)
                 }
+                OnDeviceModelsSection()
             }
             .padding(20)
         }
@@ -225,6 +226,79 @@ private struct ServiceSection: View {
             .padding(4)
         } label: {
             Text(service.displayName).font(.headline)
+        }
+    }
+}
+
+/// The downloadable catalogue, with how each model fits this Mac.
+private struct OnDeviceModelsSection: View {
+    private let device = DeviceProfile.current
+    private var recommendedID: String? { ModelCatalog.recommended(for: device)?.id }
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Models that run entirely on this Mac (\(Self.gigabytes(device.memoryBytes)) of memory). Downloads are coming next.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ForEach(ModelCatalog.builtIn) { model in
+                    row(model)
+                    if model.id != ModelCatalog.builtIn.last?.id { Divider() }
+                }
+            }
+            .padding(4)
+        } label: {
+            Text("On-device models").font(.headline)
+        }
+    }
+
+    private func row(_ model: CatalogModel) -> some View {
+        let fit = ModelFit.of(model, on: device)
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Text(model.name).font(.system(size: 13, weight: .semibold))
+                Text(model.maker).font(.caption).foregroundStyle(.secondary)
+                if model.id == recommendedID {
+                    Text("Recommended")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.2)))
+                }
+                Spacer()
+                Text(Self.label(fit))
+                    .font(.caption)
+                    .foregroundStyle(Self.color(fit))
+            }
+            Text(model.summary).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                Text("Download \(Self.gigabytes(model.sizeBytes))")
+                Text("Needs \(Self.gigabytes(model.memoryNeededBytes))")
+                Link(model.license.uppercased(), destination: model.pageURL)
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("model-\(model.id)")
+    }
+
+    static func gigabytes(_ bytes: Int64) -> String {
+        String(format: "%.1f GB", Double(bytes) / 1_073_741_824)
+    }
+
+    static func label(_ fit: ModelFit) -> String {
+        switch fit {
+        case .comfortable: "Fits well"
+        case .tight: "Fits if you close other apps"
+        case .tooLarge: "Too large for this Mac"
+        }
+    }
+
+    static func color(_ fit: ModelFit) -> Color {
+        switch fit {
+        case .comfortable: .green
+        case .tight: .orange
+        case .tooLarge: .secondary
         }
     }
 }
