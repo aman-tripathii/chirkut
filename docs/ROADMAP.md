@@ -267,6 +267,12 @@ Engines (checked 2026-12-02 on this Mac, Command Line Tools only):
       appear in Chat's provider picker. Live: Qwen3.5 0.8B answered in ~0.1 s at 148 tok/s;
       401 without the key. Uses Homebrew's llama-server for now
 - [ ] 2.5b Bundle llama-server (MIT) in the packaged app; live check of Chat with a local model
+- [x] 2.7 Assistant with tools (docs/ASSISTANT-PLAN.md A + B): one loop for Claude, OpenAI,
+      Gemini, OpenRouter and downloaded models (25-step cap, 20 s per tool, 20 KB output, strict
+      argument checks, orphan repair, history echoed unchanged); read-only tools: front app,
+      front window text (Accessibility), screen text (Vision OCR, window only, image deleted),
+      clipboard, Spotlight, recent files, time, calendar. Steps show in the chat reply
+- [ ] Live check: ask the assistant in Chat (cloud key or the 9B model; 0.8B is shaky)
 - [ ] 2.6 Per-job routing (chat, voice later); Ollama when present; island button and global
       hotkey to open chat
 

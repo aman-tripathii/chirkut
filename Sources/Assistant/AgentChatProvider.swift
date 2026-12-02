@@ -1,0 +1,100 @@
+import Foundation
+
+extension AssistantInstructions {
+    /// The assistant with tools. Read-only for now (docs/ASSISTANT-PLAN.md step B).
+    public static let agent = """
+    You are Chirkut, an assistant that lives in the Mac's notch. You can look at this Mac with \
+    tools: the front app and its window, text on screen, the clipboard, files via Spotlight and \
+    recently used files, the calendar and the time. Use a tool whenever the answer depends on \
+    what is on this Mac; never guess file names, paths or window contents. Prefer \
+    read_front_window; use read_screen_text only when it finds no text. You cannot change \
+    anything on the Mac yet: if asked to act, say what you would do. Answer concisely.
+    """
+}
+
+/// Chat with tools for any provider that supports them: wraps the agent loop in the
+/// `ChatProvider` interface the chat tab already drives. The streamed text shows each step as a
+/// line, then the answer.
+public final class AgentChatProvider: ChatProvider {
+    public let id: String
+    public let displayName: String
+    public let isOnDevice: Bool
+    private let statusCheck: () -> ProviderStatus
+    private let makeBackend: () async throws -> AgentBackend
+    private let tools: [AgentTool]
+    private var runner: AgentRunner?
+    private var backendKey: ObjectIdentifier?
+
+    public init(id: String, displayName: String, isOnDevice: Bool, tools: [AgentTool],
+                status: @escaping () -> ProviderStatus, backend: @escaping () async throws -> AgentBackend) {
+        self.id = id
+        self.displayName = displayName
+        self.isOnDevice = isOnDevice
+        self.tools = tools
+        self.statusCheck = status
+        self.makeBackend = backend
+    }
+
+    public func status() -> ProviderStatus { statusCheck() }
+
+    public func reset() { runner?.reset() }
+
+    public func reply(to prompt: String) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    let backend = try await self.makeBackend()
+                    // A local model may restart on a new port: keep the conversation, swap the link.
+                    let runner = self.runner.map { $0.withBackend(backend) } ?? AgentRunner(backend: backend, tools: self.tools)
+                    self.runner = runner
+                    var steps: [String] = []
+                    var text = ""
+                    func show() {
+                        let head = steps.joined(separator: "\n")
+                        continuation.yield(head.isEmpty ? text : text.isEmpty ? head : head + "\n\n" + text)
+                    }
+                    _ = try await runner.send(prompt, system: AssistantInstructions.agent) { event in
+                        switch event {
+                        case .text(let turnText):
+                            text = turnText
+                        case .toolStarted(let name, _):
+                            text = ""
+                            steps.append("› " + Self.label(name) + "…")
+                        case .toolFinished(let name, let ok):
+                            if !steps.isEmpty { steps[steps.count - 1] = (ok ? "✓ " : "✗ ") + Self.label(name) }
+                        }
+                        show()
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    static func label(_ tool: String) -> String {
+        switch tool {
+        case "front_app": "Checking which app is in front"
+        case "read_front_window": "Reading the front window"
+        case "read_screen_text": "Reading the screen"
+        case "read_clipboard": "Reading the clipboard"
+        case "spotlight_search": "Searching files"
+        case "recent_files": "Looking at recent files"
+        case "current_time": "Checking the time"
+        case "calendar_events": "Looking at the calendar"
+        default: "Using \(tool)"
+        }
+    }
+}
+
+extension AgentRunner {
+    /// The same conversation over a new backend (for example a restarted local model server).
+    func withBackend(_ backend: AgentBackend) -> AgentRunner {
+        let copy = AgentRunner(backend: backend, tools: Array(toolsByName.values), specs: specs)
+        copy.restore(messages)
+        return copy
+    }
+}

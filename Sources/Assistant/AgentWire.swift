@@ -1,0 +1,266 @@
+import Foundation
+
+/// Request bodies and stream parsing for tool calling in both API families.
+///
+/// Anthropic (claude-api reference, `anthropic-version: 2026-10-21`): tools carry `input_schema`
+/// and, since the request streams, `eager_input_streaming: true`, so arguments are parsed and
+/// validated by Chirkut before running; tool results go back as `tool_result` blocks in a user
+/// message; the assistant turn is echoed with its blocks unchanged.
+/// OpenAI format (OpenAI, Gemini, OpenRouter, llama-server): `tools` of type `function`, streamed
+/// `tool_calls` deltas by index, results as `role: tool` messages.
+enum AgentWire {
+    // MARK: Anthropic
+
+    static func anthropicTools(_ specs: [ToolSpec]) -> [[String: Any]] {
+        specs.map { ["name": $0.name, "description": $0.description, "input_schema": $0.jsonSchema,
+                     "eager_input_streaming": true] }
+    }
+
+    static func anthropicMessages(_ messages: [AgentMessage]) -> [[String: Any]] {
+        messages.map { message in
+            switch message {
+            case .user(let text):
+                return ["role": "user", "content": text]
+            case .assistant(let text, let calls, let raw):
+                if let raw, let blocks = try? JSONSerialization.jsonObject(with: raw) as? [[String: Any]] {
+                    return ["role": "assistant", "content": blocks]
+                }
+                var blocks: [[String: Any]] = []
+                if !text.isEmpty { blocks.append(["type": "text", "text": text]) }
+                for call in calls {
+                    let input = (try? JSONSerialization.jsonObject(with: Data(call.arguments.utf8))) as? [String: Any] ?? [:]
+                    blocks.append(["type": "tool_use", "id": call.id, "name": call.name, "input": input])
+                }
+                return ["role": "assistant", "content": blocks]
+            case .results(let results):
+                return ["role": "user", "content": results.map {
+                    ["type": "tool_result", "tool_use_id": $0.callID, "content": $0.content, "is_error": $0.isError]
+                }]
+            }
+        }
+    }
+
+    /// Builds one Anthropic turn from its stream events.
+    struct AnthropicAccumulator {
+        private var blocks: [Int: [String: Any]] = [:]
+        private var partialJSON: [Int: String] = [:]
+        private(set) var text = ""
+        private(set) var stopReason: String?
+        private(set) var refusal: String?
+        private(set) var failure: String?
+
+        /// Feeds one event; returns true when the visible text changed.
+        mutating func feed(_ event: SSEParser.Event) -> Bool {
+            guard let object = CloudRequests.json(event.data) else { return false }
+            let index = object["index"] as? Int ?? 0
+            switch object["type"] as? String {
+            case "content_block_start":
+                blocks[index] = object["content_block"] as? [String: Any] ?? [:]
+            case "content_block_delta":
+                guard let delta = object["delta"] as? [String: Any] else { return false }
+                switch delta["type"] as? String {
+                case "text_delta":
+                    let piece = delta["text"] as? String ?? ""
+                    append(piece, to: "text", at: index, defaultType: "text")
+                    text += piece
+                    return true
+                case "input_json_delta":
+                    partialJSON[index, default: ""] += delta["partial_json"] as? String ?? ""
+                case "thinking_delta":
+                    append(delta["thinking"] as? String ?? "", to: "thinking", at: index, defaultType: "thinking")
+                case "signature_delta":
+                    append(delta["signature"] as? String ?? "", to: "signature", at: index, defaultType: "thinking")
+                default:
+                    break
+                }
+            case "message_delta":
+                let delta = object["delta"] as? [String: Any]
+                stopReason = delta?["stop_reason"] as? String ?? stopReason
+                if stopReason == "refusal" {
+                    refusal = ((delta?["stop_details"] as? [String: Any])?["explanation"] as? String) ?? ""
+                }
+            case "error":
+                failure = CloudRequests.errorMessage(object) ?? "stream error"
+            default:
+                break
+            }
+            return false
+        }
+
+        private mutating func append(_ piece: String, to field: String, at index: Int, defaultType: String) {
+            var block = blocks[index] ?? ["type": defaultType]
+            block[field] = (block[field] as? String ?? "") + piece
+            blocks[index] = block
+        }
+
+        /// The finished turn. A tool call whose arguments are not valid JSON keeps the raw text,
+        /// so the runner answers it with an error instead of running it.
+        func turn() -> AgentTurn {
+            var calls: [ToolCall] = []
+            var raw: [[String: Any]] = []
+            for index in blocks.keys.sorted() {
+                guard var block = blocks[index] else { continue }
+                if block["type"] as? String == "tool_use" {
+                    let arguments = partialJSON[index] ?? ""
+                    let id = block["id"] as? String ?? "call_\(index)"
+                    calls.append(ToolCall(id: id, name: block["name"] as? String ?? "", arguments: arguments))
+                    block["input"] = (try? JSONSerialization.jsonObject(with: Data((arguments.isEmpty ? "{}" : arguments).utf8))) ?? [String: Any]()
+                }
+                raw.append(block)
+            }
+            let data = try? JSONSerialization.data(withJSONObject: raw)
+            return AgentTurn(text: text, calls: calls, rawAnthropic: data, stopReason: stopReason)
+        }
+    }
+
+    // MARK: OpenAI format
+
+    static func openAITools(_ specs: [ToolSpec]) -> [[String: Any]] {
+        specs.map { ["type": "function", "function": ["name": $0.name, "description": $0.description,
+                                                       "parameters": $0.jsonSchema]] }
+    }
+
+    static func openAIMessages(_ messages: [AgentMessage], system: String) -> [[String: Any]] {
+        var out: [[String: Any]] = [["role": "system", "content": system]]
+        for message in messages {
+            switch message {
+            case .user(let text):
+                out.append(["role": "user", "content": text])
+            case .assistant(let text, let calls, _):
+                var entry: [String: Any] = ["role": "assistant", "content": text]
+                if !calls.isEmpty {
+                    entry["tool_calls"] = calls.map {
+                        ["id": $0.id, "type": "function", "function": ["name": $0.name, "arguments": $0.arguments.isEmpty ? "{}" : $0.arguments]]
+                    }
+                }
+                out.append(entry)
+            case .results(let results):
+                for result in results {
+                    out.append(["role": "tool", "tool_call_id": result.callID, "content": result.content])
+                }
+            }
+        }
+        return out
+    }
+
+    struct OpenAIAccumulator {
+        private var ids: [Int: String] = [:]
+        private var names: [Int: String] = [:]
+        private var arguments: [Int: String] = [:]
+        private(set) var text = ""
+        private(set) var finishReason: String?
+
+        mutating func feed(_ event: SSEParser.Event) -> Bool {
+            guard event.data != "[DONE]", let object = CloudRequests.json(event.data),
+                  let choice = (object["choices"] as? [[String: Any]])?.first else { return false }
+            finishReason = choice["finish_reason"] as? String ?? finishReason
+            guard let delta = choice["delta"] as? [String: Any] else { return false }
+            for call in delta["tool_calls"] as? [[String: Any]] ?? [] {
+                let index = call["index"] as? Int ?? 0
+                if let id = call["id"] as? String, !id.isEmpty { ids[index] = id }
+                let function = call["function"] as? [String: Any]
+                if let name = function?["name"] as? String, !name.isEmpty { names[index, default: ""] += name }
+                arguments[index, default: ""] += function?["arguments"] as? String ?? ""
+            }
+            if let piece = delta["content"] as? String, !piece.isEmpty {
+                text += piece
+                return true
+            }
+            return false
+        }
+
+        func turn() -> AgentTurn {
+            let calls = names.keys.sorted().map { index in
+                ToolCall(id: ids[index] ?? "call_\(index)", name: names[index] ?? "", arguments: arguments[index] ?? "")
+            }
+            return AgentTurn(text: text, calls: calls, rawAnthropic: nil, stopReason: finishReason)
+        }
+    }
+}
+
+// MARK: - Backends
+
+/// Claude through the Messages API with tools.
+@MainActor
+public final class AnthropicAgentBackend: AgentBackend {
+    private let key: String
+    private let model: String
+    private let session: URLSession
+
+    public init(key: String, model: String, session: URLSession = .shared) {
+        self.key = key; self.model = model; self.session = session
+    }
+
+    public func turn(messages: [AgentMessage], tools: [ToolSpec], system: String,
+                     onText: @escaping (String) -> Void) async throws -> AgentTurn {
+        var request = URLRequest(url: CloudService.anthropic.baseURL.appendingPathComponent("messages"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(key, forHTTPHeaderField: "x-api-key")
+        request.setValue(CloudRequests.anthropicVersion, forHTTPHeaderField: "anthropic-version")
+        request.setValue(CloudRequests.fallbackBeta, forHTTPHeaderField: "anthropic-beta")
+        let body: [String: Any] = [
+            "model": model, "max_tokens": 32000, "stream": true, "system": system,
+            "output_config": ["effort": "low"], "fallbacks": "default",
+            "tools": AgentWire.anthropicTools(tools),
+            "messages": AgentWire.anthropicMessages(messages),
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+        var accumulator = AgentWire.AnthropicAccumulator()
+        try await AgentStreaming.events(request, session: session) { event in
+            if accumulator.feed(event) { onText(accumulator.text) }
+        }
+        if let failure = accumulator.failure { throw ProviderError.http(status: 200, message: failure) }
+        if let refusal = accumulator.refusal { throw ProviderError.refused(refusal) }
+        return accumulator.turn()
+    }
+}
+
+/// Any OpenAI-format server with tools: OpenAI, Gemini, OpenRouter, or the local llama-server.
+@MainActor
+public final class OpenAIAgentBackend: AgentBackend {
+    private let baseURL: URL
+    private let key: String
+    private let model: String
+    private let session: URLSession
+
+    public init(baseURL: URL, key: String, model: String, session: URLSession = .shared) {
+        self.baseURL = baseURL; self.key = key; self.model = model; self.session = session
+    }
+
+    public func turn(messages: [AgentMessage], tools: [ToolSpec], system: String,
+                     onText: @escaping (String) -> Void) async throws -> AgentTurn {
+        var request = URLRequest(url: baseURL.appendingPathComponent("chat/completions"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        var body: [String: Any] = ["model": model, "stream": true,
+                                   "messages": AgentWire.openAIMessages(messages, system: system)]
+        if !tools.isEmpty { body["tools"] = AgentWire.openAITools(tools) }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+        var accumulator = AgentWire.OpenAIAccumulator()
+        try await AgentStreaming.events(request, session: session) { event in
+            if accumulator.feed(event) { onText(accumulator.text) }
+        }
+        return accumulator.turn()
+    }
+}
+
+enum AgentStreaming {
+    /// Streams server-sent events from `request`, failing with the server's message on non-200.
+    @MainActor
+    static func events(_ request: URLRequest, session: URLSession, onEvent: (SSEParser.Event) -> Void) async throws {
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse else { throw ProviderError.badResponse }
+        guard http.statusCode == 200 else {
+            var body = Data()
+            for try await byte in bytes { body.append(byte); if body.count > 64_000 { break } }
+            throw ProviderError.http(status: http.statusCode, message: CloudRequests.errorMessage(body))
+        }
+        var parser = SSEParser()
+        for try await line in bytes.lines {
+            if let event = parser.feed(line) { onEvent(event) }
+        }
+        if let event = parser.finish() { onEvent(event) }
+    }
+}

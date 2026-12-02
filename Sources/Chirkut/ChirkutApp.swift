@@ -268,7 +268,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         meetings.start()
         UserDefaults.standard.register(defaults: [Self.shortcutsKey: true])
         applyShortcuts()
+        providers.tools = ReadTools.all() + [CalendarTool(store: calendar)]
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
+        chatStore.use(providers.makeProvider())
         // Every 2 s, and only for players that are already running (never launches one).
         // The players announce play, pause and track changes (boring.notch listens to the same
         // two notifications); the slow loop only catches seeks and anything missed.

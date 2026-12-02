@@ -16,13 +16,13 @@ agent-desktop's accessibility model (Apache-2.0, ported to Swift) and Fazm's ide
 
 ## Steps
 
-**A. The loop** (Max's shape, written for Chirkut). One tool-calling loop over the existing
+**A. The loop** (Max's shape, written for Chirkut). **Done 2026-12-02** (AgentCore, AgentWire, AgentChatProvider). One tool-calling loop over the existing
 providers: Anthropic and OpenAI-format clouds, and llama-server locally (OpenAI tool calls).
 Cap 25 steps; repair orphaned tool calls before each send; keep the newest 2 screenshots; cut
 tool output at 20 KB; a timeout per tool. Progress shows in the island as a step checklist (the
 Agents tab already draws one).
 
-**B. Read-only tools** (auto-run): front app and window list, read the front window's text (AX
+**B. Read-only tools** (auto-run). **Done 2026-12-02**, live: Qwen3.5 0.8B through llama-server streamed a spotlight_search call: front app and window list, read the front window's text (AX
 walk), screenshot of the front window (1500 px JPEG) and Vision OCR on it, clipboard read,
 Spotlight search, recent files, current time, calendar events.
 

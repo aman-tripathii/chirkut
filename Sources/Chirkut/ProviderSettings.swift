@@ -54,13 +54,37 @@ final class ProviderSettings {
     private let store = ModelStore()
     var installedModels: [CatalogModel] { ModelCatalog.builtIn.filter(store.isInstalled) }
 
+    /// Read-only tools the assistant may use (docs/ASSISTANT-PLAN.md). Set by the app.
+    var tools: [AgentTool] = []
+    static let toolsKey = "assistant.toolsEnabled"
+    var toolsEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: Self.toolsKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.toolsKey); onProviderChange?(makeProvider()) }
+    }
+
     func makeProvider(_ id: String? = nil) -> any ChatProvider {
         let id = id ?? selectedID
         if let service = cloudService(for: id) {
-            return CloudChatProvider(service: service, model: state(service).model, keychain: keychain)
+            let plain = CloudChatProvider(service: service, model: state(service).model, keychain: keychain)
+            guard toolsEnabled, !tools.isEmpty, let model = state(service).model else { return plain }
+            let keychain = keychain
+            return AgentChatProvider(id: plain.id, displayName: plain.displayName, isOnDevice: false, tools: tools,
+                                     status: { plain.status() }) {
+                guard let key = keychain.read(service.rawValue) else { throw ProviderError.missingKey }
+                return service == .anthropic
+                    ? AnthropicAgentBackend(key: key, model: model)
+                    : OpenAIAgentBackend(baseURL: service.baseURL, key: key, model: model)
+            }
         }
         if let model = installedModels.first(where: { LocalModelProvider.id(for: $0) == id }) {
-            return LocalModelProvider(model: model, store: store)
+            let plain = LocalModelProvider(model: model, store: store)
+            guard toolsEnabled, !tools.isEmpty else { return plain }
+            let file = store.installedURL(model)
+            return AgentChatProvider(id: plain.id, displayName: plain.displayName, isOnDevice: true, tools: tools,
+                                     status: { plain.status() }) {
+                let endpoint = try await LlamaServer.shared.endpoint(for: file)
+                return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model.id)
+            }
         }
         return AppleIntelligenceProvider()
     }
