@@ -29,6 +29,18 @@ Licences below come from each LICENSE file where marked, otherwise CLAUDE.md's r
 | [Laxman824/OpenNotch](https://github.com/Laxman824/OpenNotch) | Voice, Mac control (AX + OCR) for Phases 3 and 4 | MIT (LICENSE read) |
 | [mediar-ai/fazm](https://github.com/mediar-ai/fazm) | Mac control and assistant ideas | No LICENSE file (README says MIT): treat as unlicensed, ideas only |
 
+## The assistant and Mac agent (Phases 2 to 4; owner's pick 2026-12-02, Mirai first)
+
+| Source | Look at it for | Licence |
+|---|---|---|
+| [trymirai.com](https://trymirai.com/), [overview](https://trymirai.com/overview) | The model to follow: on-device Mac assistant, product and UX | product site |
+| [CellCog: Mirai on-device Mac assistant](https://cellcog.ai/blog/mirai-on-device-mac-assistant/) | Write-up of how Mirai works | article |
+| [vercel-labs/agent-desktop](https://github.com/vercel-labs/agent-desktop) | Desktop control for agents | unchecked |
+| [FlayrLabs/max](https://github.com/FlayrLabs/max) | Mac assistant agent | unchecked |
+| [mediar-ai/fazm](https://github.com/mediar-ai/fazm) | Mac control and assistant (also listed below) | No LICENSE file: ideas only |
+| [Louis-CFM/coucou](https://github.com/Louis-CFM/coucou) | Agent UX (also listed above) | MIT code |
+
+
 ## Design and product (reference only, no assets)
 
 | Source | Look at it for |
