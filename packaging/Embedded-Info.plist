@@ -16,5 +16,12 @@
     <string>Chirkut shows your upcoming events and meeting links in the notch. It only reads your calendar and never changes it.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>Chirkut shows what is playing in Music or Spotify and lets you play, pause and skip from the notch.</string>
+    <!-- Plain HTTP to this Mac only: the on-device model server (llama-server on 127.0.0.1).
+         Everything else keeps App Transport Security's HTTPS rule (Max 8e884b9 hit this). -->
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
 </dict>
 </plist>

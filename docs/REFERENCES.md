@@ -35,8 +35,8 @@ Licences below come from each LICENSE file where marked, otherwise CLAUDE.md's r
 |---|---|---|
 | [trymirai.com](https://trymirai.com/), [overview](https://trymirai.com/overview) | The model to follow: on-device Mac assistant, product and UX | product site |
 | [CellCog: Mirai on-device Mac assistant](https://cellcog.ai/blog/mirai-on-device-mac-assistant/) | Write-up of how Mirai works | article |
-| [vercel-labs/agent-desktop](https://github.com/vercel-labs/agent-desktop) | Desktop control for agents | unchecked |
-| [FlayrLabs/max](https://github.com/FlayrLabs/max) | Mac assistant agent | unchecked |
+| [vercel-labs/agent-desktop](https://github.com/vercel-labs/agent-desktop) | Accessibility control done rigorously: snapshot refs, action ladder, timeouts (Rust) | Apache-2.0 (LICENSE read) |
+| [FlayrLabs/max](https://github.com/FlayrLabs/max) | Closest stack to Chirkut (Swift 6, CLT, macOS 26): agent loop, screen tools | MIT (LICENSE read) |
 | [mediar-ai/fazm](https://github.com/mediar-ai/fazm) | Mac control and assistant (also listed below) | No LICENSE file: ideas only |
 | [Louis-CFM/coucou](https://github.com/Louis-CFM/coucou) | Agent UX (also listed above) | MIT code |
 
@@ -62,6 +62,7 @@ Licences below come from each LICENSE file where marked, otherwise CLAUDE.md's r
 |---|---|
 | [supertone-inc/supertonic](https://github.com/supertone-inc/supertonic) | Open on-device TTS named in that README; a candidate to evaluate for Phase 3 voice |
 
-Research notes: docs/research/notch-references-findings.md (notch shells) and
+Research notes: docs/research/mirai-findings.md and docs/research/mac-agent-findings.md
+(assistant), docs/research/notch-references-findings.md (notch shells) and
 docs/research/agent-references-findings.md (coding agents). OpenBar's docs/terminal-hosts.md and
 docs/codex-sessions.md are the closest prior art to Chirkut.
