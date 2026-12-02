@@ -211,7 +211,9 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
       `data of artwork 1`; in the Music tab and the closed notch's wing
 - [x] Usage meters and the New session "+" at notch level, either side of the cutout, on every
       tab; the Agents tab gets its full height
-- [ ] Media: the players' change notifications instead of the 2 s poll
+- [x] Media: refresh on `com.spotify.client.PlaybackStateChanged` / `com.apple.Music.playerInfo`,
+      poll only every 15 s, progress bar moves on between readings
+- [x] Get started opens by itself only on the very first launch
 - [x] Keyboard only while typing (Atoll a2638a4): the front app is remembered when the island
       takes the keyboard and gets it back on Escape, Send, Start, a typed answer closing, or
       switching to a tab that does not type

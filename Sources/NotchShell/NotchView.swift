@@ -1021,7 +1021,9 @@ private struct MusicTab: View {
                         Text(media.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                         Text(media.subtitle).font(.system(size: 13)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
                     }
-                    if let position = media.position, let duration = media.duration, duration > 0 {
+                    if media.position != nil, let duration = media.duration, duration > 0 {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let position = media.position(at: context.date) ?? 0
                         VStack(spacing: 3) {
                             GeometryReader { proxy in
                                 ZStack(alignment: .leading) {
@@ -1038,6 +1040,7 @@ private struct MusicTab: View {
                             }
                             .font(.system(size: 10, design: .rounded)).monospacedDigit()
                             .foregroundStyle(.white.opacity(0.5))
+                        }
                         }
                     }
                     HStack(spacing: 22) {

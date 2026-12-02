@@ -233,8 +233,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try? await Task.sleep(for: .seconds(300))
             }
         }
-        // First launch: the Get started pane, once.
-        if !UserDefaults.standard.bool(forKey: OnboardingView.completedKey) {
+        // The Get started pane opens by itself only on the very first launch, however that
+        // window is closed. Afterwards it is in the Settings sidebar.
+        if !UserDefaults.standard.bool(forKey: OnboardingView.shownKey)
+            && !UserDefaults.standard.bool(forKey: OnboardingView.completedKey) {
+            UserDefaults.standard.set(true, forKey: OnboardingView.shownKey)
             openSettingsWindow(.welcome)
         }
 
@@ -265,10 +268,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyShortcuts()
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
         // Every 2 s, and only for players that are already running (never launches one).
+        // The players announce play, pause and track changes (boring.notch listens to the same
+        // two notifications); the slow loop only catches seeks and anything missed.
+        for name in ["com.spotify.client.PlaybackStateChanged", "com.apple.Music.playerInfo"] {
+            DistributedNotificationCenter.default().addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshMedia() }
+            }
+        }
         mediaTask = Task { [weak self] in
             while !Task.isCancelled {
                 self?.refreshMedia()
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(15))
             }
         }
 
@@ -414,8 +424,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var artworkKey: String?
     private var artworkData: Data?
 
+    /// When `nowPlaying` was read, so a later republish (artwork arriving) keeps the bar in place.
+    private var mediaReadAt = Date()
+
     private func refreshMedia() {
         nowPlaying = media.current()
+        mediaReadAt = Date()
         if let track = nowPlaying, track.trackKey != artworkKey {
             artworkKey = track.trackKey
             artworkData = nil
@@ -439,7 +453,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 appBundleID: track.player.bundleID,
                 position: track.position,
                 duration: track.duration,
-                artwork: artworkData
+                artwork: artworkData,
+                capturedAt: mediaReadAt
             )
         })
     }

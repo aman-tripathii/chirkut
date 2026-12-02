@@ -93,10 +93,21 @@ public struct IslandMedia: Equatable, Sendable {
     public let duration: Double?
     /// Album art as image data, when known.
     public let artwork: Data?
+    /// When `position` was read; while playing, the island moves the bar on from there.
+    public let capturedAt: Date
+
+    /// The position now: the reading plus the time since, while playing; never past the end.
+    public func position(at now: Date) -> Double? {
+        guard let position else { return nil }
+        let moved = isPlaying ? position + max(0, now.timeIntervalSince(capturedAt)) : position
+        return duration.map { min(moved, $0) } ?? moved
+    }
 
     public init(title: String, subtitle: String, isPlaying: Bool, appBundleID: String?,
-                position: Double? = nil, duration: Double? = nil, artwork: Data? = nil) {
+                position: Double? = nil, duration: Double? = nil, artwork: Data? = nil,
+                capturedAt: Date = Date()) {
         self.artwork = artwork
+        self.capturedAt = capturedAt
         self.title = title
         self.subtitle = subtitle
         self.isPlaying = isPlaying

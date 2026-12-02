@@ -10,6 +10,8 @@ struct OnboardingView: View {
     private let detector = AgentDetector()
 
     static let completedKey = "onboarding.completed"
+    /// Set the first time the pane opens by itself, so it never opens by itself again.
+    static let shownKey = "onboarding.shownOnce"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
