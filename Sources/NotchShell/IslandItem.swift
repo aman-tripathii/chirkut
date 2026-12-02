@@ -55,3 +55,24 @@ extension Array where Element == IslandItem {
         return isEmpty ? nil : .idle
     }
 }
+
+/// What is playing, for the island's media row. Agent-agnostic like everything in NotchShell.
+public struct IslandMedia: Equatable, Sendable {
+    public let title: String
+    public let subtitle: String
+    public let isPlaying: Bool
+    /// Bundle id of the playing app, for its icon.
+    public let appBundleID: String?
+
+    public init(title: String, subtitle: String, isPlaying: Bool, appBundleID: String?) {
+        self.title = title
+        self.subtitle = subtitle
+        self.isPlaying = isPlaying
+        self.appBundleID = appBundleID
+    }
+
+    /// Button ids sent through `NotchController.onMediaAction`.
+    public enum Action: String, Sendable {
+        case previous, playPause, next
+    }
+}

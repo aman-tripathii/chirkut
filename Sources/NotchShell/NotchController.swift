@@ -21,6 +21,8 @@ public final class NotchState {
     public internal(set) var selections: [String: [[Int]]] = [:]
     /// Meters shown across the top of the open island (plan usage).
     public internal(set) var gauges: [IslandGauge] = []
+    /// What is playing, if anything.
+    public internal(set) var media: IslandMedia?
 
     public init() {}
 
@@ -40,12 +42,15 @@ public final class NotchController {
     static let maxVisibleRows = 5
     static let maxRowsBesidePrompt = 2
     static let gaugeRowHeight: CGFloat = 26
+    static let mediaRowHeight: CGFloat = 46
 
     public let state = NotchState()
     /// Called with (prompt id, action id, selections) when the user acts on a prompt.
     public var onPromptAction: ((String, String, [[Int]]) -> Void)?
     /// Called with an item id when the user clicks its row.
     public var onItemTap: ((String) -> Void)?
+    /// Called when the user presses a media button.
+    public var onMediaAction: ((IslandMedia.Action) -> Void)?
 
     private var panel: NotchPanel?
     private var screenObserver: NSObjectProtocol?
@@ -79,6 +84,13 @@ public final class NotchController {
         guard items != state.items else { return }
         state.items = items
         refreshMode()
+    }
+
+    /// Replaces what is playing. At rest, media shows beside the cutout only when no agent does.
+    public func setMedia(_ media: IslandMedia?) {
+        guard media != state.media else { return }
+        state.media = media
+        applyFrame()
     }
 
     /// Replaces the meters across the top of the open island.
@@ -160,7 +172,8 @@ public final class NotchController {
                 onPick: { [weak self] promptID, group, option in
                     self?.pick(promptID: promptID, group: group, option: option)
                 },
-                onItemTap: { [weak self] itemID in self?.onItemTap?(itemID) }
+                onItemTap: { [weak self] itemID in self?.onItemTap?(itemID) },
+                onMediaAction: { [weak self] action in self?.onMediaAction?(action) }
             )
             panel.contentView = NSHostingView(rootView: root)
             panel.orderFrontRegardless()
@@ -172,7 +185,8 @@ public final class NotchController {
     /// The open island's size: a prompt card of `promptHeight` (if any) plus item rows, or the
     /// item rows alone (one row for the empty message).
     static func expandedSize(
-        itemCount: Int, promptHeight: CGFloat? = nil, hasGauges: Bool = false, restingHeight: CGFloat
+        itemCount: Int, promptHeight: CGFloat? = nil, hasGauges: Bool = false, hasMedia: Bool = false,
+        restingHeight: CGFloat
     ) -> CGSize {
         var height: CGFloat
         if let promptHeight {
@@ -183,6 +197,11 @@ public final class NotchController {
             height = restingHeight + 14 + rows * rowHeight + 14
         }
         if hasGauges { height += gaugeRowHeight }
+        if hasMedia {
+            height += mediaRowHeight
+            // With media but no agents, drop the "No agents running." row.
+            if itemCount == 0 && promptHeight == nil { height -= rowHeight }
+        }
         return CGSize(width: expandedWidth, height: height)
     }
 
@@ -190,7 +209,7 @@ public final class NotchController {
         guard let geometry = state.geometry else { return nil }
         switch state.mode {
         case .resting:
-            return state.items.isEmpty
+            return state.items.isEmpty && state.media == nil
                 ? geometry.restingFrame
                 : geometry.compactFrame(sideWidth: Self.sideSlotWidth)
         case .expanded:
@@ -198,6 +217,7 @@ public final class NotchController {
                 itemCount: state.items.count,
                 promptHeight: state.prompts.first?.height,
                 hasGauges: !state.gauges.isEmpty,
+                hasMedia: state.media != nil,
                 restingHeight: geometry.restingFrame.height
             )
             return geometry.expandedFrame(size: size)

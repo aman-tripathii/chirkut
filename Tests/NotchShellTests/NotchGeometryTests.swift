@@ -92,6 +92,12 @@ struct NotchGeometryTests {
         // `238.0 == 238` evaluated to false.
         #expect(prompt.height == CGFloat(32 + 28 + 178))
         #expect(promptRows.height - prompt.height == 2 * NotchController.rowHeight)
+
+        // Media adds its row; with no agents it replaces the "No agents running." row.
+        let mediaOnly = NotchController.expandedSize(itemCount: 0, hasMedia: true, restingHeight: 32)
+        let mediaAndAgent = NotchController.expandedSize(itemCount: 1, hasMedia: true, restingHeight: 32)
+        #expect(mediaOnly.height == empty.height - NotchController.rowHeight + NotchController.mediaRowHeight)
+        #expect(mediaAndAgent.height == one.height + NotchController.mediaRowHeight)
     }
 
     @Test("The compact island headlines the most urgent status")

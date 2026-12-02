@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The island's look: a black shape hugging the top edge with rounded bottom corners.
@@ -10,6 +11,7 @@ struct NotchView: View {
     let onAction: (String, String) -> Void
     let onPick: (String, Int, Int) -> Void
     let onItemTap: (String) -> Void
+    let onMediaAction: (IslandMedia.Action) -> Void
 
     private var isExpanded: Bool { state.mode == .expanded }
     private var restingHeight: CGFloat { state.geometry?.restingFrame.height ?? 32 }
@@ -28,6 +30,10 @@ struct NotchView: View {
                         GaugeRow(gauges: state.gauges)
                             .frame(height: NotchController.gaugeRowHeight)
                     }
+                    if let media = state.media {
+                        MediaRow(media: media, onAction: onMediaAction)
+                            .frame(height: NotchController.mediaRowHeight)
+                    }
                     expandedContent
                 }
                     .padding(.top, restingHeight + 10)
@@ -35,6 +41,10 @@ struct NotchView: View {
                     .transition(.opacity)
             } else if let headline = state.items.headlineStatus {
                 compactContent(headline)
+                    .frame(height: restingHeight)
+                    .transition(.opacity)
+            } else if let media = state.media {
+                compactMedia(media)
                     .frame(height: restingHeight)
                     .transition(.opacity)
             }
@@ -63,6 +73,23 @@ struct NotchView: View {
         }
     }
 
+    /// Agents own the compact slots; media shows there only when no agent does.
+    private func compactMedia(_ media: IslandMedia) -> some View {
+        HStack(spacing: 0) {
+            Image(systemName: "music.note")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.85))
+                .frame(width: NotchController.sideSlotWidth)
+            Spacer(minLength: 0)
+            EqualizerBars(isPlaying: media.isPlaying)
+                .frame(width: 14, height: 11)
+                .frame(width: NotchController.sideSlotWidth)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Now playing: \(media.title)")
+        .accessibilityIdentifier("notch-compact-media")
+    }
+
     // MARK: - Expanded
 
     @ViewBuilder
@@ -82,6 +109,8 @@ struct NotchView: View {
                         .frame(height: NotchController.rowHeight)
                 }
             }
+        } else if state.items.isEmpty && state.media != nil {
+            EmptyView()
         } else if state.items.isEmpty {
             Text("No agents running.")
                 .font(.subheadline)
@@ -136,6 +165,78 @@ private struct ItemRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("notch-item-\(item.id)")
+    }
+}
+
+/// Title, artist and app, with previous, play/pause and next.
+private struct MediaRow: View {
+    let media: IslandMedia
+    let onAction: (IslandMedia.Action) -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let bundleID = media.appBundleID,
+               let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                    .resizable()
+                    .frame(width: 28, height: 28)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(media.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text(media.subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            button("backward.fill", .previous, label: "Previous")
+            button(media.isPlaying ? "pause.fill" : "play.fill", .playPause, label: media.isPlaying ? "Pause" : "Play")
+            button("forward.fill", .next, label: "Next")
+        }
+        .accessibilityIdentifier("media-row")
+    }
+
+    private func button(_ symbol: String, _ action: IslandMedia.Action, label: String) -> some View {
+        Button { onAction(action) } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("media-\(action.rawValue)")
+    }
+}
+
+/// Three bars that bounce while playing and rest flat when paused. `TimelineView`, not `@State`
+/// (no SwiftUI macros under the Command Line Tools); paused when not playing.
+struct EqualizerBars: View {
+    let isPlaying: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !isPlaying)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(0..<3, id: \.self) { index in
+                    Capsule()
+                        .fill(.white.opacity(0.85))
+                        .frame(height: Self.height(index: index, time: t, playing: isPlaying))
+                }
+            }
+        }
+    }
+
+    /// 0.3...1.0 of the full height, each bar on its own rhythm; 0.3 when paused.
+    static func height(index: Int, time: Double, playing: Bool) -> CGFloat {
+        guard playing else { return 11 * 0.3 }
+        let speeds = [5.1, 3.7, 4.4]
+        let level = 0.65 + 0.35 * sin(time * speeds[index] + Double(index))
+        return 11 * level
     }
 }
 

@@ -63,7 +63,11 @@ The smallest useful app, and the feature nobody else combines with a local assis
       Application Support first, restored byte for byte on uninstall). Island: 5h and 7d gauges
       with reset times; each row shows Claude Code's own cost figure. Rows now carry the session
       title or the last prompt's first line, so several sessions in one project are told apart
-- [ ] 1.12 Now playing (behind a fallback; MediaRemote is locked down since macOS 15.4)
+- [x] 1.12 Now playing, public APIs only: Music and Spotify through their AppleScript dictionaries
+      (MediaKit), polled every 2 s and only while the player already runs (never launches it).
+      Compact: note and equalizer beside the cutout when no agent is showing; open: title, artist,
+      app icon, previous / play-pause / next. Automation permission asked once per player.
+      Follow-up: browser and other players via mediaremote-adapter (BSD-3) behind a fallback
 - [ ] 1.13 App bundle, signing, notarization, Sparkle; first DMG
 
 ## Phase 2: models and the chat panel

@@ -1,5 +1,6 @@
 import AgentBridge
 import AppKit
+import MediaKit
 import NotchShell
 import os
 import SwiftUI
@@ -62,6 +63,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let approvals = ApprovalQueue()
     let claudeCode = ClaudeCodeConnection()
     private var pruneTask: Task<Void, Never>?
+    private let media = MediaController()
+    private var mediaTask: Task<Void, Never>?
+    private var nowPlaying: NowPlaying?
 
     /// Every event updates the session list and clears approval cards the session has moved past.
     /// Permission requests wait for a click on the island's card; anything else (timeout, "use
@@ -118,6 +122,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        notch.onMediaAction = { [weak self] action in self?.handleMedia(action) }
+        // Every 2 s, and only for players that are already running (never launches one).
+        mediaTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.refreshMedia()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+
         do {
             try hookServer.start()
         } catch {
@@ -127,7 +140,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func refreshMedia() {
+        nowPlaying = media.current()
+        notch.setMedia(nowPlaying.map { track in
+            IslandMedia(
+                title: track.title,
+                subtitle: [track.artist, track.player.displayName].filter { !$0.isEmpty }.joined(separator: " · "),
+                isPlaying: track.isPlaying,
+                appBundleID: track.player.bundleID
+            )
+        })
+    }
+
+    private func handleMedia(_ action: IslandMedia.Action) {
+        guard let player = nowPlaying?.player else { return }
+        let command: MediaCommand = switch action {
+        case .previous: .previous
+        case .playPause: .playPause
+        case .next: .next
+        }
+        media.send(command, to: player)
+        refreshMedia()
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        mediaTask?.cancel()
         pruneTask?.cancel()
         hookServer.stop()
         notch.stop()
