@@ -13,11 +13,11 @@ Licences below come from each LICENSE file where marked, otherwise CLAUDE.md's r
 
 | Project | Look at it for | Licence |
 |---|---|---|
-| [Louis-CFM/coucou](https://github.com/Louis-CFM/coucou) | Phase 1 parity target: features, UI, behaviour for coding agents | MIT/BSD/Apache family (CLAUDE.md), recheck |
-| [wrr-studio/OpenBar](https://github.com/wrr-studio/OpenBar) | Agent bar ideas, question answering | GPL (CLAUDE.md) |
-| [yuuichieguchi/claude-remote-approver](https://github.com/yuuichieguchi/claude-remote-approver) | Remote approval flow for Claude Code | unchecked |
-| [nsozturk/claude-hud](https://github.com/nsozturk/claude-hud) | Usage and status display | MIT/BSD/Apache family (CLAUDE.md), recheck |
-| [srisanthosh/NotchBar](https://github.com/srisanthosh/NotchBar) | Notch bar for agents | GPL (CLAUDE.md) |
+| [Louis-CFM/coucou](https://github.com/Louis-CFM/coucou) | Phase 1 parity target: features, UI, behaviour for coding agents | MIT code (LICENSE read); name, character and artwork reserved (LICENSE-ASSETS.md) |
+| [wrr-studio/OpenBar](https://github.com/wrr-studio/OpenBar) | Agent bar ideas, question answering | GPL-3.0 (LICENSE read) |
+| [yuuichieguchi/claude-remote-approver](https://github.com/yuuichieguchi/claude-remote-approver) | Remote approval flow for Claude Code | MIT (LICENSE read) |
+| [nsozturk/claude-hud](https://github.com/nsozturk/claude-hud) | Usage and status display | MIT (LICENSE read) |
+| [srisanthosh/NotchBar](https://github.com/srisanthosh/NotchBar) | Notch bar for agents | GPL-3.0 (LICENSE read) |
 
 ## Notch shells and modules
 
@@ -50,4 +50,6 @@ Licences below come from each LICENSE file where marked, otherwise CLAUDE.md's r
 |---|---|
 | [supertone-inc/supertonic](https://github.com/supertone-inc/supertonic) | Open on-device TTS named in that README; a candidate to evaluate for Phase 3 voice |
 
-Research notes from these projects: docs/research/notch-references-findings.md.
+Research notes: docs/research/notch-references-findings.md (notch shells) and
+docs/research/agent-references-findings.md (coding agents). OpenBar's docs/terminal-hosts.md and
+docs/codex-sessions.md are the closest prior art to Chirkut.
