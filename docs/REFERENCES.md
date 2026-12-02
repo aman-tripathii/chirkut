@@ -7,7 +7,7 @@ Rules: CLAUDE.md rule 1. Write it ourselves first. Copying or adapting is allowe
 these, GPL included, but every borrowed file gets the provenance header and a THIRD_PARTY.md row:
 GPL code obliges Chirkut to ship under GPL with source once distributed, and the ledger keeps that
 choice reversible. Never use NotchNook or Droppy assets.
-Licences below come from CLAUDE.md's record; "unchecked" means nobody has read the LICENSE yet.
+Licences below come from each LICENSE file where marked, otherwise CLAUDE.md's record; "unchecked" means nobody has read the LICENSE yet.
 
 ## Coding agents in the notch
 
@@ -23,11 +23,11 @@ Licences below come from CLAUDE.md's record; "unchecked" means nobody has read t
 
 | Project | Look at it for | Licence |
 |---|---|---|
-| [TheBoredTeam/boring.notch](https://github.com/TheBoredTeam/boring.notch) | Notch panel, music, hover behaviour | GPL (CLAUDE.md) |
-| [Ebullioscopic/Atoll](https://github.com/Ebullioscopic/Atoll) | Dynamic-island style modules | GPL (CLAUDE.md) |
-| [jackson-storm/dynamicnotch](https://github.com/jackson-storm/dynamicnotch) | Notch animations and layout | GPL (CLAUDE.md) |
-| [Laxman824/OpenNotch](https://github.com/Laxman824/OpenNotch) | Voice, Mac control (AX + OCR) for Phases 3 and 4 | unchecked |
-| [mediar-ai/fazm](https://github.com/mediar-ai/fazm) | Mac control and assistant ideas | unchecked |
+| [TheBoredTeam/boring.notch](https://github.com/TheBoredTeam/boring.notch) | Notch panel, music, hover behaviour | GPL-3.0 (LICENSE read 2026-12-02) |
+| [Ebullioscopic/Atoll](https://github.com/Ebullioscopic/Atoll) | Dynamic-island style modules | GPL-3.0, a boring.notch fork (LICENSE read) |
+| [jackson-storm/dynamicnotch](https://github.com/jackson-storm/dynamicnotch) | Notch animations and layout | GPL-3.0 (LICENSE read) |
+| [Laxman824/OpenNotch](https://github.com/Laxman824/OpenNotch) | Voice, Mac control (AX + OCR) for Phases 3 and 4 | MIT (LICENSE read) |
+| [mediar-ai/fazm](https://github.com/mediar-ai/fazm) | Mac control and assistant ideas | No LICENSE file (README says MIT): treat as unlicensed, ideas only |
 
 ## Design and product (reference only, no assets)
 
@@ -49,3 +49,5 @@ Licences below come from CLAUDE.md's record; "unchecked" means nobody has read t
 | Source | Notes |
 |---|---|
 | [supertone-inc/supertonic](https://github.com/supertone-inc/supertonic) | Open on-device TTS named in that README; a candidate to evaluate for Phase 3 voice |
+
+Research notes from these projects: docs/research/notch-references-findings.md.
