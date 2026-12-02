@@ -11,6 +11,8 @@ struct NotchView: View {
     let onAction: (String, String) -> Void
     let onPick: (String, Int, Int) -> Void
     let onItemTap: (String) -> Void
+    let onItemReply: (String) -> Void
+    let onItemHover: (String, Bool) -> Void
     let onMediaAction: (IslandMedia.Action) -> Void
 
     private var isExpanded: Bool { state.mode == .expanded }
@@ -105,7 +107,7 @@ struct NotchView: View {
                 )
                 .frame(height: prompt.height)
                 ForEach(state.items.prefix(NotchController.maxRowsBesidePrompt)) { item in
-                    ItemRow(item: item, onTap: onItemTap)
+                    ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onHover: onItemHover)
                         .frame(height: NotchController.rowHeight)
                 }
             }
@@ -119,7 +121,7 @@ struct NotchView: View {
         } else {
             VStack(spacing: 0) {
                 ForEach(state.items.prefix(NotchController.maxVisibleRows)) { item in
-                    ItemRow(item: item, onTap: onItemTap)
+                    ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onHover: onItemHover)
                         .frame(height: NotchController.rowHeight)
                 }
             }
@@ -129,11 +131,14 @@ struct NotchView: View {
 
 private struct ItemRow: View {
     let item: IslandItem
+    let isHovered: Bool
     let onTap: (String) -> Void
+    let onReply: (String) -> Void
+    let onHover: (String, Bool) -> Void
 
     var body: some View {
         HStack(spacing: 10) {
-            StatusDot(status: item.status, size: 8)
+            AppIconWithStatus(bundleID: item.iconBundleID, status: item.status)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title)
                     .font(.system(size: 13, weight: .semibold))
@@ -148,6 +153,19 @@ private struct ItemRow: View {
                 }
             }
             Spacer(minLength: 8)
+            if item.canReply {
+                Button { onReply(item.id) } label: {
+                    Image(systemName: "arrowshape.turn.up.left.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(isHovered ? 0.9 : 0.45))
+                        .frame(width: 24, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .help("Reply to this session")
+                .accessibilityLabel("Reply")
+                .accessibilityIdentifier("notch-reply-\(item.id)")
+            }
             if let trailing = item.trailing {
                 Text(trailing)
                     .font(.system(size: 11, design: .rounded))
@@ -159,12 +177,51 @@ private struct ItemRow: View {
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.5))
         }
+        .padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(isHovered ? 0.07 : 0)))
         .contentShape(Rectangle())
         .onTapGesture { onTap(item.id) }
-        .help("Show this session")
-        .accessibilityElement(children: .combine)
+        .onHover { onHover(item.id, $0) }
+        .animation(.easeOut(duration: 0.15), value: isHovered)
+        .help("Open this session")
+        .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("notch-item-\(item.id)")
+    }
+}
+
+/// The session's real app icon in full colour (docs/DESIGN.md), with its status dot on the corner.
+/// Falls back to the dot alone when the app is unknown.
+private struct AppIconWithStatus: View {
+    let bundleID: String?
+    let status: IslandItem.Status
+
+    var body: some View {
+        if let bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+                .resizable()
+                .frame(width: 22, height: 22)
+                .overlay(alignment: .bottomTrailing) {
+                    StatusDot(status: status, size: 8)
+                        .padding(1.5)
+                        .background(Circle().fill(.black))
+                        .offset(x: 3, y: 3)
+                }
+                .frame(width: 26, height: 26)
+        } else {
+            StatusDot(status: status, size: 8).frame(width: 26, height: 26)
+        }
+    }
+}
+
+/// Presses down on click (docs/DESIGN.md, Motion). A ButtonStyle reads the press itself, so no
+/// view state is needed.
+struct PressScaleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
@@ -207,7 +264,7 @@ private struct MediaRow: View {
                 .frame(width: 30, height: 28)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle())
         .accessibilityLabel(label)
         .accessibilityIdentifier("media-\(action.rawValue)")
     }
@@ -390,7 +447,7 @@ private struct PromptCard: View {
                 .padding(.vertical, 5)
                 .background(Capsule().fill(selected ? .white : .white.opacity(0.15)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle())
         .help(option.detail ?? option.label)
     }
 
@@ -418,7 +475,7 @@ private struct PromptCard: View {
                 .padding(.vertical, 5)
                 .background(Capsule().fill(background(action.role)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle())
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
         .accessibilityIdentifier("prompt-\(action.id)")

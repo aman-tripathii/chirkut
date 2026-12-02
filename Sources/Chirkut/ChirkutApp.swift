@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var chatStore = ChatStore(provider: providers.makeProvider())
     lazy var chat = ChatWindowController(store: chatStore, providers: providers)
     lazy var settingsWindow = SettingsWindowController(settings: providers)
+    private let replyWindow = ReplyWindowController()
     private let approvals = ApprovalQueue()
     let claudeCode = ClaudeCodeConnection()
     private var pruneTask: Task<Void, Never>?
@@ -111,7 +112,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         sessions.onGaugesChange = { [notch] gauges in notch.setGauges(gauges) }
         notch.onItemTap = { [sessions] sessionID in
-            AttentionPresenter.focus(sessions.origin(of: sessionID))
+            TerminalController.focus(sessions.origin(of: sessionID))
+        }
+        notch.onItemReply = { [sessions, replyWindow] sessionID in
+            let title = sessions.tracker.sessions[sessionID]?.projectName ?? "this session"
+            replyWindow.show(sessionID: sessionID, title: title)
+        }
+        replyWindow.onSend = { [sessions] sessionID, text in
+            // Re-check at send time: a dialog may have opened since the panel did.
+            if sessions.tracker.sessions[sessionID]?.state.needsUser == true {
+                return "The agent is waiting on a question or approval. Answer that first."
+            }
+            switch TerminalController.reply(text, to: sessions.origin(of: sessionID)) {
+            case .success: return nil
+            case .failure(let error): return error.errorDescription
+            }
         }
         approvals.onChange = { [notch, approvals] in
             notch.setPrompts(approvals.pending.map(ApprovalPresenter.prompt))

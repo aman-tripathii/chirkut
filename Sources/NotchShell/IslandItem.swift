@@ -18,14 +18,23 @@ public struct IslandItem: Identifiable, Equatable, Sendable {
     public let since: Date
     /// A short figure shown before the timer, e.g. a cost.
     public let trailing: String?
+    /// The app the item lives in (Terminal, VS Code...), shown with its real icon.
+    public let iconBundleID: String?
+    /// Whether a typed reply can be delivered to it.
+    public let canReply: Bool
 
-    public init(id: String, title: String, detail: String?, status: Status, since: Date, trailing: String? = nil) {
+    public init(
+        id: String, title: String, detail: String?, status: Status, since: Date, trailing: String? = nil,
+        iconBundleID: String? = nil, canReply: Bool = false
+    ) {
         self.id = id
         self.title = title
         self.detail = detail
         self.status = status
         self.since = since
         self.trailing = trailing
+        self.iconBundleID = iconBundleID
+        self.canReply = canReply
     }
 }
 

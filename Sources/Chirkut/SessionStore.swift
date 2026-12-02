@@ -83,13 +83,17 @@ final class SessionStore {
         } else {
             detail = state
         }
+        // Replies go in only while no dialog is waiting: typed keys would answer the dialog.
+        let target = TerminalController.target(for: session.origin)
         return IslandItem(
             id: session.id,
             title: session.projectName ?? "Claude Code",
             detail: detail,
             status: status,
             since: session.stateSince,
-            trailing: session.costUSD.map(formatCost)
+            trailing: session.costUSD.map(formatCost),
+            iconBundleID: AttentionPresenter.app(for: session.origin)?.bundleIdentifier,
+            canReply: target.acceptsReplies && !session.state.needsUser
         )
     }
 

@@ -23,6 +23,8 @@ public final class NotchState {
     public internal(set) var gauges: [IslandGauge] = []
     /// What is playing, if anything.
     public internal(set) var media: IslandMedia?
+    /// The row under the pointer, for its hover highlight.
+    public internal(set) var hoveredItemID: String?
 
     public init() {}
 
@@ -49,6 +51,8 @@ public final class NotchController {
     public var onPromptAction: ((String, String, [[Int]]) -> Void)?
     /// Called with an item id when the user clicks its row.
     public var onItemTap: ((String) -> Void)?
+    /// Called with an item id when the user presses its reply button.
+    public var onItemReply: ((String) -> Void)?
     /// Called when the user presses a media button.
     public var onMediaAction: ((IslandMedia.Action) -> Void)?
 
@@ -173,6 +177,12 @@ public final class NotchController {
                     self?.pick(promptID: promptID, group: group, option: option)
                 },
                 onItemTap: { [weak self] itemID in self?.onItemTap?(itemID) },
+                onItemReply: { [weak self] itemID in self?.onItemReply?(itemID) },
+                onItemHover: { [weak self] itemID, hovering in
+                    guard let self else { return }
+                    if hovering { self.state.hoveredItemID = itemID }
+                    else if self.state.hoveredItemID == itemID { self.state.hoveredItemID = nil }
+                },
                 onMediaAction: { [weak self] action in self?.onMediaAction?(action) }
             )
             panel.contentView = NSHostingView(rootView: root)

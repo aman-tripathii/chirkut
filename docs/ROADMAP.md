@@ -101,10 +101,15 @@ Batch A (done):
 - [x] No finish sound when the session's app is already in front
 
 Batch B (next, by visibility):
-- [ ] Reply into the session: type (later speak) a message from the notch; delivered into the
-      exact terminal tab (Terminal / iTerm by tty via AppleScript, tmux paste-buffer), never
-      while a dialog is waiting (keys would answer it). From OpenBar's idea; coucou lacks it
-- [ ] Exact tab jump (Terminal / iTerm by tty, tmux pane): coucou stops at the app
+- [x] Reply into the session: reply button on a session row opens a small keyable panel under
+      the notch; the text goes into the exact terminal tab (Terminal / iTerm by tty via
+      AppleScript, tmux via load-buffer + paste-buffer + Enter) as one line, never while a
+      dialog is waiting (re-checked at send). VS Code and other apps: no reply button
+- [x] Exact tab jump: clicking a row selects the Terminal tab / iTerm session by tty or the tmux
+      pane, then falls back to raising the app. tty from `kinfo_proc.e_tdev` (matched `ps` on a
+      live claude session). Live checks pending: Automation prompt, a real reply and jump
+- [x] Rows show the session's real app icon with the status dot on its corner, hover highlight,
+      press feedback on every button (docs/DESIGN.md, adapted from taste-skill)
 - [ ] Plan approval into a mode: allow with `updatedPermissions [{type: setMode}]`, offering the
       modes Claude Code itself would (accept edits / auto / manual)
 - [ ] Release a card as soon as the terminal answers it: watch `~/.claude/sessions/<pid>.json`
