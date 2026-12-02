@@ -1,4 +1,5 @@
 import AgentBridge
+import Assistant
 import Foundation
 
 // chirkut-cli: developer and support tool.
@@ -7,6 +8,8 @@ import Foundation
 //   chirkut-cli hooks preview    [--settings PATH] [--hook PATH]   show the change, write nothing
 //   chirkut-cli hooks install    [--settings PATH] [--hook PATH]   copy the hook binary, edit settings
 //   chirkut-cli hooks uninstall  [--settings PATH]
+//   chirkut-cli models list                     catalogue, fit for this Mac, what is installed
+//   chirkut-cli models download <id>            same downloader and checksum check as the app
 //
 // Defaults: --settings ~/.claude/settings.json
 //           --hook     ~/Library/Application Support/Chirkut/bin/chirkut-hook
@@ -15,6 +18,7 @@ import Foundation
 func usage() -> Never {
     FileHandle.standardError.write(Data("""
     usage: chirkut-cli hooks <status|preview|install|uninstall> [--settings PATH] [--hook PATH]
+           chirkut-cli models <list|download ID>
 
     """.utf8))
     exit(64)
@@ -30,7 +34,53 @@ func expand(_ path: String) -> URL {
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
-guard args.count >= 2, args[0] == "hooks" else { usage() }
+guard args.count >= 2, ["hooks", "models"].contains(args[0]) else { usage() }
+
+if args[0] == "models" {
+    let store = ModelStore()
+    let device = DeviceProfile.current
+    switch args[1] {
+    case "list":
+        let recommended = ModelCatalog.recommended(for: device)?.id
+        for model in ModelCatalog.builtIn {
+            let fit = ModelFit.of(model, on: device)
+            let mark = store.isInstalled(model) ? "installed" : ""
+            let star = model.id == recommended ? " (recommended)" : ""
+            print(String(format: "%-22@ %-9@ %6.2f GB  %-11@ %@%@", model.id as NSString, model.tier.rawValue as NSString,
+                         Double(model.sizeBytes) / 1_073_741_824, "\(fit)" as NSString, mark as NSString, star as NSString))
+        }
+    case "download":
+        guard args.count >= 3, let model = ModelCatalog.builtIn.first(where: { $0.id == args[2] }) else {
+            print("error: unknown model id; see chirkut-cli models list")
+            exit(64)
+        }
+        let downloader = ModelDownloader(store: store)
+        downloader.download(model)
+        var lastPercent = -1
+        let started = Date()
+        while true {
+            switch downloader.state(model) {
+            case .downloading(let fraction):
+                let percent = Int(fraction * 100)
+                if percent / 10 != lastPercent / 10 { print("  \(percent)%"); lastPercent = percent }
+            case .verifying:
+                if lastPercent != 101 { print("  verifying sha256…"); lastPercent = 101 }
+            case .installed:
+                print("installed: \(store.installedURL(model).path) in \(Int(Date().timeIntervalSince(started))) s")
+                exit(0)
+            case .failed(let message):
+                print("error: \(message)")
+                exit(1)
+            case .notDownloaded, .paused:
+                break
+            }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+    default:
+        usage()
+    }
+    exit(0)
+}
 
 let settings = option("--settings", in: args).map(expand)
     ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/settings.json")

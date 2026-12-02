@@ -27,7 +27,7 @@ let package = Package(
         // Developer and support tool: hook status, preview, install, uninstall.
         .executableTarget(
             name: "chirkut-cli",
-            dependencies: ["AgentBridge"]
+            dependencies: ["AgentBridge", "Assistant"]
         ),
 
         // The island itself: geometry, the panel, expand and collapse.

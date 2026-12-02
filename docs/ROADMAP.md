@@ -109,7 +109,8 @@ Engines (checked 2026-12-02 on this Mac, Command Line Tools only):
       before install (a mismatch is deleted), delete. Settings groups models into Edge /
       Standard / Large with download, pause, resume, cancel, delete. Edge tier added from the
       user's request and Hugging Face likes: Qwen3.5 0.8B and 2B, MiniCPM5 1B, SmolLM3 3B,
-      Granite 4.2 3B (all Apache-2.0). Live check pending: one real download from Hugging Face
+      Granite 4.2 3B (all Apache-2.0). Live: Qwen3.5 0.8B downloaded from Hugging Face via
+      `chirkut-cli models download` (same downloader), 532,517,120 bytes in 62 s, sha256 verified
 - [ ] 2.5 llama.cpp runtime in an XPC service (a model that runs out of memory never takes the
       island down)
 - [ ] 2.6 Per-job routing (chat, voice later); Ollama when present; island button and global
