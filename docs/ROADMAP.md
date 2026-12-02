@@ -212,6 +212,9 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
 - [x] Cards close the moment their hook process exits (checked every 0.5 s with the peer pid;
       macOS reports POLLHUP for a half-closed Unix socket, so the socket cannot tell)
 - [ ] Live check: answer a card in VS Code; the notch card closes within a second
+- [x] Usage without a terminal: `claude --print` stream-json `initialize` + `get_usage` (no
+      prompt, no tokens; hooks, tools, MCP and saved settings off) every 5 min when the gauges are
+      older than 4 min; verified live on 2.1.334
 
 ## Phase 2: models and the chat panel
 

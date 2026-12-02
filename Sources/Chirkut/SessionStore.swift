@@ -83,6 +83,17 @@ final class SessionStore {
         if tracker != before { publish() }
     }
 
+    func applyUsage(_ reading: ClaudeUsage.Reading) {
+        let before = tracker
+        tracker.applyUsage(reading, at: .now)
+        if tracker != before { publish() }
+    }
+
+    /// True when no reading arrived recently (the status line only comes from terminal sessions).
+    func usageIsStale(olderThan age: TimeInterval) -> Bool {
+        tracker.ratesUpdatedAt.map { Date().timeIntervalSince($0) > age } ?? true
+    }
+
     func prune() {
         let before = tracker
         tracker.prune(at: .now)

@@ -87,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var registryTask: Task<Void, Never>?
     private let media = MediaController()
     private var mediaTask: Task<Void, Never>?
+    private var usageTask: Task<Void, Never>?
     private lazy var meetings = MeetingPresenter(calendar: calendar, notch: notch, attention: attention)
     private var nowPlaying: NowPlaying?
 
@@ -220,6 +221,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         codex.onRefresh = { [weak self] in self?.codexTrustChanged() }
         codex.refresh()
+        // Plan usage when no terminal sends a status line (VS Code sessions): ask Claude directly,
+        // at most every 5 minutes, only when the gauges are older than 4 minutes. No tokens used.
+        usageTask = Task { [sessions] in
+            try? await Task.sleep(for: .seconds(3))
+            while !Task.isCancelled {
+                if sessions.usageIsStale(olderThan: 240), let claude = ClaudeUsage.findExecutable() {
+                    let reading = await Task.detached(priority: .utility) { ClaudeUsage.fetch(executable: claude) }.value
+                    if let reading { sessions.applyUsage(reading) }
+                }
+                try? await Task.sleep(for: .seconds(300))
+            }
+        }
         // First launch: the Get started pane, once.
         if !UserDefaults.standard.bool(forKey: OnboardingView.completedKey) {
             openSettingsWindow(.welcome)
@@ -424,6 +437,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         mediaTask?.cancel()
+        usageTask?.cancel()
         meetings.stop()
         registryTask?.cancel()
         pruneTask?.cancel()

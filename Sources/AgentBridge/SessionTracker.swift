@@ -90,6 +90,15 @@ public struct SessionTracker: Equatable, Sendable {
     /// When Claude Code last reported the windows (they only arrive with its status line).
     public private(set) var ratesUpdatedAt: Date?
 
+    /// A reading taken straight from Claude (`ClaudeUsage`) at `now`. It is the account's state at
+    /// that moment, so an absent window (no five-hour window running) clears the old one.
+    public mutating func applyUsage(_ reading: ClaudeUsage.Reading, at now: Date) {
+        if let updated = ratesUpdatedAt, updated > now { return }
+        fiveHour = reading.fiveHour
+        sevenDay = reading.sevenDay
+        ratesUpdatedAt = now
+    }
+
     /// Puts back windows saved from an earlier run; ones that have already reset are dropped.
     public mutating func restoreRates(fiveHour: RateWindow?, sevenDay: RateWindow?, updatedAt: Date?, now: Date) {
         self.fiveHour = fiveHour.flatMap { $0.resetsAt > now ? $0 : nil }
