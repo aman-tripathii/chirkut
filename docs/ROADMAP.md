@@ -10,12 +10,14 @@ The smallest useful app, and the feature nobody else combines with a local assis
 - [x] 1.2 Island window: notch geometry, pill fallback, hover to open, follows display changes
 - [x] 1.3 Verify Claude Code's hook schema: docs plus the v2.1.326 binary
       ([docs/research/claude-code-hooks.md](research/claude-code-hooks.md)); `HookDecision` encoder
-- [ ] 1.4 Hook server: Unix socket at `SocketLocation`, 0700 dir, 0600 socket, `getpeereid` check,
-      one pending request per connection, timeout, fail open. Close the four live checks at the end
-      of claude-code-hooks.md (no-output fallback, timeout fallback, VS Code and desktop app,
-      multi-select answers)
-- [ ] 1.5 `chirkut-hook`: tiny executable the hooks call; forwards stdin, prints the decision,
-      exits 0 with no output on any failure
+- [x] 1.4 Hook server: Unix socket at `SocketLocation`, 0700 dir (tightened, symlink refused),
+      0600 socket, `getpeereid` check, one pending request per connection, 8 MB cap, 5 s read
+      timeout, 540 s decision timeout, fail open. 14 socket tests; each security check
+      mutation-tested. Wired into the app answering "no decision" until 1.8
+- [x] 1.5 `chirkut-hook`: forwards stdin, prints the reply only if it is a JSON object, refuses a
+      socket directory others can access, 570 s timeout, always exits 0
+- [ ] 1.5a Live checks once 1.6 installs the hook (from claude-code-hooks.md): no-output fallback,
+      timeout fallback, VS Code and desktop app, multi-select answers
 - [ ] 1.6 Hook installer: surgical edit of `~/.claude/settings.json` with backup, marker and
       uninstall (CLAUDE.md rule 5)
 - [ ] 1.7 Session list: state from `UserPromptSubmit`, `Notification`, `Stop`, `SessionEnd`

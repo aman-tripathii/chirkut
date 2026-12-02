@@ -8,6 +8,7 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: [
         .executable(name: "Chirkut", targets: ["Chirkut"]),
+        .executable(name: "chirkut-hook", targets: ["chirkut-hook"]),
     ],
     targets: [
         // The menu-bar app. Composition root only: wires modules together, holds no feature logic.
@@ -16,10 +17,16 @@ let package = Package(
             dependencies: ["NotchShell", "AgentBridge"]
         ),
 
+        // The command agents' hooks run. Tiny, fails open, see Sources/chirkut-hook/main.swift.
+        .executableTarget(
+            name: "chirkut-hook",
+            dependencies: ["AgentBridge"]
+        ),
+
         // The island itself: geometry, the panel, expand and collapse.
         .target(name: "NotchShell"),
 
-        // Coding agents (Claude Code first): hook wire protocol, socket policy, later the server.
+        // Coding agents (Claude Code first): hook wire protocol, socket server and client.
         .target(name: "AgentBridge"),
 
         .testTarget(name: "NotchShellTests", dependencies: ["NotchShell"]),
