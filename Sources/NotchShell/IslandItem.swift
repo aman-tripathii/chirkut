@@ -28,13 +28,19 @@ public struct IslandItem: Identifiable, Equatable, Sendable {
     public let steps: [String]
     /// The first line of the agent's last answer, once it finished.
     public let answer: String?
+    /// Whether the island may interrupt it (working, in iTerm or tmux).
+    public let canStop: Bool
+    /// Whether the island may type /compact into it (idle or done, in a terminal).
+    public let canCompact: Bool
 
     public init(
         id: String, title: String, detail: String?, status: Status, since: Date, trailing: String? = nil,
         iconBundleID: String? = nil, canReply: Bool = false, diff: IslandDiff? = nil, steps: [String] = [],
-        answer: String? = nil
+        answer: String? = nil, canStop: Bool = false, canCompact: Bool = false
     ) {
         self.answer = answer
+        self.canStop = canStop
+        self.canCompact = canCompact
         self.diff = diff
         self.steps = steps
         self.id = id

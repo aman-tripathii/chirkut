@@ -71,6 +71,25 @@ enum TerminalController {
         }
     }
 
+    /// Interrupts the agent's current turn: one Escape, as if pressed in the terminal.
+    static func interrupt(_ origin: HookOrigin?) -> Result<Void, ReplyError> {
+        let target = target(for: origin)
+        switch target {
+        case .iTerm:
+            guard let script = TerminalScripts.interruptScript(target) else { return .failure(.unsupported) }
+            switch run(script) {
+            case "true": return .success(())
+            case "false": return .failure(.notFound)
+            default: return .failure(.failed("iTerm did not answer (is Automation allowed in System Settings?)"))
+            }
+        case .tmux(let tty, _):
+            guard let pane = tmuxPane(tty: tty) else { return .failure(.notFound) }
+            return tmux(["send-keys", "-t", pane, "Escape"]) != nil ? .success(()) : .failure(.failed("tmux refused the key"))
+        case .terminal, .appOnly, .unknown:
+            return .failure(.unsupported)
+        }
+    }
+
     // MARK: - Running things
 
     /// Runs AppleScript; returns its string result, or nil on error.

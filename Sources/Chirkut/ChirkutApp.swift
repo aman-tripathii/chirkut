@@ -139,6 +139,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .failure(let error): return error.errorDescription
             }
         }
+        notch.onItemStop = { [sessions, notch] sessionID in
+            switch TerminalController.interrupt(sessions.origin(of: sessionID)) {
+            case .success: notch.flash("Stopped")
+            case .failure(let error): notch.flash(error.errorDescription ?? "Could not stop it")
+            }
+        }
+        notch.onItemCompact = { [sessions, notch] sessionID in
+            notch.stepAside()
+            switch TerminalController.reply("/compact", to: sessions.origin(of: sessionID)) {
+            case .success: break
+            case .failure(let error): notch.flash(error.errorDescription ?? "Could not compact it")
+            }
+        }
         approvals.onChange = { [notch, approvals] in
             notch.setPrompts(approvals.pending.map { ApprovalPresenter.prompt(for: $0, waitLimit: approvals.waitLimit) })
             notch.setBulkAllow(ApprovalPresenter.bulkAllow(for: approvals.pending))

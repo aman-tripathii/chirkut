@@ -161,7 +161,9 @@ Batch C:
 - [x] "Allow all", two steps: "Review N safe requests" lists exactly what would run (frozen
       when opened), "Allow N" sends it; risky (RiskClassifier), long, questions and plans stay
       for one-by-one review; every use logged (count and tools public, commands private)
-- [ ] Stop and Compact buttons (Escape / `/compact` through the reply path)
+- [x] Stop (one Escape, iTerm and tmux; Terminal.app's scripting cannot send a lone key) on
+      working rows; Compact (`/compact`, second press confirms) on idle or finished rows
+- [ ] Live check: Stop in iTerm or tmux, Compact in Terminal/iTerm (first use asks for Automation)
 - [ ] Subagent rows; group sessions by project or agent
 - [ ] New session from the notch (recent projects, `claude "<prompt>"` in the terminal), with
       its own git worktree (`claude --worktree`) and safe commands pre-allowed from the project's

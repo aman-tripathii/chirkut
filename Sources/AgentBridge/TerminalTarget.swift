@@ -21,6 +21,15 @@ public enum TerminalTarget: Equatable, Sendable {
     public static let iTermBundleID = "com.googlecode.iterm2"
 
     /// True when Chirkut can deliver a typed reply.
+    /// Whether a lone Escape (Claude Code's and Codex's interrupt) can be sent. Terminal.app's
+    /// scripting only types whole lines with Return, so it cannot.
+    public var acceptsInterrupt: Bool {
+        switch self {
+        case .iTerm, .tmux: true
+        case .terminal, .appOnly, .unknown: false
+        }
+    }
+
     public var acceptsReplies: Bool {
         switch self {
         case .terminal, .iTerm, .tmux: true
@@ -112,6 +121,26 @@ public enum TerminalScripts {
         case .tmux, .appOnly, .unknown:
             return nil
         }
+    }
+
+    /// AppleScript that sends one Escape, without Return, to the iTerm session on `tty`.
+    public static func interruptScript(_ target: TerminalTarget) -> String? {
+        guard case .iTerm(let tty) = target else { return nil }
+        return """
+        tell application "iTerm2"
+            repeat with w in windows
+                repeat with t in tabs of w
+                    repeat with s in sessions of t
+                        if tty of s is \(quote(tty)) then
+                            tell s to write text (character id 27) newline no
+                            return true
+                        end if
+                    end repeat
+                end repeat
+            end repeat
+        end tell
+        return false
+        """
     }
 
     /// AppleScript that types `text` and presses Return in the tab or session on `tty`.

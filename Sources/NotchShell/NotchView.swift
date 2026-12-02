@@ -27,6 +27,8 @@ struct NotchView: View {
     let onMediaAction: (IslandMedia.Action) -> Void
     let onBannerAction: (String) -> Void
     let onBulkReview: () -> Void
+    let onItemStop: (String) -> Void
+    let onItemCompact: (String) -> Void
     let onBulkConfirm: () -> Void
 
     private var isExpanded: Bool { state.mode == .expanded }
@@ -210,7 +212,8 @@ struct NotchView: View {
         } else {
             VStack(spacing: 0) {
                 ForEach(state.items.prefix(NotchController.maxVisibleRows)) { item in
-                    ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onDiff: onItemDiff, onHover: onItemHover)
+                    ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onDiff: onItemDiff, onHover: onItemHover,
+                            compactArmed: state.compactArmedID == item.id, onStop: onItemStop, onCompact: onItemCompact)
                         .frame(height: NotchController.rowHeight)
                     if state.replyingItemID == item.id {
                         replyComposer(for: item)
@@ -361,6 +364,9 @@ private struct ItemRow: View {
     let onReply: (String) -> Void
     let onDiff: (String) -> Void
     let onHover: (String, Bool) -> Void
+    var compactArmed = false
+    var onStop: (String) -> Void = { _ in }
+    var onCompact: (String) -> Void = { _ in }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -390,6 +396,40 @@ private struct ItemRow: View {
                 .buttonStyle(PressScaleStyle())
                 .help("Show the latest change")
                 .accessibilityIdentifier("notch-diff-\(item.id)")
+            }
+            if item.canStop {
+                Button { onStop(item.id) } label: {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white.opacity(isHovered ? 0.9 : 0.45))
+                        .frame(width: 24, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .help("Stop this turn (Escape in its terminal)")
+                .accessibilityLabel("Stop")
+                .accessibilityIdentifier("notch-stop-\(item.id)")
+            }
+            if item.canCompact {
+                Button { onCompact(item.id) } label: {
+                    Group {
+                        if compactArmed {
+                            Text("Compact?").font(.system(size: 10, weight: .semibold)).foregroundStyle(.black)
+                                .padding(.horizontal, 7).padding(.vertical, 2)
+                                .background(Capsule().fill(.white))
+                        } else {
+                            Image(systemName: "arrow.down.right.and.arrow.up.left")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white.opacity(isHovered ? 0.9 : 0.45))
+                                .frame(width: 24, height: 22)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .help(compactArmed ? "Press again to send /compact" : "Compact the conversation (/compact)")
+                .accessibilityLabel(compactArmed ? "Confirm compact" : "Compact")
+                .accessibilityIdentifier("notch-compact-\(item.id)")
             }
             if item.canReply {
                 Button { onReply(item.id) } label: {

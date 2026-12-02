@@ -49,6 +49,8 @@ public final class NotchState {
     public internal(set) var diffItemID: String?
     /// A short note shown at the top of the open island ("Answered in VS Code").
     public internal(set) var note: String?
+    /// The row whose Compact button was pressed once and now asks to confirm.
+    public internal(set) var compactArmedID: String?
     /// Safe requests that can be allowed together, and whether their review list is open.
     public internal(set) var bulkAllow: IslandBulkAllow?
     public internal(set) var bulkReviewOpen = false
@@ -108,6 +110,34 @@ public final class NotchController {
     public var onOpenFile: ((String) -> Void)?
     private var noteTask: Task<Void, Never>?
     private var bannerTask: Task<Void, Never>?
+    /// Interrupt a working session (Escape in its terminal).
+    public var onItemStop: ((String) -> Void)?
+    /// Type /compact into an idle session; the second press within a few seconds sends it.
+    public var onItemCompact: ((String) -> Void)?
+    private var compactTask: Task<Void, Never>?
+
+    func pressStop(itemID: String) {
+        guard state.items.first(where: { $0.id == itemID })?.canStop == true else { return }
+        onItemStop?(itemID)
+    }
+
+    func pressCompact(itemID: String) {
+        guard state.items.first(where: { $0.id == itemID })?.canCompact == true else { return }
+        if state.compactArmedID == itemID {
+            state.compactArmedID = nil
+            compactTask?.cancel()
+            onItemCompact?(itemID)
+            return
+        }
+        state.compactArmedID = itemID
+        compactTask?.cancel()
+        compactTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled, self?.state.compactArmedID == itemID else { return }
+            self?.state.compactArmedID = nil
+        }
+    }
+
     /// Called with the prompt ids the user allowed together from the review list.
     public var onBulkAllow: (([String]) -> Void)?
 
@@ -516,6 +546,8 @@ public final class NotchController {
                 onMediaAction: { [weak self] action in self?.onMediaAction?(action) },
                 onBannerAction: { [weak self] actionID in self?.pressBanner(actionID) },
                 onBulkReview: { [weak self] in self?.toggleBulkReview() },
+                onItemStop: { [weak self] id in self?.pressStop(itemID: id) },
+                onItemCompact: { [weak self] id in self?.pressCompact(itemID: id) },
                 onBulkConfirm: { [weak self] in self?.confirmBulkAllow() }
             )
             panel.contentView = NSHostingView(rootView: root)

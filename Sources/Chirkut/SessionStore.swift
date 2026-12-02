@@ -131,7 +131,11 @@ final class SessionStore {
             canReply: target.acceptsReplies && !session.state.needsUser,
             diff: session.lastDiff.map(islandDiff),
             steps: session.steps,
-            answer: session.state == .done ? session.lastAnswer : nil
+            answer: session.state == .done ? session.lastAnswer : nil,
+            // Stop only mid-turn (Escape during a dialog would answer it); Compact only between
+            // turns, where typed text cannot land in a dialog.
+            canStop: session.state == .working && target.acceptsInterrupt,
+            canCompact: target.acceptsReplies && (session.state == .idle || session.state == .done)
         )
     }
 
