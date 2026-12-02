@@ -84,7 +84,9 @@ The smallest useful app, and the feature nobody else combines with a local assis
 
 The owner's direction: Phase 1 matches coucou (Louis-CFM/coucou, MIT code; its names, character,
 icons and sounds are reserved and never copied) in coding-agent features, UI/UX and behaviour.
-Source study 2026-12-02 against coucou 0.9.1 (`30109a3`); OpenBar agent study pending.
+Source studies 2026-12-02: coucou 0.9.1 (`30109a3`), and OpenBar (GPL-3.0: ideas only, never
+code). OpenBar's claim that multi-select answers must be a list was checked against Claude Code
+v2.1.326's schema, which turns a list into a comma-joined string: Chirkut's form is valid.
 Where Chirkut is already ahead, keep it: approvals for terminal sessions on by default,
 pid-based dead-session detection (10 s vs coucou's 12 h silence), per-session cost.
 coucou claims that its code does not deliver, so do not copy the claim: exact-tab jump (it is
@@ -99,6 +101,16 @@ Batch A (done):
 - [x] No finish sound when the session's app is already in front
 
 Batch B (next, by visibility):
+- [ ] Reply into the session: type (later speak) a message from the notch; delivered into the
+      exact terminal tab (Terminal / iTerm by tty via AppleScript, tmux paste-buffer), never
+      while a dialog is waiting (keys would answer it). From OpenBar's idea; coucou lacks it
+- [ ] Exact tab jump (Terminal / iTerm by tty, tmux pane): coucou stops at the app
+- [ ] Plan approval into a mode: allow with `updatedPermissions [{type: setMode}]`, offering the
+      modes Claude Code itself would (accept edits / auto / manual)
+- [ ] Release a card as soon as the terminal answers it: watch `~/.claude/sessions/<pid>.json`
+      leaving `waiting`, not only PostToolUse / Stop
+- [ ] Inspection gate: Allow stays disabled until the full command is visible; control
+      characters shown, not hidden
 - [ ] Live diff card: tap an edit step to see hunks with +/- colour, open in editor
 - [ ] Question card: free-text "Other…" answer, digit-key shortcuts, up to 4 questions with Next
 - [ ] "Handled in VS Code" note when a card is answered elsewhere
@@ -107,16 +119,24 @@ Batch B (next, by visibility):
 - [ ] Island feel: auto-open on alerts with a countdown bar, fold after 15 s, card colour by
       kind (amber approval, cyan question, red error, green finished), spring motion
 - [ ] Hook update detection: "Update hooks" when the installed hooks are older
+- [ ] Context ring per session (transcript usage against the model's window)
+- [ ] Unanswered-wait reminder; quiet hours; mute a session or folder
+- [ ] Sessions started with `--dangerously-skip-permissions` pass through without a card
 
 Batch C:
-- [ ] Codex (hooks.json + app-server limits), then Gemini CLI, Antigravity, Copilot CLI,
-      OpenCode through one `--agent` tag on chirkut-hook
-- [ ] New session from the notch (recent projects, `claude "<prompt>"` in the terminal)
+- [ ] Codex through its app-server control socket (approve, answer questions, reply; hooks
+      cannot answer questions), then Gemini CLI, Antigravity, Copilot CLI, OpenCode through one
+      `--agent` tag on chirkut-hook
+- [ ] Permission queue with a risk-gated "Allow all" (reuses RiskClassifier), every use logged
+- [ ] Stop and Compact buttons (Escape / `/compact` through the reply path)
+- [ ] Subagent rows; group sessions by project or agent
+- [ ] New session from the notch (recent projects, `claude "<prompt>"` in the terminal), with
+      its own git worktree (`claude --worktree`) and safe commands pre-allowed from the project's
+      package.json / Cargo.toml
 - [ ] Drop a file on a session (paste its path into that terminal; needs Accessibility)
 - [ ] Remote sessions over SSH (socket path override + `ssh -R`)
 - [ ] Weekly recap (time, sessions, lines, approvals)
 - [ ] Onboarding with a pretend approval card
-- [ ] Exact terminal-tab jump (iTerm / Terminal by tty), which coucou does not have
 - [ ] Later: session memory and search (`claude --resume` list first), background repo agents
 
 ## Phase 2: models and the chat panel
