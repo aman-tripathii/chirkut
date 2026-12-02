@@ -8,6 +8,8 @@ final class AttentionPresenter {
     static let soundsKey = "attention.soundsEnabled"
     /// No two sounds closer than this, so a burst of events chimes once.
     static let soundCooldown: TimeInterval = 2
+    /// A finish banner stays this long on hover after its peek.
+    static let finishBannerLife: TimeInterval = 20
 
     private let notch: NotchController
     private var lastSound: Date = .distantPast
@@ -32,7 +34,13 @@ final class AttentionPresenter {
         } else if !unseenFinishes.isEmpty {
             play("Pop")
         }
-        if !attention.finished.isEmpty {
+        // A finish you did not see gets a banner (Open, Reply); one you watched happen only peeks.
+        // A meeting banner is never pushed aside by a finish.
+        let meetingShowing = notch.state.banner.map { $0.finishedItemID == nil } ?? false
+        if !unseenFinishes.isEmpty, !meetingShowing,
+           let banner = IslandBanner.finished(unseenFinishes, until: Date().addingTimeInterval(Self.finishBannerLife)) {
+            notch.showBanner(banner, peek: .seconds(5))
+        } else if !attention.finished.isEmpty {
             notch.peek(for: .seconds(3))
         }
     }

@@ -26,11 +26,15 @@ public struct IslandItem: Identifiable, Equatable, Sendable {
     public let diff: IslandDiff?
     /// What it did lately, oldest first ("Read Auth.swift", "Ran npm test"), for the checklist.
     public let steps: [String]
+    /// The first line of the agent's last answer, once it finished.
+    public let answer: String?
 
     public init(
         id: String, title: String, detail: String?, status: Status, since: Date, trailing: String? = nil,
-        iconBundleID: String? = nil, canReply: Bool = false, diff: IslandDiff? = nil, steps: [String] = []
+        iconBundleID: String? = nil, canReply: Bool = false, diff: IslandDiff? = nil, steps: [String] = [],
+        answer: String? = nil
     ) {
+        self.answer = answer
         self.diff = diff
         self.steps = steps
         self.id = id

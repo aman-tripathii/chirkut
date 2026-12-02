@@ -178,7 +178,8 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
       events hidden; asks for access in the tab, links to Privacy Settings when denied
 - [x] Meeting peek: a banner over any tab (title, "In 4 min", Calendar and Join), a sound, once
       per event, up to 2 min late after sleep; lead time in Settings > Calendar (default 5 min)
-- [ ] Reuse the banner for "Claude finished" 
+- [x] "Finished" banner: a session you were not watching shows its answer's first line with Open
+      and Reply; several at once share one banner; never replaces a meeting banner
 - [x] Settings window (sidebar: General, Coding agents, Assistant, On-device models, Island,
       About); the notch's Settings tab keeps only on-the-go switches and "All settings…"
 - [x] Hide tabs from the Island pane; remembered across launches

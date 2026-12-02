@@ -41,4 +41,28 @@ struct IslandBannerTests {
         controller.dismissBanner()
         #expect(controller.state.banner == nil)
     }
+
+    private func done(_ id: String, canReply: Bool = true, answer: String? = "Fixed the redirect loop.") -> IslandItem {
+        IslandItem(id: id, title: id, detail: nil, status: .done, since: Date(), canReply: canReply, answer: answer)
+    }
+
+    @Test("One finish: its answer, Open, and Reply when typing works")
+    func finishedOne() throws {
+        let banner = try #require(IslandBanner.finished([done("sakama")], until: Date()))
+        #expect(banner.title == "sakama finished")
+        #expect(banner.subtitle == "Fixed the redirect loop.")
+        #expect(banner.actions.map(\.id) == [IslandBanner.openAction, IslandBanner.replyAction])
+        #expect(banner.finishedItemID == "sakama")
+        let noReply = try #require(IslandBanner.finished([done("x", canReply: false, answer: nil)], until: Date()))
+        #expect(noReply.actions.map(\.id) == [IslandBanner.openAction])
+        #expect(noReply.subtitle == "Ready for your next prompt")
+    }
+
+    @Test("Several finishes share one banner; a meeting banner has no session")
+    func finishedMany() throws {
+        let banner = try #require(IslandBanner.finished([done("a"), done("b")], until: Date()))
+        #expect(banner.title == "2 sessions finished")
+        #expect(IslandBanner.finished([], until: Date()) == nil)
+        #expect(self.banner().finishedItemID == nil)
+    }
 }

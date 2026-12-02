@@ -697,7 +697,7 @@ private struct BannerRow: View {
         switch banner.tint {
         case .neutral: .white.opacity(0.7)
         case .soon: .orange
-        case .now: .green
+        case .now, .done: .green
         }
     }
 

@@ -183,7 +183,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.setTabContent(.settings, AnyView(IslandSettingsView(app: self)))
         notch.setTabContent(.calendar, AnyView(CalendarTab(store: calendar)))
         notch.onBannerAction = { [weak self] bannerID, actionID in
-            self?.meetings.handle(bannerID: bannerID, actionID: actionID)
+            guard let self, !self.meetings.handle(bannerID: bannerID, actionID: actionID) else { return }
+            guard let itemID = IslandBanner.finishedItemID(bannerID: bannerID) else { return }
+            switch actionID {
+            case IslandBanner.replyAction:
+                self.notch.selectTab(.agents)
+                self.notch.startReply(itemID: itemID)
+            case IslandBanner.openAction:
+                TerminalController.focus(self.sessions.origin(of: itemID))
+            default:
+                break
+            }
         }
         meetings.start()
         UserDefaults.standard.register(defaults: [Self.shortcutsKey: true])

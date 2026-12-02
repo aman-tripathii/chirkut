@@ -101,7 +101,8 @@ final class SessionStore {
             iconBundleID: AttentionPresenter.app(for: session.origin)?.bundleIdentifier,
             canReply: target.acceptsReplies && !session.state.needsUser,
             diff: session.lastDiff.map(islandDiff),
-            steps: session.steps
+            steps: session.steps,
+            answer: session.state == .done ? session.lastAnswer : nil
         )
     }
 
