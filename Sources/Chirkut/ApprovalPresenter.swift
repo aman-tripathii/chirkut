@@ -84,7 +84,7 @@ enum ApprovalPresenter {
 
     /// The resolution for an action on a pending request.
     static func resolution(
-        for actionID: String, selections: [[Int]], pending: ApprovalQueue.Pending
+        for actionID: String, selections: [[Int]], custom: [Int: String] = [:], pending: ApprovalQueue.Pending
     ) -> Resolution {
         guard let action = PromptAction(rawValue: actionID) else { return .ignore }
         let envelope = pending.envelope
@@ -98,7 +98,7 @@ enum ApprovalPresenter {
         case .deny:
             return .decide(ApprovalChoice.deny.decision(for: envelope))
         case .answer:
-            guard let decision = AgentQuestionSet(envelope)?.decision(for: envelope, selections: selections) else {
+            guard let decision = AgentQuestionSet(envelope)?.decision(for: envelope, selections: selections, custom: custom) else {
                 return .ignore
             }
             return .decide(decision)

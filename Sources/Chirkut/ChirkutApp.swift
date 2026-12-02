@@ -71,7 +71,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var chatStore = ChatStore(provider: providers.makeProvider())
     lazy var chat = ChatWindowController(store: chatStore, providers: providers)
     lazy var settingsWindow = SettingsWindowController(settings: providers)
-    private let replyWindow = ReplyWindowController()
     private let approvals = ApprovalQueue()
     let claudeCode = ClaudeCodeConnection()
     private var pruneTask: Task<Void, Never>?
@@ -115,15 +114,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.onItemTap = { [sessions] sessionID in
             TerminalController.focus(sessions.origin(of: sessionID))
         }
-        notch.onItemReply = { [sessions, replyWindow] sessionID in
-            let title = sessions.tracker.sessions[sessionID]?.projectName ?? "this session"
-            replyWindow.show(sessionID: sessionID, title: title)
-        }
-        replyWindow.onSend = { [sessions] sessionID, text in
-            // Re-check at send time: a dialog may have opened since the panel did.
+        notch.onReplySend = { [sessions, notch] sessionID, text in
+            // Re-check at send time: a dialog may have opened since the field did.
             if sessions.tracker.sessions[sessionID]?.state.needsUser == true {
                 return "The agent is waiting on a question or approval. Answer that first."
             }
+            // The first reply to a terminal app makes macOS ask for Automation permission.
+            notch.stepAside()
             switch TerminalController.reply(text, to: sessions.origin(of: sessionID)) {
             case .success: return nil
             case .failure(let error): return error.errorDescription
@@ -132,11 +129,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         approvals.onChange = { [notch, approvals] in
             notch.setPrompts(approvals.pending.map(ApprovalPresenter.prompt))
         }
-        notch.onPromptAction = { [approvals, sessions] promptID, actionID, selections in
+        notch.onPromptAction = { [approvals, sessions] promptID, actionID, selections, custom in
             guard let id = UUID(uuidString: promptID),
                   let pending = approvals.pending.first(where: { $0.id == id }),
                   case .decide(let decision) = ApprovalPresenter.resolution(
-                      for: actionID, selections: selections, pending: pending
+                      for: actionID, selections: selections, custom: custom, pending: pending
                   )
             else { return }
             approvals.resolve(id, with: decision)

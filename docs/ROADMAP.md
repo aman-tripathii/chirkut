@@ -120,12 +120,15 @@ Batch B (next, by visibility):
 - [x] Inspection gate: a command over 6 lines or 360 characters shows "Show all to approve";
       Allow and Always stay disabled until it is opened. Control characters render as visible
       symbols (␛, ␇, ␡)
-- [ ] Keyable non-activating island (`canBecomeKey` + `.nonactivatingPanel`, the Spotlight trick;
-      from OpenNotch, MIT): type replies and "Other…" answers inside the island
-- [ ] Step aside for macOS permission dialogs so an Automation prompt never hides under the
-      island (OpenNotch's `yieldForSystemPrompt`, MIT)
+- [x] Keyable non-activating island (`canBecomeKey` + `becomesKeyOnlyIfNeeded` +
+      `.nonactivatingPanel`; from OpenNotch, MIT): replies are typed in a field under the
+      session's row inside the island (the separate reply window is gone)
+- [x] Step aside for macOS permission dialogs: before a reply is scripted, the island drops
+      behind ordinary windows for 8 s (OpenNotch's `yieldForSystemPrompt` idea)
 - [ ] Live diff card: tap an edit step to see hunks with +/- colour, open in editor
-- [ ] Question card: free-text "Other…" answer, digit-key shortcuts, up to 4 questions with Next
+- [x] Question card: an "Other…" chip per question opens a typed answer, which wins for that
+      question; a single question submits on Enter
+- [ ] Question card: digit-key shortcuts
 - [ ] "Handled in VS Code" note when a card is answered elsewhere
 - [ ] Global shortcuts: jump to the waiting card, jump to terminal, switch session, mute
 - [ ] Island feel: auto-open on alerts with a countdown bar, fold after 15 s, card colour by

@@ -21,8 +21,12 @@ final class NotchPanel: NSPanel {
         isMovable = false
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
+        becomesKeyOnlyIfNeeded = true
     }
 
-    override var canBecomeKey: Bool { false }
+    /// Key only when a text field inside is clicked (`becomesKeyOnlyIfNeeded`), and never
+    /// activating Chirkut (`.nonactivatingPanel`): typing in the island without pulling the user
+    /// out of their app. The Spotlight arrangement, as OpenNotch (MIT) uses it.
+    override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }

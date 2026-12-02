@@ -109,9 +109,13 @@ public struct IslandPrompt: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// True when every group has at least one selected option.
-    public func isComplete(_ selections: [[Int]]) -> Bool {
-        selections.count == choices.count && selections.allSatisfy { !$0.isEmpty }
+    /// True when every group has a selected option or a typed "Other" answer.
+    public func isComplete(_ selections: [[Int]], custom: [Int: String] = [:]) -> Bool {
+        choices.indices.allSatisfy { group in
+            let picked = selections.indices.contains(group) && !selections[group].isEmpty
+            let typed = !(custom[group] ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+            return picked || typed
+        }
     }
 
     /// The selections after tapping `option` in `group`: single-choice replaces, multi toggles.

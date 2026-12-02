@@ -13,6 +13,12 @@ struct NotchView: View {
     let onPick: (String, Int, Int) -> Void
     let onItemTap: (String) -> Void
     let onItemReply: (String) -> Void
+    let onReplyText: (String) -> Void
+    let onReplySend: () -> Void
+    let onReplyCancel: () -> Void
+    let onOpenOther: (String, Int) -> Void
+    let onOtherText: (String, Int, String) -> Void
+    let onOtherSubmit: (String) -> Void
     let onItemHover: (String, Bool) -> Void
     let onMediaAction: (IslandMedia.Action) -> Void
 
@@ -93,6 +99,43 @@ struct NotchView: View {
         .accessibilityIdentifier("notch-compact-media")
     }
 
+    /// The inline reply field under a session's row. Enter sends, Esc cancels.
+    private func replyComposer(for item: IslandItem) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: "arrowshape.turn.up.left.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.5))
+                IslandTextField(
+                    placeholder: "Reply to \(item.title), Enter to send",
+                    text: state.replyText,
+                    onChange: onReplyText,
+                    onSubmit: onReplySend,
+                    onCancel: onReplyCancel
+                )
+                .frame(height: 20)
+                Button("Send", action: onReplySend)
+                    .buttonStyle(PressScaleStyle())
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 10).padding(.vertical, 3)
+                    .background(Capsule().fill(.white))
+                    .accessibilityIdentifier("reply-send")
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.08)))
+            if let error = state.replyError {
+                Text(error)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                    .accessibilityIdentifier("reply-error")
+            }
+        }
+        .frame(height: NotchController.replyRowHeight)
+        .accessibilityIdentifier("reply-composer")
+    }
+
     // MARK: - Expanded
 
     @ViewBuilder
@@ -106,12 +149,18 @@ struct NotchView: View {
                     waitingCount: state.prompts.count - 1,
                     onAction: onAction,
                     onShowInFull: onShowInFull,
-                    onPick: onPick
+                    onPick: onPick,
+                    otherOpenGroup: state.otherOpen[prompt.id],
+                    customAnswers: state.customAnswers[prompt.id] ?? [:],
+                    onOpenOther: onOpenOther,
+                    onOtherText: onOtherText,
+                    onOtherSubmit: onOtherSubmit
                 )
                 .frame(height: prompt.height(shownInFull: state.isShownInFull(prompt)))
                 ForEach(state.items.prefix(NotchController.maxRowsBesidePrompt)) { item in
                     ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onHover: onItemHover)
                         .frame(height: NotchController.rowHeight)
+                    if state.replyingItemID == item.id { replyComposer(for: item) }
                 }
             }
         } else if state.items.isEmpty && state.media != nil {
@@ -126,6 +175,7 @@ struct NotchView: View {
                 ForEach(state.items.prefix(NotchController.maxVisibleRows)) { item in
                     ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onHover: onItemHover)
                         .frame(height: NotchController.rowHeight)
+                    if state.replyingItemID == item.id { replyComposer(for: item) }
                 }
             }
         }
@@ -353,6 +403,11 @@ private struct PromptCard: View {
     let onAction: (String, String) -> Void
     let onShowInFull: (String) -> Void
     let onPick: (String, Int, Int) -> Void
+    let otherOpenGroup: Int?
+    let customAnswers: [Int: String]
+    let onOpenOther: (String, Int) -> Void
+    let onOtherText: (String, Int, String) -> Void
+    let onOtherSubmit: (String) -> Void
 
     private var gated: Bool { prompt.gatedUntilShown && !shownInFull }
 
@@ -434,6 +489,23 @@ private struct PromptCard: View {
                             }
                             .accessibilityIdentifier("prompt-option-\(groupIndex)-\(optionIndex)")
                         }
+                        chip(.init(label: "Other…", detail: "Type your own answer"),
+                             selected: otherOpenGroup == groupIndex || !(customAnswers[groupIndex] ?? "").isEmpty) {
+                            onOpenOther(prompt.id, groupIndex)
+                        }
+                        .accessibilityIdentifier("prompt-other-\(groupIndex)")
+                    }
+                    if otherOpenGroup == groupIndex {
+                        IslandTextField(
+                            placeholder: "Your answer",
+                            text: customAnswers[groupIndex] ?? "",
+                            onChange: { onOtherText(prompt.id, groupIndex, $0) },
+                            onSubmit: { onOtherSubmit(prompt.id) },
+                            onCancel: { onOtherText(prompt.id, groupIndex, "") }
+                        )
+                        .frame(height: 20)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(.white.opacity(0.08)))
                     }
                 }
             }
@@ -485,7 +557,7 @@ private struct PromptCard: View {
     }
 
     private func button(_ action: IslandPrompt.Action) -> some View {
-        let enabled = (!action.needsCompleteSelection || prompt.isComplete(selections))
+        let enabled = (!action.needsCompleteSelection || prompt.isComplete(selections, custom: customAnswers))
             && !(action.needsFullView && gated)
         return Button {
             onAction(prompt.id, action.id)

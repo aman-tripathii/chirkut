@@ -27,6 +27,13 @@ public final class NotchState {
     public internal(set) var hoveredItemID: String?
     /// Prompts whose long body the user opened in full.
     public internal(set) var shownInFull: Set<String> = []
+    /// The row whose inline reply field is open, its text, and the last send error.
+    public internal(set) var replyingItemID: String?
+    public internal(set) var replyText = ""
+    public internal(set) var replyError: String?
+    /// Typed "Other" answers per prompt: group index -> text; and which group's field is open.
+    public internal(set) var customAnswers: [String: [Int: String]] = [:]
+    public internal(set) var otherOpen: [String: Int] = [:]
 
     func isShownInFull(_ prompt: IslandPrompt) -> Bool { shownInFull.contains(prompt.id) }
 
@@ -49,14 +56,15 @@ public final class NotchController {
     static let maxRowsBesidePrompt = 2
     static let gaugeRowHeight: CGFloat = 26
     static let mediaRowHeight: CGFloat = 46
+    static let replyRowHeight: CGFloat = 52
 
     public let state = NotchState()
-    /// Called with (prompt id, action id, selections) when the user acts on a prompt.
-    public var onPromptAction: ((String, String, [[Int]]) -> Void)?
+    /// Called with (prompt id, action id, selections, typed "Other" answers by group).
+    public var onPromptAction: ((String, String, [[Int]], [Int: String]) -> Void)?
     /// Called with an item id when the user clicks its row.
     public var onItemTap: ((String) -> Void)?
-    /// Called with an item id when the user presses its reply button.
-    public var onItemReply: ((String) -> Void)?
+    /// Sends an inline reply: (item id, text) -> an error to show, or nil when it went through.
+    public var onReplySend: ((String, String) -> String?)?
     /// Called when the user presses a media button.
     public var onMediaAction: ((IslandMedia.Action) -> Void)?
 
@@ -122,6 +130,8 @@ public final class NotchController {
         let live = Set(prompts.map(\.id))
         state.selections = state.selections.filter { live.contains($0.key) }
         state.shownInFull = state.shownInFull.intersection(live)
+        state.customAnswers = state.customAnswers.filter { live.contains($0.key) }
+        state.otherOpen = state.otherOpen.filter { live.contains($0.key) }
         refreshMode()
     }
 
@@ -132,7 +142,69 @@ public final class NotchController {
         let updated = prompt.toggling(state.selection(for: prompt), group: group, option: option)
         state.selections[promptID] = updated
         if let action = prompt.actionOnPick, prompt.isComplete(updated) {
-            onPromptAction?(promptID, action, updated)
+            onPromptAction?(promptID, action, updated, state.customAnswers[promptID] ?? [:])
+        }
+    }
+
+    // MARK: Inline reply
+
+    func startReply(itemID: String) {
+        state.replyingItemID = itemID
+        state.replyText = ""
+        state.replyError = nil
+        refreshMode()
+    }
+
+    func setReplyText(_ text: String) { state.replyText = text }
+
+    func cancelReply() {
+        state.replyingItemID = nil
+        state.replyError = nil
+        refreshMode()
+    }
+
+    func sendReply() {
+        guard let id = state.replyingItemID else { return }
+        let text = state.replyText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if let error = onReplySend?(id, text) {
+            state.replyError = error
+        } else {
+            cancelReply()
+        }
+    }
+
+    // MARK: "Other" answers
+
+    func openOther(promptID: String, group: Int) {
+        state.otherOpen[promptID] = group
+    }
+
+    func setOther(promptID: String, group: Int, text: String) {
+        state.customAnswers[promptID, default: [:]][group] = text
+    }
+
+    func submitOther(promptID: String) {
+        guard let prompt = state.prompts.first(where: { $0.id == promptID }) else { return }
+        let custom = state.customAnswers[promptID] ?? [:]
+        let selections = state.selection(for: prompt)
+        if let action = prompt.actionOnPick, prompt.isComplete(selections, custom: custom) {
+            onPromptAction?(promptID, action, selections, custom)
+        }
+    }
+
+    /// Drops the island behind ordinary windows for a moment, so a macOS permission prompt (for
+    /// example Automation, the first time Chirkut scripts Terminal) is never hidden under it.
+    /// OpenNotch's `yieldForSystemPrompt` idea (MIT).
+    public func stepAside(for duration: Duration = .seconds(8)) {
+        guard let panel else { return }
+        panel.level = .normal
+        panel.orderBack(nil)
+        Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard let panel = self?.panel else { return }
+            panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+            panel.orderFrontRegardless()
         }
     }
 
@@ -143,7 +215,7 @@ public final class NotchController {
 
     func act(promptID: String, actionID: String) {
         guard let prompt = state.prompts.first(where: { $0.id == promptID }) else { return }
-        onPromptAction?(promptID, actionID, state.selection(for: prompt))
+        onPromptAction?(promptID, actionID, state.selection(for: prompt), state.customAnswers[promptID] ?? [:])
     }
 
     /// Opens the island briefly (for example when a session finishes), then lets it rest again.
@@ -169,7 +241,7 @@ public final class NotchController {
     /// Open while hovered or peeking; resting otherwise. A waiting prompt does not hold it open.
     private func refreshMode() {
         let peeking = peekUntil.map { $0 > Date() } ?? false
-        state.mode = (isHovering || peeking) ? .expanded : .resting
+        state.mode = (isHovering || peeking || state.replyingItemID != nil) ? .expanded : .resting
         applyFrame()
     }
 
@@ -188,7 +260,13 @@ public final class NotchController {
                     self?.pick(promptID: promptID, group: group, option: option)
                 },
                 onItemTap: { [weak self] itemID in self?.onItemTap?(itemID) },
-                onItemReply: { [weak self] itemID in self?.onItemReply?(itemID) },
+                onItemReply: { [weak self] itemID in self?.startReply(itemID: itemID) },
+                onReplyText: { [weak self] text in self?.setReplyText(text) },
+                onReplySend: { [weak self] in self?.sendReply() },
+                onReplyCancel: { [weak self] in self?.cancelReply() },
+                onOpenOther: { [weak self] promptID, group in self?.openOther(promptID: promptID, group: group) },
+                onOtherText: { [weak self] promptID, group, text in self?.setOther(promptID: promptID, group: group, text: text) },
+                onOtherSubmit: { [weak self] promptID in self?.submitOther(promptID: promptID) },
                 onItemHover: { [weak self] itemID, hovering in
                     guard let self else { return }
                     if hovering { self.state.hoveredItemID = itemID }
@@ -207,7 +285,7 @@ public final class NotchController {
     /// item rows alone (one row for the empty message).
     static func expandedSize(
         itemCount: Int, promptHeight: CGFloat? = nil, hasGauges: Bool = false, hasMedia: Bool = false,
-        restingHeight: CGFloat
+        isReplying: Bool = false, restingHeight: CGFloat
     ) -> CGSize {
         var height: CGFloat
         if let promptHeight {
@@ -218,6 +296,7 @@ public final class NotchController {
             height = restingHeight + 14 + rows * rowHeight + 14
         }
         if hasGauges { height += gaugeRowHeight }
+        if isReplying { height += replyRowHeight }
         if hasMedia {
             height += mediaRowHeight
             // With media but no agents, drop the "No agents running." row.
@@ -239,6 +318,7 @@ public final class NotchController {
                 promptHeight: state.prompts.first.map { $0.height(shownInFull: state.isShownInFull($0)) },
                 hasGauges: !state.gauges.isEmpty,
                 hasMedia: state.media != nil,
+                isReplying: state.replyingItemID != nil,
                 restingHeight: geometry.restingFrame.height
             )
             return geometry.expandedFrame(size: size)

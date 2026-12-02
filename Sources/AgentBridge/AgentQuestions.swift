@@ -51,13 +51,18 @@ public struct AgentQuestionSet: Equatable, Sendable {
         questions.count == 1 && !questions[0].allowsMultiple
     }
 
-    /// The answers map for `selections` (option indexes per question), or nil unless every
-    /// question has a valid selection (exactly one for single-choice, at least one for multi).
-    public func answers(for selections: [[Int]]) -> [String: String]? {
-        guard selections.count == questions.count else { return nil }
+    /// The answers map for `selections` (option indexes per question) and typed `custom` answers
+    /// (question index -> text), or nil unless every question is answered: a typed answer wins
+    /// for its question; otherwise exactly one option for single-choice, at least one for multi.
+    public func answers(for selections: [[Int]], custom: [Int: String] = [:]) -> [String: String]? {
         var answers: [String: String] = [:]
-        for (question, picked) in zip(questions, selections) {
-            let indexes = Array(Set(picked)).sorted()
+        for (index, question) in questions.enumerated() {
+            if let typed = custom[index]?.trimmingCharacters(in: .whitespacesAndNewlines), !typed.isEmpty {
+                answers[question.text] = typed
+                continue
+            }
+            guard selections.indices.contains(index) else { return nil }
+            let indexes = Array(Set(selections[index])).sorted()
             guard !indexes.isEmpty,
                   question.allowsMultiple || indexes.count == 1,
                   indexes.allSatisfy({ question.options.indices.contains($0) })
@@ -70,8 +75,8 @@ public struct AgentQuestionSet: Equatable, Sendable {
     /// The hook decision answering the call, or nil when the selection is incomplete. Shaped for
     /// the event that carried it: a PermissionRequest is allowed with the answers as
     /// `updatedInput`; a PreToolUse gets `permissionDecision: allow` with the same input.
-    public func decision(for envelope: HookEnvelope, selections: [[Int]]) -> HookDecision? {
-        guard let answers = answers(for: selections),
+    public func decision(for envelope: HookEnvelope, selections: [[Int]], custom: [Int: String] = [:]) -> HookDecision? {
+        guard let answers = answers(for: selections, custom: custom),
               case .allowToolUse(let input)? = HookDecision.answering(envelope, with: answers)
         else { return nil }
         if envelope.hookEventName == "PermissionRequest" {

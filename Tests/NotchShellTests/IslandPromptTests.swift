@@ -47,6 +47,14 @@ struct IslandPromptTests {
         #expect(p.isComplete([[0], [1, 2]]))
     }
 
+    @Test("A typed Other answer completes its group; blank text does not")
+    func customCompletes() {
+        let p = prompt([single, multi])
+        #expect(p.isComplete([[], [1]], custom: [0: "DuckDB"]))
+        #expect(!p.isComplete([[], [1]], custom: [0: "  "]))
+        #expect(!p.isComplete([[], []], custom: [0: "DuckDB"]))
+    }
+
     @Test("Card height follows the layout and the number of questions")
     func heights() {
         #expect(prompt([single]).height < prompt([single, multi]).height)
