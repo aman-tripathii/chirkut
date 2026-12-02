@@ -35,6 +35,21 @@ public struct HookInstaller: Sendable {
         Registration(event: "SessionEnd", matcher: nil, timeout: 5),
     ]
 
+    /// Codex's hooks (v0.169: same event names and file shape, read from ~/.codex/hooks.json).
+    /// Codex has no Notification event and no question tool to answer, and caps SessionEnd hooks
+    /// at a short timeout, so only the events the island needs.
+    public static let codexRegistrations: [Registration] = [
+        Registration(event: "PermissionRequest", matcher: "*", timeout: 600),
+        Registration(event: "UserPromptSubmit", matcher: nil, timeout: 10),
+        Registration(event: "PostToolUse", matcher: "*", timeout: 10),
+        Registration(event: "Stop", matcher: nil, timeout: 10),
+        Registration(event: "SessionStart", matcher: nil, timeout: 10),
+    ]
+
+    public static func registrations(for agent: AgentKind) -> [Registration] {
+        agent == .codex ? codexRegistrations : registrations
+    }
+
     public enum InstallerError: Error, Equatable, CustomStringConvertible {
         case unparseable(String)
         case rootNotAnObject
@@ -68,6 +83,8 @@ public struct HookInstaller: Sendable {
     }
 
     public let settingsURL: URL
+    /// Which agent's file this is. Claude Code also gets Chirkut's status line; Codex does not.
+    public let agent: AgentKind
     /// Where the user's own status line is kept while Chirkut's replaces it.
     public let statusLineBackupURL: URL
     private let now: @Sendable () -> Date
@@ -76,11 +93,25 @@ public struct HookInstaller: Sendable {
         settingsURL: URL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".claude/settings.json"),
         statusLineBackupURL: URL = StatusLineChain.savedURL(),
+        agent: AgentKind = .claude,
         now: @escaping @Sendable () -> Date = Date.init
     ) {
+        self.agent = agent
         self.settingsURL = settingsURL
         self.statusLineBackupURL = statusLineBackupURL
         self.now = now
+    }
+
+    /// The installer for Codex's `~/.codex/hooks.json` (honours `CODEX_HOME`).
+    public static func codex(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> HookInstaller {
+        let codexHome = ProcessInfo.processInfo.environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
+            ?? home.appendingPathComponent(".codex")
+        return HookInstaller(settingsURL: codexHome.appendingPathComponent("hooks.json"), agent: .codex)
+    }
+
+    /// The command written into the file: Codex's events are tagged so the app can tell them apart.
+    func agentCommand(_ hookCommand: String) -> String {
+        agent == .codex ? "\(hookCommand) --agent codex" : hookCommand
     }
 
     // MARK: - Public API
@@ -95,7 +126,9 @@ public struct HookInstaller: Sendable {
     private func plannedInstall(hookCommand: String) throws -> (change: Change, originalStatusLine: OrderedJSON?) {
         let (before, root) = try load()
         var updated = try Self.removingOurs(from: root)
-        updated = try Self.addingOurs(to: updated, hookCommand: hookCommand)
+        updated = try Self.addingOurs(to: updated, hookCommand: agentCommand(hookCommand),
+                                      registrations: Self.registrations(for: agent))
+        guard agent == .claude else { return (Change(before: before, after: Self.text(updated, like: before)), nil) }
         let (withStatusLine, original) = Self.settingStatusLine(in: updated, hookCommand: hookCommand)
         return (Change(before: before, after: Self.text(withStatusLine, like: before)), original)
     }
@@ -139,7 +172,8 @@ public struct HookInstaller: Sendable {
         let change = try previewUninstall()
         guard change.before != nil else { return nil }
         let backup = try apply(change)
-        try? FileManager.default.removeItem(at: statusLineBackupURL)
+        // The saved status line belongs to Claude Code's file; never drop it for another agent.
+        if agent == .claude { try? FileManager.default.removeItem(at: statusLineBackupURL) }
         return backup
     }
 
@@ -150,10 +184,12 @@ public struct HookInstaller: Sendable {
         } catch {
             return .unreadable(String(describing: error))
         }
-        var missing = Self.registrations.filter { !Self.contains($0, in: root) }.map(\.event)
-        if !Self.statusLineIsOurs(in: root) { missing.append("statusLine") }
+        let wanted = Self.registrations(for: agent)
+        var missing = wanted.filter { !Self.contains($0, in: root) }.map(\.event)
+        let checksStatusLine = agent == .claude
+        if checksStatusLine && !Self.statusLineIsOurs(in: root) { missing.append("statusLine") }
         if missing.isEmpty { return .installed }
-        if missing.count == Self.registrations.count + 1 { return .notInstalled }
+        if missing.count == wanted.count + (checksStatusLine ? 1 : 0) { return .notInstalled }
         return .partial(missing: missing)
     }
 
@@ -325,7 +361,8 @@ public struct HookInstaller: Sendable {
     }
 
     /// Appends one group per registration. Assumes ours were removed first.
-    static func addingOurs(to root: OrderedJSON, hookCommand: String) throws -> OrderedJSON {
+    static func addingOurs(to root: OrderedJSON, hookCommand: String,
+                           registrations: [Registration] = registrations) throws -> OrderedJSON {
         var hooks = root["hooks"] ?? .object([])
         guard case .object = hooks else { throw InstallerError.hooksNotAnObject }
 

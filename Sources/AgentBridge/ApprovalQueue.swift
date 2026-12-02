@@ -106,7 +106,7 @@ public final class ApprovalQueue {
     @discardableResult
     public func answer(_ id: UUID, with choice: ApprovalChoice) -> HookDecision? {
         guard let item = pending.first(where: { $0.id == id }) else { return nil }
-        let decision = choice.decision(for: item.envelope)
+        let decision = choice.decision(for: item.envelope)?.compatible(with: item.envelope.agent)
         finish(id, with: decision)
         return decision
     }
@@ -159,8 +159,10 @@ public final class ApprovalQueue {
 
     private func finish(_ id: UUID, with decision: HookDecision?) {
         guard let continuation = continuations.removeValue(forKey: id) else { return }
+        // The one place every decision passes: reshape it for the agent that asked.
+        let agent = pending.first { $0.id == id }?.envelope.agent ?? .claude
         pending.removeAll { $0.id == id }
         onChange?()
-        continuation.resume(returning: decision)
+        continuation.resume(returning: decision?.compatible(with: agent))
     }
 }

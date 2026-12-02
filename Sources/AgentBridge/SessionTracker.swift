@@ -44,6 +44,8 @@ public struct AgentSession: Equatable, Sendable, Identifiable {
     public let firstSeen: Date
     /// Where the session runs (the latest hook call's parent chain), if known.
     public var origin: HookOrigin?
+    /// Which agent runs it.
+    public var agent: AgentKind = .claude
     /// The session's title (SessionStart `session_title` or status-line `session_name`).
     public var title: String?
     /// The latest prompt's first line, shortened. Shown on screen only; never logged or stored.
@@ -113,6 +115,7 @@ public struct SessionTracker: Equatable, Sendable {
         )
         if let cwd = event.cwd { session.cwd = cwd }
         if let origin = event.origin { session.origin = origin }
+        session.agent = event.agent
         if let title = event.sessionTitle, !title.isEmpty { session.title = title }
         if event.hookEventName == "UserPromptSubmit" {
             if let prompt = event.prompt { session.lastPrompt = Self.shorten(prompt) ?? session.lastPrompt }

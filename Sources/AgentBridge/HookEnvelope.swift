@@ -36,8 +36,13 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
     /// status-line JSON Claude Code passed to the status-line command.
     public let status: JSONValue?
 
+    /// Set by `chirkut-hook --agent <name>` (see AgentKind); absent for Claude Code.
+    public let agentName: String?
+
     /// Set by `HookServer` from the connection, never from the payload: where the call came from.
     public var origin: HookOrigin?
+
+    public var agent: AgentKind { agentName.flatMap(AgentKind.init(rawValue:)) ?? .claude }
 
     enum CodingKeys: String, CodingKey {
         case sessionID = "session_id"
@@ -55,6 +60,7 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         case lastAssistantMessage = "last_assistant_message"
         case sessionTitle = "session_title"
         case status
+        case agentName = "chirkut_agent"
     }
 
     public init(
@@ -73,8 +79,10 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         lastAssistantMessage: String? = nil,
         sessionTitle: String? = nil,
         status: JSONValue? = nil,
+        agentName: String? = nil,
         origin: HookOrigin? = nil
     ) {
+        self.agentName = agentName
         self.prompt = prompt
         self.lastAssistantMessage = lastAssistantMessage
         self.sessionTitle = sessionTitle

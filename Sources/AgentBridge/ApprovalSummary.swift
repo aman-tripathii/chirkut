@@ -30,6 +30,24 @@ public struct ApprovalSummary: Equatable, Sendable {
             headline = "Write file"
             let path = input?["file_path"]?.stringValue ?? ""
             body = ([path] + Self.lines(input?["content"]?.stringValue, prefix: "")).joined(separator: "\n")
+        case "apply_patch":
+            // Codex's file edits: which files, then the first changed lines.
+            if let patch = CodexPatch.from(toolName: tool, input: input) {
+                headline = patch.files.count == 1 ? "Edit file" : "Edit \(patch.files.count) files"
+                let files = patch.files.map { "\($0.action.rawValue): \($0.path)" }
+                let changed = patch.lines.filter { $0.kind != .context }.prefix(Self.maxDiffLines)
+                    .map { ($0.kind == .added ? "+ " : "- ") + $0.text }
+                body = (files + changed).joined(separator: "\n")
+            } else {
+                headline = "Edit files"
+                body = input?["command"]?.stringValue ?? ""
+            }
+        case "write_stdin":
+            headline = "Type into a running command"
+            body = input?["chars"]?.stringValue ?? ""
+        case "request_permissions":
+            headline = "Grant more access"
+            body = input?["reason"]?.stringValue ?? (input.map(Self.compactJSON) ?? "")
         default:
             if tool.hasPrefix("mcp__") {
                 let parts = tool.split(separator: "_", omittingEmptySubsequences: true)

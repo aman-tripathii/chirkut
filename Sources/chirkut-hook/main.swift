@@ -26,9 +26,13 @@ if CommandLine.arguments.dropFirst().first == "statusline" {
     exit(0)
 }
 
-// Hook mode. 570 s stays under Claude Code's 600 s default hook timeout, and over the server's
+// Hook mode. `--agent <name>` (e.g. codex) tags the event for the app; Claude Code passes none.
+let arguments = Array(CommandLine.arguments.dropFirst())
+let agent = arguments.firstIndex(of: "--agent").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+
+// 570 s stays under Claude Code's 600 s default hook timeout, and over the server's
 // 540 s pending timeout, so the server always gives up first and closes cleanly.
-if let reply = HookClient.exchange(payload: input, timeout: 570) {
+if let reply = HookClient.exchange(payload: HookClient.tagged(input, agent: agent), timeout: 570) {
     FileHandle.standardOutput.write(reply)
 }
 exit(0)

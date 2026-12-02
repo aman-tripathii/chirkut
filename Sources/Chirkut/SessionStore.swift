@@ -93,8 +93,9 @@ final class SessionStore {
         let target = TerminalController.target(for: session.origin)
         return IslandItem(
             id: session.id,
-            title: session.projectName ?? "Claude Code",
-            detail: detail,
+            title: session.projectName ?? session.agent.displayName,
+            // Claude Code is the default; other agents are named so a Codex row is never mistaken.
+            detail: session.agent == .claude ? detail : "\(session.agent.displayName) · \(detail)",
             status: status,
             since: session.stateSince,
             trailing: session.costUSD.map(formatCost),

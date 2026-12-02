@@ -54,6 +54,14 @@ public enum HookClient {
         if let cwd = StatusSnapshot(.object(status)).currentDir { event["cwd"] = .string(cwd) }
         return try? JSONEncoder().encode(JSONValue.object(event))
     }
+    /// The payload with `"chirkut_agent": <agent>` added, so the app knows who sent it. Anything
+    /// that is not a JSON object is passed through untouched (the app then treats it as before).
+    public static func tagged(_ payload: Data, agent: String?) -> Data {
+        guard let agent, case .object(var object)? = try? JSONDecoder().decode(JSONValue.self, from: payload),
+              let tagged = try? JSONEncoder().encode(JSONValue.object({ object["chirkut_agent"] = .string(agent); return object }()))
+        else { return payload }
+        return tagged
+    }
 }
 
 /// The user's own status line, saved when Chirkut's replaced it, so it keeps running (chained)

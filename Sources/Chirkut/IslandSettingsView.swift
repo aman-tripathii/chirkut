@@ -8,7 +8,8 @@ struct IslandSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ClaudeConnectionRow(app: app)
+            AgentConnectionRow(connection: app.claudeCode)
+            AgentConnectionRow(connection: app.codex)
             Divider().overlay(.white.opacity(0.1))
             QuickToggles(app: app)
             Spacer(minLength: 0)

@@ -146,9 +146,12 @@ Batch B (next, by visibility):
 - [ ] Sessions started with `--dangerously-skip-permissions` pass through without a card
 
 Batch C:
-- [ ] Codex through its app-server control socket (approve, answer questions, reply; hooks
-      cannot answer questions), then Gemini CLI, Antigravity, Copilot CLI, OpenCode through one
-      `--agent` tag on chirkut-hook
+- [x] Codex through its own hooks (v0.169, docs/research/codex-hooks.md): sessions, steps,
+      patches, Allow / Deny cards, finish banner; `~/.codex/hooks.json`, trusted by the user in
+      Codex with /hooks; replies reshaped to the bare allow / deny Codex accepts
+- [ ] Live check: connect Codex, trust in /hooks, approve a command from the notch
+- [ ] Codex questions and plans (hooks cannot answer them; needs the app-server socket)
+- [ ] Gemini CLI, Antigravity, Copilot CLI, OpenCode through the same `--agent` tag
 - [ ] Permission queue with a risk-gated "Allow all" (reuses RiskClassifier), every use logged
 - [ ] Stop and Compact buttons (Escape / `/compact` through the reply path)
 - [ ] Subagent rows; group sessions by project or agent

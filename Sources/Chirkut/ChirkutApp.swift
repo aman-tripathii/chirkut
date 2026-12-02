@@ -81,7 +81,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var chatStore = ChatStore(provider: providers.makeProvider())
 
     private let approvals = ApprovalQueue()
-    let claudeCode = ClaudeCodeConnection()
+    let claudeCode = AgentConnection(agent: .claude)
+    let codex = AgentConnection(agent: .codex)
     private var pruneTask: Task<Void, Never>?
     private var registryTask: Task<Void, Never>?
     private let media = MediaController()
@@ -112,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         notch.start()
         claudeCode.refreshBinaryIfConnected()
+        codex.refreshBinaryIfConnected()
 
         sessions.onChange = { [notch, attention, sessions] items in
             let previous = notch.state.items

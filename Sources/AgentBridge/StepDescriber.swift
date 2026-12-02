@@ -37,6 +37,12 @@ public enum StepDescriber {
             label = (input?["description"]?.stringValue).map { "Started a subagent: \($0)" } ?? "Started a subagent"
         case "TodoWrite":
             label = "Updated the plan"
+        case "apply_patch":
+            label = CodexPatch.from(toolName: tool, input: input).map { patch in
+                patch.files.count == 1
+                    ? "Edited \(URL(fileURLWithPath: patch.files[0].path).lastPathComponent) +\(patch.added) \u{2212}\(patch.removed)"
+                    : "Edited \(patch.files.count) files +\(patch.added) \u{2212}\(patch.removed)"
+            } ?? "Edited files"
         case "AskUserQuestion", "ExitPlanMode":
             label = nil
         default:

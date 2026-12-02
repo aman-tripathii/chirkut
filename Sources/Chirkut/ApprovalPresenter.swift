@@ -29,7 +29,7 @@ enum ApprovalPresenter {
     }
 
     private static func basePrompt(for pending: ApprovalQueue.Pending) -> IslandPrompt {
-        let title = pending.envelope.projectName ?? "Claude Code"
+        let title = pending.envelope.projectName ?? pending.envelope.agent.displayName
         let id = pending.id.uuidString
         let terminal = IslandPrompt.Action(id: PromptAction.useTerminal.rawValue, label: "Use terminal", role: .secondary)
 

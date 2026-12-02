@@ -2,17 +2,21 @@ import AgentBridge
 import Foundation
 import Observation
 
-/// Whether Chirkut's hooks are installed in Claude Code, and the actions to change that.
+/// Whether Chirkut's hooks are installed in one agent (Claude Code or Codex), and the actions to
+/// change that.
 @MainActor
 @Observable
-final class ClaudeCodeConnection {
+final class AgentConnection {
+    let agent: AgentKind
     private(set) var status: HookInstaller.Status = .notInstalled
     private(set) var lastError: String?
 
-    private let installer = HookInstaller()
+    private let installer: HookInstaller
     private let binaryURL = HookInstaller.defaultBinaryURL()
 
-    init() {
+    init(agent: AgentKind) {
+        self.agent = agent
+        installer = agent == .codex ? HookInstaller.codex() : HookInstaller()
         refresh()
     }
 
@@ -22,11 +26,12 @@ final class ClaudeCodeConnection {
     }
 
     var statusText: String {
-        switch status {
-        case .installed: "Claude Code: connected"
-        case .notInstalled: "Claude Code: not connected"
-        case .partial: "Claude Code: partly connected"
-        case .unreadable: "Claude Code: settings unreadable"
+        let name = agent.displayName
+        return switch status {
+        case .installed: "\(name): connected"
+        case .notInstalled: "\(name): not connected"
+        case .partial: "\(name): partly connected"
+        case .unreadable: "\(name): settings unreadable"
         }
     }
 
@@ -34,8 +39,8 @@ final class ClaudeCodeConnection {
         status = installer.status()
     }
 
-    /// Copies the hook binary to its stable location, then adds Chirkut's hooks to
-    /// `~/.claude/settings.json` (backed up first).
+    /// Copies the hook binary to its stable location, then adds Chirkut's hooks to the agent's
+    /// file (`~/.claude/settings.json` or `~/.codex/hooks.json`), backed up first.
     func connect() {
         do {
             try refreshBinary()

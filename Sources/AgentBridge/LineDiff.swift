@@ -25,6 +25,9 @@ public struct LineDiff: Equatable, Sendable {
 
     /// The diff of one Edit, Write or MultiEdit call, or nil for anything else.
     public static func from(toolName: String?, input: JSONValue?) -> LineDiff? {
+        if let patch = CodexPatch.from(toolName: toolName, input: input), let first = patch.files.first {
+            return LineDiff(path: first.path, lines: patch.lines)
+        }
         guard let path = input?["file_path"]?.stringValue else { return nil }
         switch toolName {
         case "Edit":

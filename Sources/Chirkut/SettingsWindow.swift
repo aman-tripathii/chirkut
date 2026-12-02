@@ -143,25 +143,24 @@ struct QuickToggles: View {
     }
 }
 
-/// Claude Code's connection: status and the one button that fits it.
-struct ClaudeConnectionRow: View {
-    let app: AppDelegate
+/// One agent's connection: status and the one button that fits it.
+struct AgentConnectionRow: View {
+    let connection: AgentConnection
 
     var body: some View {
-        let claude = app.claudeCode
         HStack {
-            Text(claude.statusText)
+            Text(connection.statusText)
             Spacer()
-            switch claude.status {
+            switch connection.status {
             case .installed:
-                Button("Disconnect") { claude.disconnect() }
+                Button("Disconnect") { connection.disconnect() }
             case .partial:
-                Button("Update") { claude.connect() }
+                Button("Update") { connection.connect() }
             case .notInstalled, .unreadable:
-                Button("Connect Claude Code") { claude.connect() }
+                Button("Connect \(connection.agent.displayName)") { connection.connect() }
             }
         }
-        .accessibilityIdentifier("settings-claude-connection")
+        .accessibilityIdentifier("settings-connection-\(connection.agent.rawValue)")
     }
 }
 
@@ -186,21 +185,27 @@ private struct AgentsPane: View {
     let app: AppDelegate
 
     var body: some View {
+        agentBox(app.claudeCode,
+                 note: "Connecting adds Chirkut's hooks to ~/.claude/settings.json and keeps a backup. Disconnecting removes only Chirkut's entries.")
+        agentBox(app.codex,
+                 note: "Connecting adds Chirkut's hooks to ~/.codex/hooks.json and keeps a backup. Codex runs a new hook only after you trust it: in Codex, type /hooks and trust Chirkut's entries. Codex takes Allow or Deny from the notch; there is no Always allow, and its own prompt still works.")
+    }
+
+    private func agentBox(_ connection: AgentConnection, note: String) -> some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Claude Code").font(.headline)
-                ClaudeConnectionRow(app: app)
-                if let error = app.claudeCode.lastError {
+                Text(connection.agent.displayName).font(.headline)
+                AgentConnectionRow(connection: connection)
+                if let error = connection.lastError {
                     Text(error).font(.caption).foregroundStyle(.orange)
                 }
-                Text("Connecting adds Chirkut's hooks to ~/.claude/settings.json and keeps a backup. Disconnecting removes only Chirkut's entries.")
+                Text(note)
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(6)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        Text("Codex and other agents come next.").font(.callout).foregroundStyle(.secondary)
     }
 }
 

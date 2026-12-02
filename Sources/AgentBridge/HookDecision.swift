@@ -73,4 +73,25 @@ public enum HookDecision: Equatable, Sendable {
         input["answers"] = .object(answers.mapValues(JSONValue.string))
         return .allowToolUse(updatedInput: .object(input))
     }
+
+    /// The decision reshaped for `agent`, or nil when that agent cannot take it.
+    ///
+    /// Codex (v0.169, codex-rs/hooks output_parser.rs) accepts only allow or deny on
+    /// PermissionRequest: `updatedInput`, `updatedPermissions` or `interrupt: true` make the whole
+    /// reply invalid. So Codex gets a bare allow or deny, and never a PreToolUse rewrite.
+    public func compatible(with agent: AgentKind) -> HookDecision? {
+        switch agent {
+        case .claude:
+            return self
+        case .codex:
+            switch self {
+            case .allowPermission:
+                return .allowPermission()
+            case .denyPermission(let message, _):
+                return .denyPermission(message: message ?? "Denied from Chirkut")
+            case .allowToolUse, .denyToolUse:
+                return nil
+            }
+        }
+    }
 }
