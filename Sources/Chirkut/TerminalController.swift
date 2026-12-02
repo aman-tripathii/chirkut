@@ -71,6 +71,17 @@ enum TerminalController {
         }
     }
 
+    static let iTermBundleID = "com.googlecode.iterm2"
+
+    /// Opens a new iTerm window (or Terminal when iTerm is not installed) and types `command`.
+    static func openNewWindow(command: String) -> Result<Void, ReplyError> {
+        let iTerm = NSWorkspace.shared.urlForApplication(withBundleIdentifier: iTermBundleID) != nil
+        switch run(TerminalScripts.newWindowScript(iTerm: iTerm, command: command)) {
+        case "true": return .success(())
+        default: return .failure(.failed("\(iTerm ? "iTerm" : "Terminal") did not open (is Automation allowed in System Settings?)"))
+        }
+    }
+
     /// Interrupts the agent's current turn: one Escape, as if pressed in the terminal.
     static func interrupt(_ origin: HookOrigin?) -> Result<Void, ReplyError> {
         let target = target(for: origin)

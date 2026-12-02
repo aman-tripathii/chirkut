@@ -139,6 +139,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .failure(let error): return error.errorDescription
             }
         }
+        sessions.onRecentProjectsChange = { [weak self] in self?.refreshLauncher() }
+        notch.onLaunch = { [weak self] launch in self?.startSession(launch) }
+        notch.onChooseFolder = { [weak self] in
+            // Next main-loop turn, notch out of the way: a dialog opened straight from a SwiftUI
+            // button can trip AppKit (boring.notch 7a76533), and must not sit behind the island.
+            DispatchQueue.main.async { self?.chooseProjectFolder() }
+        }
+        refreshLauncher()
         notch.onItemStop = { [sessions, notch] sessionID in
             switch TerminalController.interrupt(sessions.origin(of: sessionID)) {
             case .success: notch.flash("Stopped")
@@ -295,6 +303,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func closeSettingsWindow() { settingsWindow.close() }
+
+    /// The "New session" choices: agents that are installed or connected, recent folders.
+    func refreshLauncher() {
+        let detector = AgentDetector()
+        let agents = AgentKind.allCases
+            .filter { detector.isInstalled($0) || ($0 == .claude ? claudeCode : codex).isConnected }
+            .map { IslandLauncher.Option(id: $0.rawValue, label: $0.displayName) }
+        let projects = SessionStore.recentProjects
+            .filter { FileManager.default.fileExists(atPath: $0) }
+            .map { IslandLauncher.Option(id: $0, label: URL(fileURLWithPath: $0).lastPathComponent) }
+        notch.setLauncher(IslandLauncher(agents: agents, projects: projects))
+    }
+
+    private func startSession(_ launch: IslandLaunch) {
+        guard let agent = AgentKind(rawValue: launch.agentID) else { return }
+        let command = NewSession(agent: agent, folder: launch.projectPath, worktree: launch.worktree,
+                                 prompt: launch.prompt).command()
+        SessionStore.remember(project: launch.projectPath)
+        refreshLauncher()
+        notch.stepAside()
+        if case .failure(let error) = TerminalController.openNewWindow(command: command) {
+            notch.flash(error.errorDescription ?? "Could not open a terminal")
+        }
+    }
+
+    private func chooseProjectFolder() {
+        notch.stepAside()
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        panel.message = "Pick the project folder for the new session"
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        notch.addLaunchProject(path: url.path)
+        notch.openLauncher()
+    }
 
     static let sampleCardID = "onboarding-sample"
 

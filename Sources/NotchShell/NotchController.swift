@@ -49,6 +49,14 @@ public final class NotchState {
     public internal(set) var diffItemID: String?
     /// A short note shown at the top of the open island ("Answered in VS Code").
     public internal(set) var note: String?
+    /// The "New session" form: its choices, whether it is open, and what is picked.
+    public internal(set) var launcher: IslandLauncher?
+    public internal(set) var launcherOpen = false
+    public internal(set) var launchAgentID: String?
+    public internal(set) var launchProjectPath: String?
+    public internal(set) var launchWorktree = false
+    public internal(set) var launchPrompt = ""
+
     /// The row whose Compact button was pressed once and now asks to confirm.
     public internal(set) var compactArmedID: String?
     /// Safe requests that can be allowed together, and whether their review list is open.
@@ -110,6 +118,57 @@ public final class NotchController {
     public var onOpenFile: ((String) -> Void)?
     private var noteTask: Task<Void, Never>?
     private var bannerTask: Task<Void, Never>?
+    /// Start an agent session (the app opens a terminal with the command).
+    public var onLaunch: ((IslandLaunch) -> Void)?
+    /// "Choose folder…": the app shows a folder picker and calls `addLaunchProject`.
+    public var onChooseFolder: (() -> Void)?
+
+    public func setLauncher(_ launcher: IslandLauncher?) {
+        state.launcher = launcher
+        if state.launchAgentID == nil || !(launcher?.agents.contains { $0.id == state.launchAgentID } ?? false) {
+            state.launchAgentID = launcher?.agents.first?.id
+        }
+        if state.launchProjectPath == nil { state.launchProjectPath = launcher?.projects.first?.id }
+    }
+
+    public func openLauncher() {
+        guard let launcher = state.launcher, !launcher.agents.isEmpty else { return }
+        selectTab(.agents)
+        state.launchPrompt = ""
+        state.launcherOpen = true
+        state.pinnedOpen = true
+        refreshMode()
+    }
+
+    func closeLauncher() {
+        state.launcherOpen = false
+        refreshMode()
+    }
+
+    func setLaunchAgent(_ id: String) { state.launchAgentID = id }
+    func setLaunchProject(_ path: String) { state.launchProjectPath = path }
+    func setLaunchWorktree(_ on: Bool) { state.launchWorktree = on }
+    func setLaunchPrompt(_ text: String) { state.launchPrompt = text }
+
+    /// A folder picked in the app's dialog becomes the selected project.
+    public func addLaunchProject(path: String) {
+        state.launchProjectPath = path
+        if let launcher = state.launcher, !launcher.projects.contains(where: { $0.id == path }) {
+            let label = URL(fileURLWithPath: path).lastPathComponent
+            state.launcher = IslandLauncher(agents: launcher.agents,
+                                            projects: [.init(id: path, label: label)] + launcher.projects)
+        }
+    }
+
+    func startLaunch() {
+        guard let agent = state.launchAgentID, let project = state.launchProjectPath else { return }
+        onLaunch?(IslandLaunch(agentID: agent, projectPath: project, worktree: state.launchWorktree,
+                               prompt: state.launchPrompt))
+        state.launcherOpen = false
+        state.launchPrompt = ""
+        refreshMode()
+    }
+
     /// Interrupt a working session (Escape in its terminal).
     public var onItemStop: ((String) -> Void)?
     /// Type /compact into an idle session; the second press within a few seconds sends it.
@@ -547,6 +606,14 @@ public final class NotchController {
                 onBannerAction: { [weak self] actionID in self?.pressBanner(actionID) },
                 onBulkReview: { [weak self] in self?.toggleBulkReview() },
                 onItemStop: { [weak self] id in self?.pressStop(itemID: id) },
+                onOpenLauncher: { [weak self] in self?.openLauncher() },
+                onCloseLauncher: { [weak self] in self?.closeLauncher() },
+                onLaunchAgent: { [weak self] id in self?.setLaunchAgent(id) },
+                onLaunchProject: { [weak self] path in self?.setLaunchProject(path) },
+                onLaunchWorktree: { [weak self] on in self?.setLaunchWorktree(on) },
+                onLaunchPrompt: { [weak self] text in self?.setLaunchPrompt(text) },
+                onLaunchStart: { [weak self] in self?.startLaunch() },
+                onChooseFolder: { [weak self] in self?.onChooseFolder?() },
                 onItemCompact: { [weak self] id in self?.pressCompact(itemID: id) },
                 onBulkConfirm: { [weak self] in self?.confirmBulkAllow() }
             )

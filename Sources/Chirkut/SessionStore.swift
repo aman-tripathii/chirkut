@@ -45,7 +45,27 @@ final class SessionStore {
         tracker.sessions[sessionID]?.origin
     }
 
+    /// Project folders seen in sessions, newest first, for "New session". Paths only.
+    static let recentProjectsKey = "launcher.recentProjects"
+    static let maxRecentProjects = 8
+    var onRecentProjectsChange: (() -> Void)?
+
+    static var recentProjects: [String] {
+        UserDefaults.standard.stringArray(forKey: recentProjectsKey) ?? []
+    }
+
+    static func remember(project path: String) {
+        var list = recentProjects.filter { $0 != path }
+        list.insert(path, at: 0)
+        UserDefaults.standard.set(Array(list.prefix(maxRecentProjects)), forKey: recentProjectsKey)
+    }
+
     func apply(_ event: HookEnvelope) {
+        if event.hookEventName == "UserPromptSubmit" || event.hookEventName == "SessionStart",
+           let cwd = event.cwd, Self.recentProjects.first != cwd {
+            Self.remember(project: cwd)
+            onRecentProjectsChange?()
+        }
         let before = tracker
         tracker.apply(event, at: .now)
         if tracker != before { publish() }

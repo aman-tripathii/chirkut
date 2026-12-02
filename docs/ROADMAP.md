@@ -165,9 +165,11 @@ Batch C:
       working rows; Compact (`/compact`, second press confirms) on idle or finished rows
 - [ ] Live check: Stop in iTerm or tmux, Compact in Terminal/iTerm (first use asks for Automation)
 - [ ] Subagent rows; group sessions by project or agent
-- [ ] New session from the notch (recent projects, `claude "<prompt>"` in the terminal), with
-      its own git worktree (`claude --worktree`) and safe commands pre-allowed from the project's
-      package.json / Cargo.toml
+- [x] New session from the notch: agent, recent project or Choose folder, optional worktree
+      (each agent's own `--worktree`, always named for Claude), first prompt; opens iTerm or
+      Terminal with the exact command typed in
+- [ ] Live check: start Claude and Codex sessions, with and without a worktree
+- [ ] Pre-allow safe commands from the project's package.json / Cargo.toml
 - [ ] Drop a file on a session (paste its path into that terminal; needs Accessibility)
 - [ ] Remote sessions over SSH (socket path override + `ssh -R`)
 - [ ] Weekly recap (time, sessions, lines, approvals)

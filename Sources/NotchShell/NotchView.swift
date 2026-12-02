@@ -28,6 +28,14 @@ struct NotchView: View {
     let onBannerAction: (String) -> Void
     let onBulkReview: () -> Void
     let onItemStop: (String) -> Void
+    let onOpenLauncher: () -> Void
+    let onCloseLauncher: () -> Void
+    let onLaunchAgent: (String) -> Void
+    let onLaunchProject: (String) -> Void
+    let onLaunchWorktree: (Bool) -> Void
+    let onLaunchPrompt: (String) -> Void
+    let onLaunchStart: () -> Void
+    let onChooseFolder: () -> Void
     let onItemCompact: (String) -> Void
     let onBulkConfirm: () -> Void
 
@@ -169,7 +177,24 @@ struct NotchView: View {
                 if let prompt = state.prompts.first {
                     // The reference layout: the session and its steps on the left, the card on the right.
                     promptLayout(prompt)
+                } else if state.launcherOpen, let launcher = state.launcher {
+                    launcherCard(launcher)
                 } else {
+                    if state.launcher.map({ !$0.agents.isEmpty }) == true {
+                        HStack {
+                            Spacer()
+                            Button(action: onOpenLauncher) {
+                                Label("New session", systemImage: "plus")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.8))
+                                    .padding(.horizontal, 9).padding(.vertical, 3)
+                                    .background(Capsule().fill(.white.opacity(0.08)))
+                            }
+                            .buttonStyle(PressScaleStyle())
+                            .accessibilityIdentifier("new-session")
+                        }
+                        .padding(.bottom, 2)
+                    }
                     ScrollView { expandedContent }
                         .scrollIndicators(.never)
                 }
@@ -225,6 +250,73 @@ struct NotchView: View {
                 }
             }
         }
+    }
+
+    /// The "New session" form: agent, project, worktree, first prompt, Start.
+    private func launcherCard(_ launcher: IslandLauncher) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("New session").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                Spacer()
+                Button(action: onCloseLauncher) {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.5))
+                        .frame(width: 22, height: 22).contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityIdentifier("launcher-close")
+            }
+            HStack(spacing: 6) {
+                ForEach(launcher.agents) { agent in
+                    chipButton(agent.label, selected: state.launchAgentID == agent.id, id: "launcher-agent-\(agent.id)") {
+                        onLaunchAgent(agent.id)
+                    }
+                }
+            }
+            FlowLayout(spacing: 6) {
+                ForEach(launcher.projects.prefix(6)) { project in
+                    chipButton(project.label, selected: state.launchProjectPath == project.id, id: "launcher-project") {
+                        onLaunchProject(project.id)
+                    }
+                    .help(project.id)
+                }
+                chipButton("Choose folder…", selected: false, id: "launcher-choose") { onChooseFolder() }
+            }
+            Toggle(isOn: Binding(get: { state.launchWorktree }, set: onLaunchWorktree)) {
+                Text("In a new git worktree").font(.system(size: 12)).foregroundStyle(.white.opacity(0.85))
+            }
+            .toggleStyle(.switch).controlSize(.mini)
+            .accessibilityIdentifier("launcher-worktree")
+            HStack(spacing: 8) {
+                IslandTextField(placeholder: "First prompt (optional), Enter to start", text: state.launchPrompt,
+                                onChange: onLaunchPrompt, onSubmit: onLaunchStart, onCancel: onCloseLauncher)
+                    .frame(height: 20)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.08)))
+                Button("Start", action: onLaunchStart)
+                    .buttonStyle(PressScaleStyle())
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(.black)
+                    .padding(.horizontal, 12).padding(.vertical, 5)
+                    .background(Capsule().fill(state.launchProjectPath == nil ? .white.opacity(0.4) : .white))
+                    .disabled(state.launchProjectPath == nil)
+                    .accessibilityIdentifier("launcher-start")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 4)
+        .accessibilityIdentifier("launcher-card")
+    }
+
+    private func chipButton(_ label: String, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(selected ? .black : .white.opacity(0.85))
+                .padding(.horizontal, 10).padding(.vertical, 4)
+                .background(Capsule().fill(selected ? .white : .white.opacity(0.1)))
+                .lineLimit(1)
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityIdentifier(id)
     }
 
     /// A finished session: its steps ticked off, then a shortcut to reply (NotchNook's "Done" card).
