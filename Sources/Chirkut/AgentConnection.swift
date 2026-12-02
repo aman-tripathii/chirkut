@@ -53,7 +53,7 @@ final class AgentConnection {
         return switch status {
         case .installed: "\(name): connected"
         case .notInstalled: "\(name): not connected"
-        case .partial: "\(name): partly connected"
+        case .partial: "\(name): needs an update"
         case .unreadable: "\(name): settings unreadable"
         }
     }

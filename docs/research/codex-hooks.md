@@ -50,3 +50,18 @@ Notification event. Inputs carry `session_id`, `cwd`, `hook_event_name`, `permis
 
 Codex's entries run `chirkut-hook --agent codex`, which adds `"chirkut_agent": "codex"` to the
 event before forwarding it. Claude Code's entries are unchanged and untagged.
+
+## The hook holds Codex's own prompt back (and app-server)
+
+- `request_approval` runs PermissionRequest hooks first and awaits them; only with no decision
+  does Codex ask the user (core/src/tools/approvals.rs). So while a Chirkut card waits, Codex
+  shows no prompt. Chirkut's entry therefore carries `statusMessage` ("Waiting for your answer
+  in Chirkut (notch)"), which Codex displays meanwhile. `statusMessage` is part of the trust
+  hash, so adding it makes Codex ask once to trust that hook again.
+- Since 0.16x the terminal `codex` runs its threads in a shared daemon reachable at
+  `~/.codex/app-server-control/app-server-control.sock` (WebSocket JSON-RPC; requests go to
+  every subscriber, first answer wins, `serverRequest/resolved` closes the other side). That
+  would give parallel approvals, questions, replies, interrupt and compact.
+- **The Codex desktop app does not use it**: it runs a private `codex app-server` child (seen
+  2026-12-02: ChatGPT.app/Contents/Resources/codex-cli/.../codex app-server, no control socket).
+  So for desktop-app sessions hooks remain the only channel.

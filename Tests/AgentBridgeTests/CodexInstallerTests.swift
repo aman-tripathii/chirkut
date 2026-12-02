@@ -26,6 +26,7 @@ struct CodexInstallerTests {
         #expect(Set(hooks.keys) == Set(HookInstaller.codexRegistrations.map(\.event)))
         let text = try String(contentsOf: file, encoding: .utf8)
         #expect(text.contains("chirkut-hook' --agent codex"))
+        #expect(text.contains(HookInstaller.codexWaitingMessage), "Codex shows where to answer while it waits")
         #expect(installer.status() == .installed)
     }
 

@@ -7,7 +7,7 @@ import Foundation
 /// Mirrors codex-rs v0.169 exactly (verified against real trusted entries):
 /// - key: `<hooks.json path>:<event label>:<group index>:<handler index>` (`hook_key`)
 /// - hash: `sha256:` + hex SHA-256 of the sorted, compact JSON of
-///   `{event_name, matcher?, hooks: [{type, command, timeout, async}]}` (`hook_hash`,
+///   `{event_name, matcher?, hooks: [{type, command, timeout, async, statusMessage?}]}` (`hook_hash`,
 ///   `version_for_toml`)
 /// - trusted when `[hooks.state."<key>"] trusted_hash` equals that hash and it is not
 ///   `enabled = false`.
@@ -50,7 +50,8 @@ public enum CodexHookTrust {
                     ours += 1
                     let key = "\(hooksPath):\(label):\(groupIndex):\(handlerIndex)"
                     let expected = hash(event: label, matcher: group["matcher"]?.stringValue, command: command,
-                                        timeout: handler["timeout"].flatMap(intValue) ?? 600)
+                                        timeout: handler["timeout"].flatMap(intValue) ?? 600,
+                                        statusMessage: handler["statusMessage"]?.stringValue)
                     let state = Self.state(for: key, in: config)
                     if state.trustedHash != expected || state.disabled { untrusted += 1 }
                 }
@@ -61,15 +62,17 @@ public enum CodexHookTrust {
     }
 
     /// Codex's declaration hash for one command handler.
-    static func hash(event: String, matcher: String?, command: String, timeout: Int) -> String {
+    static func hash(event: String, matcher: String?, command: String, timeout: Int, statusMessage: String? = nil) -> String {
+        var handler: [String: JSONValue] = [
+            "type": .string("command"),
+            "command": .string(command),
+            "timeout": .number(Double(timeout)),
+            "async": .bool(false),
+        ]
+        if let statusMessage { handler["statusMessage"] = .string(statusMessage) }
         var identity: [String: JSONValue] = [
             "event_name": .string(event),
-            "hooks": .array([.object([
-                "type": .string("command"),
-                "command": .string(command),
-                "timeout": .number(Double(timeout)),
-                "async": .bool(false),
-            ])]),
+            "hooks": .array([.object(handler)]),
         ]
         if let matcher { identity["matcher"] = .string(matcher) }
         let encoder = JSONEncoder()

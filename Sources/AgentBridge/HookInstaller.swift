@@ -19,7 +19,13 @@ public struct HookInstaller: Sendable {
         public let matcher: String?
         /// Seconds. Decision events wait for the user; the rest are answered at once.
         public let timeout: Int
+        /// Codex only: shown in Codex while the hook waits (its own prompt is held back meanwhile).
+        public var statusMessage: String? = nil
     }
+
+    /// Codex holds its own approval prompt back while a PermissionRequest hook runs (v0.169
+    /// core/src/tools/approvals.rs: hooks first, then the user), so it says where to answer.
+    public static let codexWaitingMessage = "Waiting for your answer in Chirkut (notch)"
 
     /// The hooks Chirkut needs (docs/research/claude-code-hooks.md).
     public static let registrations: [Registration] = [
@@ -39,7 +45,7 @@ public struct HookInstaller: Sendable {
     /// Codex has no Notification event and no question tool to answer, and caps SessionEnd hooks
     /// at a short timeout, so only the events the island needs.
     public static let codexRegistrations: [Registration] = [
-        Registration(event: "PermissionRequest", matcher: "*", timeout: 600),
+        Registration(event: "PermissionRequest", matcher: "*", timeout: 600, statusMessage: codexWaitingMessage),
         Registration(event: "UserPromptSubmit", matcher: nil, timeout: 10),
         Registration(event: "PostToolUse", matcher: "*", timeout: 10),
         Registration(event: "Stop", matcher: nil, timeout: 10),
@@ -378,11 +384,13 @@ public struct HookInstaller: Sendable {
             if let matcher = registration.matcher {
                 group.append(.init("matcher", .string(matcher)))
             }
-            group.append(.init("hooks", .array([.object([
+            var entry: [OrderedJSON.Member] = [
                 .init("type", .string("command")),
                 .init("command", .string(hookCommand)),
                 .init("timeout", .number(String(registration.timeout))),
-            ])])))
+            ]
+            if let message = registration.statusMessage { entry.append(.init("statusMessage", .string(message))) }
+            group.append(.init("hooks", .array([.object(entry)])))
             groups.append(.object(group))
             hooks.set(registration.event, .array(groups))
         }
@@ -429,7 +437,8 @@ public struct HookInstaller: Sendable {
             guard group["matcher"]?.stringValue == registration.matcher,
                   case .array(let entries)? = group["hooks"]
             else { return false }
-            return entries.contains(where: isOurs)
+            // An entry from an older Chirkut without the current status message needs an update.
+            return entries.contains { isOurs($0) && $0["statusMessage"]?.stringValue == registration.statusMessage }
         }
     }
 }

@@ -27,6 +27,9 @@ struct CodexHookTrustTests {
     func hashes() {
         #expect(CodexHookTrust.hash(event: "permission_request", matcher: "*", command: command, timeout: 600) == permissionHash)
         #expect(CodexHookTrust.hash(event: "stop", matcher: nil, command: command, timeout: 10) == stopHash)
+        #expect(CodexHookTrust.hash(event: "permission_request", matcher: "*", command: command, timeout: 600,
+                                    statusMessage: "Waiting for your answer in Chirkut (notch)")
+                == "sha256:f57b0f86ff298ebae2f24734111f041735ab4fe937254fec66a8cf4f7dcfd2eb")
     }
 
     @Test("Trusted only when every Chirkut entry's hash is recorded; the user's own hooks are ignored")

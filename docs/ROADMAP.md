@@ -156,7 +156,10 @@ Batch C:
       Open Codex and the steps; one notch reminder, then "Codex connected"
 - [x] Usage meters survive a restart (kept until their window resets, age shown when stale)
 - [ ] Live check: approve a Codex command from the notch
-- [ ] Codex questions and plans (hooks cannot answer them; needs the app-server socket)
+- [x] Codex's own prompt waits while Chirkut's hook runs: the hook now carries a status message
+      saying to answer in the notch (needs Update + one re-trust in Codex)
+- [ ] Codex app-server (terminal `codex` only; the desktop app runs a private server): parallel
+      approvals, questions, replies, interrupt, compact, usage. Decide after a terminal-Codex need
 - [ ] Gemini CLI, Antigravity, Copilot CLI, OpenCode through the same `--agent` tag
 - [x] "Allow all", two steps: "Review N safe requests" lists exactly what would run (frozen
       when opened), "Allow N" sends it; risky (RiskClassifier), long, questions and plans stay
