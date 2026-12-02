@@ -84,6 +84,7 @@ public final class NotchState {
 
     public init() {}
 
+
     func selection(for prompt: IslandPrompt) -> [[Int]] {
         selections[prompt.id] ?? Array(repeating: [], count: prompt.choices.count)
     }
@@ -142,6 +143,7 @@ public final class NotchController {
 
     func closeLauncher() {
         state.launcherOpen = false
+        releaseKeyboard()
         refreshMode()
     }
 
@@ -166,6 +168,7 @@ public final class NotchController {
                                prompt: state.launchPrompt))
         state.launcherOpen = false
         state.launchPrompt = ""
+        releaseKeyboard()
         refreshMode()
     }
 
@@ -349,6 +352,10 @@ public final class NotchController {
     }
 
     public func selectTab(_ tab: IslandTab) {
+        // Leaving a typing tab with nothing else typing: the keyboard goes back.
+        if !Self.tabTypes(tab) && state.replyingItemID == nil && !state.launcherOpen && state.otherOpen.isEmpty {
+            releaseKeyboard()
+        }
         state.selectedTab = tab
         UserDefaults.standard.set(tab.rawValue, forKey: Self.tabKey)
     }
@@ -375,6 +382,44 @@ public final class NotchController {
         setVisibleTabs(tabs)
     }
 
+    // MARK: Keyboard ownership
+
+    /// The app that was in front when the island took the keyboard; it gets it back when typing
+    /// ends (Atoll a2638a4: a notch that keeps the keyboard leaves the user's app deaf, and over
+    /// fullscreen apps leaves the menu bar showing).
+    private var keyboardOwner: NSRunningApplication?
+
+    private func rememberFrontApp() {
+        guard let front = NSWorkspace.shared.frontmostApplication,
+              front.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        keyboardOwner = front
+    }
+
+    /// Tabs whose content types (the island keeps the keyboard there).
+    static func tabTypes(_ tab: IslandTab) -> Bool { tab == .chat }
+
+    /// Typing is over: give the keyboard back to the app it came from.
+    public func releaseKeyboard() {
+        guard let panel, panel.isKeyWindow else { return }
+        if let owner = keyboardOwner, !owner.isTerminated {
+            // Cooperative activation (macOS 14+): yield first, or the system ignores the request.
+            NSApp.yieldActivation(to: owner)
+            owner.activate()
+        }
+        if panel.isKeyWindow { panel.resignKey() }
+        keyboardOwner = nil
+        state.isKey = false
+        refreshMode()
+    }
+
+    /// Escape anywhere in the island: close what is typing and hand the keyboard back.
+    func escape() {
+        if state.replyingItemID != nil { cancelReply() }
+        if state.launcherOpen { closeLauncher() }
+        state.otherOpen = [:]
+        releaseKeyboard()
+    }
+
     static let tabKey = "island.selectedTab"
     static let hiddenTabsKey = "island.hiddenTabs"
 
@@ -393,6 +438,7 @@ public final class NotchController {
                 MainActor.assumeIsolated {
                     guard let self, let panel = self.panel, window == ObjectIdentifier(panel) else { return }
                     self.state.isKey = panel.isKeyWindow
+                    if panel.isKeyWindow { self.rememberFrontApp() }
                     self.refreshMode()
                 }
             })
@@ -455,6 +501,11 @@ public final class NotchController {
         state.shownInFull = state.shownInFull.intersection(live)
         state.customAnswers = state.customAnswers.filter { live.contains($0.key) }
         state.otherOpen = state.otherOpen.filter { live.contains($0.key) }
+        // A typed answer just closed its card: nothing else types, so the keyboard goes back.
+        if state.otherOpen.isEmpty && state.replyingItemID == nil && !state.launcherOpen
+            && !Self.tabTypes(state.selectedTab) {
+            releaseKeyboard()
+        }
         refreshMode()
     }
 
@@ -483,6 +534,7 @@ public final class NotchController {
     func cancelReply() {
         state.replyingItemID = nil
         state.replyError = nil
+        releaseKeyboard()
         refreshMode()
     }
 
@@ -577,6 +629,7 @@ public final class NotchController {
 
         if panel == nil {
             let panel = NotchPanel(contentRect: currentFrame() ?? .zero)
+            panel.onEscape = { [weak self] in self?.escape() }
             let root = NotchView(
                 state: state,
                 onHover: { [weak self] hovering in self?.setHovering(hovering) },

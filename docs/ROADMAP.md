@@ -205,7 +205,10 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
 - [x] Agents layout: the asking session and its steps (ending "Waiting for you") beside the card;
       the finished session shows its ticked steps, "Done" and a Reply shortcut
 - [ ] Music artwork
-- [ ] Live check: typing in Chat and Settings fields inside the non-activating panel
+- [x] Keyboard only while typing (Atoll a2638a4): the front app is remembered when the island
+      takes the keyboard and gets it back on Escape, Send, Start, a typed answer closing, or
+      switching to a tab that does not type
+- [ ] Live check: type in Chat, a reply and New session; Escape returns typing to your app
 
 ## Phase 2: models and the chat panel
 

@@ -29,4 +29,11 @@ final class NotchPanel: NSPanel {
     /// out of their app. The Spotlight arrangement, as OpenNotch (MIT) uses it.
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// Escape that no field handled (e.g. the chat box): the controller hands the keyboard back.
+    var onEscape: (() -> Void)?
+
+    override func cancelOperation(_ sender: Any?) {
+        onEscape?()
+    }
 }
