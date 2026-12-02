@@ -25,6 +25,37 @@ struct HookEnvelopeTests {
         #expect(envelope.summary == "git push origin main")
     }
 
+    @Test("Decodes a real PermissionRequest shape: suggestions present, no tool_use_id")
+    func permissionRequestShape() throws {
+        let envelope = try decode("""
+        {
+          "session_id": "s", "prompt_id": "p", "hook_event_name": "PermissionRequest",
+          "cwd": "/x/chirkut", "permission_mode": "default",
+          "tool_name": "Bash", "tool_input": {"command": "npm test"},
+          "permission_suggestions": [{"type": "addRules",
+            "rules": [{"toolName": "Bash", "ruleContent": "npm test"}],
+            "behavior": "allow", "destination": "localSettings"}]
+        }
+        """)
+        #expect(envelope.toolUseID == nil)
+        #expect(envelope.permissionMode == "default")
+        if case .array(let suggestions)? = envelope.permissionSuggestions {
+            #expect(suggestions.count == 1)
+        } else {
+            Issue.record("permission_suggestions did not decode as an array")
+        }
+    }
+
+    @Test("Decodes a Notification with its type")
+    func notification() throws {
+        let envelope = try decode("""
+        {"session_id":"s","hook_event_name":"Notification",
+         "message":"Claude needs your permission to use Bash","notification_type":"permission_prompt"}
+        """)
+        #expect(envelope.notificationType == "permission_prompt")
+        #expect(envelope.message?.hasPrefix("Claude needs") == true)
+    }
+
     @Test("Falls back to the file path, then the tool name")
     func summaryFallbacks() throws {
         let edit = try decode("""

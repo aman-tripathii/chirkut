@@ -50,7 +50,8 @@ Security rules (CLAUDE.md, rules 2 and 3):
 - Socket directory `~/Library/Application Support/Chirkut/run`, mode 0700.
 - Socket mode 0600.
 - Every accepted connection: `getpeereid`, reject unless the uid equals ours.
-- Pending requests keyed by `tool_use_id`; a duplicate id is rejected, never overwrites.
+- Each hook invocation is its own connection, and the open connection is the pending request.
+  `PermissionRequest` input carries no `tool_use_id`, so nothing is keyed on it.
 - If the socket is missing, refuses, times out, or replies with anything unparseable,
   `chirkut-hook` prints nothing and exits 0, so the agent falls back to its own prompt.
 

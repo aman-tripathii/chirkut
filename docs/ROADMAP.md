@@ -8,10 +8,12 @@ The smallest useful app, and the feature nobody else combines with a local assis
 
 - [x] 1.1 Package skeleton, NotchShell and AgentBridge targets, tests
 - [x] 1.2 Island window: notch geometry, pill fallback, hover to open, follows display changes
-- [ ] 1.3 Verify Claude Code's hook input and output schema against the current hooks docs
-      (event names, `PermissionRequest` decision shape, `AskUserQuestion` answers, timeouts)
+- [x] 1.3 Verify Claude Code's hook schema: docs plus the v2.1.326 binary
+      ([docs/research/claude-code-hooks.md](research/claude-code-hooks.md)); `HookDecision` encoder
 - [ ] 1.4 Hook server: Unix socket at `SocketLocation`, 0700 dir, 0600 socket, `getpeereid` check,
-      one pending request per `tool_use_id`, timeout, fail open
+      one pending request per connection, timeout, fail open. Close the four live checks at the end
+      of claude-code-hooks.md (no-output fallback, timeout fallback, VS Code and desktop app,
+      multi-select answers)
 - [ ] 1.5 `chirkut-hook`: tiny executable the hooks call; forwards stdin, prints the decision,
       exits 0 with no output on any failure
 - [ ] 1.6 Hook installer: surgical edit of `~/.claude/settings.json` with backup, marker and

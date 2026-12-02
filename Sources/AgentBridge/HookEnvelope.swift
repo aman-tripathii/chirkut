@@ -2,24 +2,41 @@ import Foundation
 
 /// One hook event as an agent hands it to `chirkut-hook`, which forwards it unchanged to the app.
 ///
-/// Field names follow Claude Code's hook input (snake_case on the wire). Re-check them against
-/// the current Claude Code hooks documentation before the server is wired (docs/ROADMAP.md, 1.3).
-/// Unknown fields are ignored, so a newer agent version adding fields never breaks decoding.
+/// Field names follow Claude Code's hook input, verified against the docs and the v2.1.326 binary
+/// (docs/research/claude-code-hooks.md). Unknown fields are ignored, so a newer agent version
+/// adding fields never breaks decoding.
 public struct HookEnvelope: Codable, Equatable, Sendable {
+    // Common to every event.
     public let sessionID: String
     public let hookEventName: String
     public let cwd: String?
     public let transcriptPath: String?
+    public let permissionMode: String?
+
+    // Tool events (PreToolUse, PermissionRequest).
     public let toolName: String?
     public let toolInput: JSONValue?
+    /// Present on PreToolUse. **Absent on PermissionRequest**, so never use it as a key.
+    public let toolUseID: String?
+    /// PermissionRequest only: the rules Claude Code would save for "always allow".
+    public let permissionSuggestions: JSONValue?
+
+    // Notification.
+    public let message: String?
+    public let notificationType: String?
 
     enum CodingKeys: String, CodingKey {
         case sessionID = "session_id"
         case hookEventName = "hook_event_name"
         case cwd
         case transcriptPath = "transcript_path"
+        case permissionMode = "permission_mode"
         case toolName = "tool_name"
         case toolInput = "tool_input"
+        case toolUseID = "tool_use_id"
+        case permissionSuggestions = "permission_suggestions"
+        case message
+        case notificationType = "notification_type"
     }
 
     public init(
@@ -27,15 +44,25 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         hookEventName: String,
         cwd: String? = nil,
         transcriptPath: String? = nil,
+        permissionMode: String? = nil,
         toolName: String? = nil,
-        toolInput: JSONValue? = nil
+        toolInput: JSONValue? = nil,
+        toolUseID: String? = nil,
+        permissionSuggestions: JSONValue? = nil,
+        message: String? = nil,
+        notificationType: String? = nil
     ) {
         self.sessionID = sessionID
         self.hookEventName = hookEventName
         self.cwd = cwd
         self.transcriptPath = transcriptPath
+        self.permissionMode = permissionMode
         self.toolName = toolName
         self.toolInput = toolInput
+        self.toolUseID = toolUseID
+        self.permissionSuggestions = permissionSuggestions
+        self.message = message
+        self.notificationType = notificationType
     }
 
     /// The project folder name, for the card title.
