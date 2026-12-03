@@ -325,8 +325,8 @@ public final class NotchController {
     func isEnabled(_ action: IslandPrompt.Action, in prompt: IslandPrompt) -> Bool {
         let complete = !action.needsCompleteSelection
             || prompt.isComplete(state.selection(for: prompt), custom: state.customAnswers[prompt.id] ?? [:])
-        let gated = prompt.gatedUntilShown && !state.isShownInFull(prompt)
-        return complete && !(action.needsFullView && gated)
+        // A cut-off command stays pressable: `act` reveals it in full first.
+        return complete
     }
 
     func toggleDiff(itemID: String) {
@@ -601,6 +601,12 @@ public final class NotchController {
 
     func act(promptID: String, actionID: String) {
         guard let prompt = state.prompts.first(where: { $0.id == promptID }) else { return }
+        // Never allow a command the user has not seen whole: the first press reveals it.
+        if let action = prompt.actions.first(where: { $0.id == actionID }), action.needsFullView,
+           prompt.gatedUntilShown, !state.isShownInFull(prompt) {
+            showInFull(promptID: promptID)
+            return
+        }
         onPromptAction?(promptID, actionID, state.selection(for: prompt), state.customAnswers[promptID] ?? [:])
     }
 

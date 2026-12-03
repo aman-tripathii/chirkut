@@ -40,7 +40,7 @@ struct KeyboardTests {
         #expect(fired == 1)
     }
 
-    @Test("⌃⌥Return cannot approve a long command before it was shown in full")
+    @Test("Allowing a cut-off command first shows it in full; only the second press allows")
     func returnRespectsGate() {
         let controller = NotchController()
         var fired = 0
@@ -50,9 +50,9 @@ struct KeyboardTests {
             actions: [.init(id: "allow", label: "Allow", role: .primary, needsFullView: true)],
             gatedUntilShown: true
         )])
-        #expect(!controller.pressPrimary())
-        #expect(fired == 0)
-        controller.showInFull(promptID: "p")
+        #expect(controller.pressPrimary())
+        #expect(fired == 0, "the first press only reveals the command")
+        #expect(controller.state.shownInFull.contains("p"))
         #expect(controller.pressPrimary())
         #expect(fired == 1)
     }

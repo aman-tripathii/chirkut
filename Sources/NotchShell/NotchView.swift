@@ -1357,19 +1357,6 @@ private struct PromptCard: View {
             ForEach(prompt.actions.filter { $0.role == .secondary }) { action in
                 button(action)
             }
-            if gated {
-                Button { onShowInFull(prompt.id) } label: {
-                    Text("Read it all to allow")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.orange)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Capsule().fill(.orange.opacity(0.15)))
-                }
-                .buttonStyle(PressScaleStyle())
-                .help("The command is cut off here. Allow unlocks once you have seen all of it.")
-                .accessibilityIdentifier("prompt-show-all")
-            }
             Spacer(minLength: 0)
             ForEach(prompt.actions.filter { $0.role != .secondary }) { action in
                 button(action)
@@ -1378,12 +1365,13 @@ private struct PromptCard: View {
     }
 
     private func button(_ action: IslandPrompt.Action) -> some View {
-        let enabled = (!action.needsCompleteSelection || prompt.isComplete(selections, custom: customAnswers))
-            && !(action.needsFullView && gated)
+        let enabled = !action.needsCompleteSelection || prompt.isComplete(selections, custom: customAnswers)
+        // A cut-off command: the first press shows all of it, the second press allows.
+        let reveals = action.needsFullView && gated
         return Button {
-            onAction(prompt.id, action.id)
+            if reveals { onShowInFull(prompt.id) } else { onAction(prompt.id, action.id) }
         } label: {
-            Text(action.label)
+            Text(reveals ? "Review & \(action.label.lowercased())" : action.label)
                 .font(.system(size: 12, weight: action.role == .primary ? .semibold : .regular))
                 .foregroundStyle(foreground(action.role))
                 .padding(.horizontal, 12)
@@ -1393,6 +1381,7 @@ private struct PromptCard: View {
         .buttonStyle(PressScaleStyle())
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
+        .help(reveals ? "The command is cut off. This shows all of it; press again to allow." : action.label)
         .accessibilityIdentifier("prompt-\(action.id)")
     }
 
