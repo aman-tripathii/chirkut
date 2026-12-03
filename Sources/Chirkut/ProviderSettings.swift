@@ -167,9 +167,11 @@ final class ProviderSettings {
 /// The Assistant pane: cloud providers and their keys.
 struct ProvidersPane: View {
     let settings: ProviderSettings
+    var voice: VoiceSettings?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if let voice { VoiceSection(voice: voice) }
             Text("Apple Intelligence runs on this Mac and needs nothing. To use a cloud model, add your own API key: it is stored in your Keychain and sent only to that provider.")
                 .font(.callout)
                 .foregroundStyle(.secondary)

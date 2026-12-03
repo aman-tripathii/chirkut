@@ -9,6 +9,8 @@ final class HotKeys {
     struct Shortcut {
         let keyCode: UInt32
         let action: () -> Void
+        /// For hold-to-use shortcuts (push-to-talk): called when the key is let go.
+        var onRelease: (() -> Void)? = nil
     }
 
     /// ⌃⌥ for every shortcut: a combination apps rarely claim.
@@ -17,6 +19,7 @@ final class HotKeys {
     private var refs: [EventHotKeyRef] = []
     private var handler: EventHandlerRef?
     fileprivate static var actions: [UInt32: () -> Void] = [:]
+    fileprivate static var releases: [UInt32: () -> Void] = [:]
 
     func register(_ shortcuts: [Shortcut]) {
         unregister()
@@ -31,6 +34,7 @@ final class HotKeys {
             if status == noErr, let ref {
                 refs.append(ref)
                 Self.actions[id] = shortcut.action
+                Self.releases[id] = shortcut.onRelease
             }
         }
     }
@@ -39,20 +43,25 @@ final class HotKeys {
         for ref in refs { UnregisterEventHotKey(ref) }
         refs = []
         Self.actions = [:]
+        Self.releases = [:]
     }
 
     private func installHandlerIfNeeded() {
         guard handler == nil else { return }
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        var specs = [EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+                     EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))]
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ -> OSStatus in
             var hotKeyID = EventHotKeyID()
             let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                                            nil, MemoryLayout<EventHotKeyID>.size, nil, &hotKeyID)
             guard status == noErr else { return status }
             // Carbon delivers hot keys on the main thread.
-            MainActor.assumeIsolated { HotKeys.actions[hotKeyID.id]?() }
+            let released = GetEventKind(event) == UInt32(kEventHotKeyReleased)
+            MainActor.assumeIsolated {
+                if released { HotKeys.releases[hotKeyID.id]?() } else { HotKeys.actions[hotKeyID.id]?() }
+            }
             return noErr
-        }, 1, &spec, nil, &handler)
+        }, 2, &specs, nil, &handler)
     }
 
     /// Virtual key codes (kVK_*) for the shortcuts Chirkut uses.
@@ -60,6 +69,7 @@ final class HotKeys {
         static let a = UInt32(kVK_ANSI_A)
         static let t = UInt32(kVK_ANSI_T)
         static let m = UInt32(kVK_ANSI_M)
+        static let v = UInt32(kVK_ANSI_V)
         static let space = UInt32(kVK_Space)
         static let returnKey = UInt32(kVK_Return)
         static let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4].map(UInt32.init)

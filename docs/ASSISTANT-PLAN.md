@@ -35,7 +35,7 @@ elements with refs; click (AX ladder), type (AXSelectedText), with strict re-ide
 messaging timeouts, blocked key combos, and never a secure field. Needs the Accessibility
 permission, asked when first used with a guide to the pane.
 
-**E. Voice** (Phase 3): push-to-talk on a modifier key, on-device speech.
+**E. Voice** (Phase 3). **Done 2026-12-03** (VoiceInput: macOS 26 SpeechAnalyzer + SpeechTranscriber, on device; hold ⌃⌥V or the Chat mic; language and Apple model download in Settings, Assistant; a 60 s cap). A Carbon hot key with press and release replaces the planned bare modifier key: it needs no Accessibility or Input Monitoring permission.
 
 **F. Browser** (Phase 5): the Chrome extension exposes page snapshots with refs in the same shape
 as D.

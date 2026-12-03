@@ -9,6 +9,8 @@ struct ChatView: View {
     let providers: ProviderSettings
     /// Drawn inside the island's Chat tab rather than a window: tighter header, no minimum size.
     var inIsland = false
+    /// Starts push-to-talk, or stops it and sends what was heard.
+    var onVoice: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -111,7 +113,19 @@ struct ChatView: View {
 
     private var composer: some View {
         HStack(spacing: 8) {
-            TextField("Message Chirkut", text: Binding(get: { store.draft }, set: { store.draft = $0 }), axis: .vertical)
+            if let onVoice {
+                Button(action: onVoice) {
+                    Image(systemName: store.isListening ? "waveform" : "mic")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(store.isListening ? Color.red : Color.secondary)
+                        .symbolEffect(.variableColor.iterative, isActive: store.isListening)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .help(store.isListening ? "Stop and send" : "Speak (or hold ⌃⌥V). Heard on this Mac only.")
+                .accessibilityIdentifier("chat-voice")
+            }
+            TextField(store.isListening ? "Listening…" : "Message Chirkut", text: Binding(get: { store.draft }, set: { store.draft = $0 }), axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(1...5)
                 .onSubmit { store.send() }

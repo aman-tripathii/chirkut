@@ -249,7 +249,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         notch.onMediaAction = { [weak self] action in self?.handleMedia(action) }
         // Everything lives in the island (docs/ISLAND-V2.md): chat and settings are tabs.
-        notch.setTabContent(.chat, AnyView(ChatView(store: chatStore, providers: providers, inIsland: true)))
+        notch.setTabContent(.chat, AnyView(ChatView(store: chatStore, providers: providers, inIsland: true,
+                                                     onVoice: { [weak self] in self?.toggleVoice() })))
         notch.setTabContent(.settings, AnyView(IslandSettingsView(app: self)))
         notch.setTabContent(.calendar, AnyView(CalendarTab(store: calendar)))
         notch.onBannerAction = { [weak self] bannerID, actionID in
@@ -383,6 +384,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let assistantApprovals = AssistantApprovals()
     let undoLog = AssistantUndoLog()
 
+    // MARK: Voice (push-to-talk)
+
+    let voice = VoiceInput()
+    let voiceSettings = VoiceSettings()
+    /// What was already typed when listening began; speech is added after it.
+    private var voiceBase = ""
+
+    /// Opens Chat and starts hearing; the draft fills as the user speaks.
+    func startVoice() {
+        guard !voice.isListening else { return }
+        notch.open(tab: .chat)
+        voiceBase = chatStore.draft
+        let base = voiceBase
+        chatStore.notice(nil)
+        chatStore.isListening = true
+        voice.onTimeLimit = { [weak self] in self?.finishVoice(send: true) }
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.voice.start { [weak self] text in
+                    self?.chatStore.draft = VoiceTranscript.join(base, text)
+                }
+                if !self.voice.isListening { self.chatStore.isListening = false }
+            } catch {
+                self.chatStore.isListening = false
+                self.chatStore.notice((error as? LocalizedError)?.errorDescription ?? "\(error)")
+            }
+        }
+    }
+
+    /// Stops hearing; sends the draft when anything was heard.
+    func finishVoice(send: Bool) {
+        guard voice.isListening else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let heard = await self.voice.stop()
+            self.chatStore.isListening = false
+            guard !heard.isEmpty else { return }
+            self.chatStore.draft = VoiceTranscript.join(self.voiceBase, heard)
+            if send { self.chatStore.send() }
+        }
+    }
+
+    func toggleVoice() {
+        if voice.isListening { finishVoice(send: true) } else { startVoice() }
+    }
+
     /// Every card the island shows: the assistant's approvals, then the coding agents'.
     private func currentPrompts() -> [IslandPrompt] {
         assistantApprovals.prompts + approvals.pending.map { ApprovalPresenter.prompt(for: $0, waitLimit: approvals.waitLimit) }
@@ -433,6 +481,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             .init(keyCode: HotKeys.Key.space) { [notch] in notch.toggleOpen() },
             .init(keyCode: HotKeys.Key.returnKey) { [notch] in notch.pressPrimary() },
+            // Hold to talk, let go to send.
+            .init(keyCode: HotKeys.Key.v, action: { [weak self] in self?.startVoice() },
+                  onRelease: { [weak self] in self?.finishVoice(send: true) }),
             .init(keyCode: HotKeys.Key.m) { [weak self] in
                 guard let self else { return }
                 attention.soundsEnabled.toggle()

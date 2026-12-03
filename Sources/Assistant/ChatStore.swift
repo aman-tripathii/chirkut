@@ -10,6 +10,8 @@ public final class ChatStore {
     public private(set) var isResponding = false
     /// The last failure, in words; cleared on the next send.
     public private(set) var errorText: String?
+    /// True while push-to-talk is hearing the user; the draft fills as they speak.
+    public var isListening = false
 
     public private(set) var provider: any ChatProvider
     private var replyTask: Task<Void, Never>?
@@ -19,6 +21,9 @@ public final class ChatStore {
     }
 
     public var status: ProviderStatus { provider.status() }
+
+    /// Shows a problem that is not a reply failure (for example, the microphone is off).
+    public func notice(_ text: String?) { errorText = text }
 
     public var canSend: Bool {
         !isResponding && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && status.isReady
