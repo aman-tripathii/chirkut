@@ -272,7 +272,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         meetings.start()
         UserDefaults.standard.register(defaults: [Self.shortcutsKey: true])
         applyShortcuts()
+        TargetApp.start()
         providers.tools = ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
+            + UITools.all(log: undoLog)
         assistantApprovals.onChange = { [weak self] in self?.refreshPrompts() }
         providers.approve = { [weak self] title, detail in
             guard let self else { return false }

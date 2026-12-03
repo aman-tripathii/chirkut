@@ -63,10 +63,13 @@ public protocol AgentTool: AnyObject {
     func run(_ arguments: [String: Any]) async throws -> String
     /// For actions: what the approval card says will happen, in plain words.
     func summary(_ arguments: [String: Any]) -> String
+    /// A reason to refuse before the user is asked (a stale ref, a blocked shortcut), or nil.
+    func precheck(_ arguments: [String: Any]) -> String?
 }
 
 extension AgentTool {
     public func summary(_ arguments: [String: Any]) -> String { spec.description }
+    public func precheck(_ arguments: [String: Any]) -> String? { nil }
 }
 
 /// Asks the user before an action runs (the island's approval card). True means go ahead.
@@ -181,6 +184,7 @@ public final class AgentRunner {
         let parsed: Any? = text.isEmpty ? [String: Any]() : try? JSONSerialization.jsonObject(with: Data(text.utf8))
         guard let arguments = parsed as? [String: Any] else { return failure("The arguments were not valid JSON; send a JSON object.") }
         if let problem = tool.spec.validate(arguments) { return failure("Invalid arguments: \(problem).") }
+        if let problem = tool.precheck(arguments) { return failure(problem) }
         if tool.spec.effect == .action {
             // Outside the tool timeout: the user may take their time to decide.
             guard let approve else { return failure("Actions need the user's approval, which is not available here.") }

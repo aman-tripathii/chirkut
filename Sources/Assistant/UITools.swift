@@ -1,0 +1,452 @@
+import AppKit
+import ApplicationServices
+import Foundation
+
+// Accessibility actions (docs/ASSISTANT-PLAN.md step D), after vercel-labs/agent-desktop's model
+// (Apache-2.0; ideas only, written from scratch): look first (`ui_snapshot` lists interactive
+// elements with refs), then act on a ref. Actions are headless: AX actions and attribute writes,
+// no cursor movement. A ref is acted on only if exactly that element is found again; secure
+// text fields are never listed, read or typed into. Every action is approved in the notch.
+
+/// The app the user is working in. While they type in Chirkut's chat, Chirkut itself is in
+/// front, so this remembers the last other app that was.
+@MainActor
+public enum TargetApp {
+    private static var last: NSRunningApplication?
+    private static var observer: NSObjectProtocol?
+
+    /// Starts following app switches. Call once at launch.
+    public static func start() {
+        guard observer == nil else { return }
+        remember(NSWorkspace.shared.frontmostApplication)
+        observer = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { remember(app) }
+        }
+    }
+
+    private static func remember(_ app: NSRunningApplication?) {
+        guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        last = app
+    }
+
+    /// The front app, or the one the user left to talk to Chirkut.
+    public static var current: NSRunningApplication? {
+        let front = NSWorkspace.shared.frontmostApplication
+        if let front, front.processIdentifier != ProcessInfo.processInfo.processIdentifier { return front }
+        if let last, !last.isTerminated { return last }
+        return front
+    }
+
+    /// An open app by name (case-insensitive), or the current one when no name is given.
+    static func named(_ name: String?) throws -> NSRunningApplication {
+        let wanted = (name ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        if wanted.isEmpty {
+            guard let app = current else { throw ToolFailure("No app is in front.") }
+            return app
+        }
+        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+        guard let app = apps.first(where: { $0.localizedName?.lowercased() == wanted }) else {
+            throw ToolFailure("\(name ?? "") is not open. Open it first with open_app.")
+        }
+        return app
+    }
+}
+
+/// Accessibility permission, with a guide to the pane on first use. The request API never adds a
+/// new app to the list (agent-desktop's lesson), so the pane is opened instead.
+@MainActor
+enum AccessibilityAccess {
+    private static var guided = false
+
+    static func require() throws {
+        if AXIsProcessTrusted() { return }
+        if !guided {
+            guided = true
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                NSWorkspace.shared.open(url)
+            }
+        }
+        throw ToolFailure("Chirkut needs Accessibility access to see and use other apps' controls. I opened System Settings, Privacy & Security, Accessibility: turn on Chirkut (add it with + if it is not listed), then ask again.")
+    }
+}
+
+/// Thin wrappers over the AX C API.
+enum AX {
+    /// Every call to an app gives up after this, so a hung app cannot hang the assistant.
+    static let timeout: Float = 1.0
+
+    static func string(_ element: AXUIElement, _ attribute: String) -> String? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
+        if let text = value as? String { return text }
+        if let number = value as? NSNumber { return number.stringValue }
+        return nil
+    }
+
+    static func bool(_ element: AXUIElement, _ attribute: String) -> Bool? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
+        return (value as? NSNumber)?.boolValue
+    }
+
+    static func element(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return (value as! AXUIElement)
+    }
+
+    static func children(_ element: AXUIElement) -> [AXUIElement] {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value) == .success else { return [] }
+        return value as? [AXUIElement] ?? []
+    }
+
+    static func actions(_ element: AXUIElement) -> [String] {
+        var names: CFArray?
+        guard AXUIElementCopyActionNames(element, &names) == .success else { return [] }
+        return names as? [String] ?? []
+    }
+
+    static func settable(_ element: AXUIElement, _ attribute: String) -> Bool {
+        var settable: DarwinBoolean = false
+        return AXUIElementIsAttributeSettable(element, attribute as CFString, &settable) == .success && settable.boolValue
+    }
+
+    /// The window the user is looking at in that app.
+    static func window(of pid: pid_t) -> AXUIElement? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, timeout)
+        // Chromium and Electron build their tree only when asked.
+        AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        return element(app, kAXFocusedWindowAttribute) ?? element(app, kAXMainWindowAttribute)
+    }
+
+    static func failure(_ error: AXError, doing action: String) -> ToolFailure {
+        switch error {
+        case .invalidUIElement: ToolFailure("The element is gone (the window changed). Take a new ui_snapshot.")
+        case .cannotComplete: ToolFailure("The app did not answer in time while trying to \(action).")
+        case .actionUnsupported, .attributeUnsupported: ToolFailure("That element does not support \(action).")
+        case .apiDisabled: ToolFailure("Accessibility access is off for Chirkut.")
+        default: ToolFailure("Could not \(action) (accessibility error \(error.rawValue)).")
+        }
+    }
+}
+
+/// One walk of a window: every interactive element with its live handle.
+@MainActor
+struct UIWalk {
+    static let maxDepth = 24, maxChildren = 150, maxNodes = 5000
+
+    let identities: [UIIdentity]
+    let elements: [AXUIElement]
+    let values: [String?]
+    let enabled: [Bool]
+
+    init(window: AXUIElement) {
+        var identities: [UIIdentity] = [], elements: [AXUIElement] = [], values: [String?] = [], enabled: [Bool] = []
+        var budget = Self.maxNodes
+        func visit(_ element: AXUIElement, depth: Int) {
+            guard depth <= Self.maxDepth, budget > 0 else { return }
+            budget -= 1
+            let role = AX.string(element, kAXRoleAttribute) ?? ""
+            let subrole = AX.string(element, kAXSubroleAttribute) ?? ""
+            if UIRoles.isSecure(role: role, subrole: subrole) { return }   // never a password field
+            if UIRoles.interactive.contains(role) {
+                identities.append(UIIdentity(role: role, subrole: subrole, label: Self.label(element, role: role),
+                                             identifier: AX.string(element, "AXIdentifier") ?? ""))
+                elements.append(element)
+                values.append(Self.value(element, role: role))
+                enabled.append(AX.bool(element, kAXEnabledAttribute) ?? true)
+            }
+            for child in AX.children(element).prefix(Self.maxChildren) { visit(child, depth: depth + 1) }
+        }
+        visit(window, depth: 0)
+        self.identities = identities; self.elements = elements; self.values = values; self.enabled = enabled
+    }
+
+    /// The element's name: its title, description, placeholder or help, else its first child text.
+    static func label(_ element: AXUIElement, role: String) -> String {
+        for attribute in [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute, kAXHelpAttribute] {
+            if let text = AX.string(element, attribute)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+                return String(text.prefix(80))
+            }
+        }
+        if UIRoles.namedByChildren.contains(role), let text = childText(element, depth: 0) { return String(text.prefix(80)) }
+        return ""
+    }
+
+    private static func childText(_ element: AXUIElement, depth: Int) -> String? {
+        guard depth < 3 else { return nil }
+        for child in AX.children(element).prefix(8) {
+            if AX.string(child, kAXRoleAttribute) == "AXStaticText",
+               let text = AX.string(child, kAXValueAttribute)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+                return text
+            }
+            if let text = childText(child, depth: depth + 1) { return text }
+        }
+        return nil
+    }
+
+    /// What the element holds, for the model to read (never used to find it again).
+    static func value(_ element: AXUIElement, role: String) -> String? {
+        guard ["AXTextField", "AXTextArea", "AXComboBox", "AXCheckBox", "AXRadioButton", "AXSlider", "AXPopUpButton", "AXIncrementor"].contains(role),
+              let text = AX.string(element, kAXValueAttribute) else { return nil }
+        if role == "AXCheckBox" || role == "AXRadioButton" { return text == "1" ? "on" : "off" }
+        return text
+    }
+}
+
+/// The latest snapshot. Refs from any earlier one are refused.
+@MainActor
+final class UISnapshotStore {
+    struct Snapshot {
+        let id: String
+        let pid: pid_t
+        let appName: String
+        let entries: [UIEntry]
+    }
+
+    private(set) var current: Snapshot?
+
+    func save(pid: pid_t, appName: String, entries: [UIEntry]) -> Snapshot {
+        let alphabet = Array("abcdefghjkmnpqrstuvwxyz23456789")
+        let id = "s" + String((0..<3).map { _ in alphabet.randomElement()! })
+        let snapshot = Snapshot(id: id, pid: pid, appName: appName, entries: entries)
+        current = snapshot
+        return snapshot
+    }
+
+    /// The entry a ref names, or why it cannot be used.
+    func entry(_ text: String?) -> Result<(Snapshot, UIEntry), ToolFailure> {
+        guard let text, let ref = UIRef(text) else { return .failure(ToolFailure("That is not a ref; use one like s7k2:e3 from ui_snapshot.")) }
+        guard let current, current.id == ref.snapshot else {
+            return .failure(ToolFailure("\(ref.text) is from an older snapshot. Take a new ui_snapshot and use its refs."))
+        }
+        guard ref.index <= current.entries.count else { return .failure(ToolFailure("\(ref.text) is not in the snapshot.")) }
+        return .success((current, current.entries[ref.index - 1]))
+    }
+
+    /// Finds the element again in the live window, strictly.
+    func live(_ text: String?) throws -> (Snapshot, UIEntry, AXUIElement) {
+        let (snapshot, entry) = try entry(text).get()
+        guard let app = NSRunningApplication(processIdentifier: snapshot.pid), !app.isTerminated else {
+            throw ToolFailure("\(snapshot.appName) has quit.")
+        }
+        guard let window = AX.window(of: snapshot.pid) else { throw ToolFailure("\(snapshot.appName) has no window open.") }
+        let walk = UIWalk(window: window)
+        switch UIMatching.resolve(entry, in: walk.identities) {
+        case .found(let index):
+            let element = walk.elements[index]
+            AXUIElementSetMessagingTimeout(element, AX.timeout)
+            return (snapshot, entry, element)
+        case .stale:
+            throw ToolFailure("That \(entry.kind) is no longer on screen. Take a new ui_snapshot.")
+        case .changed:
+            throw ToolFailure("The window changed, so which \(entry.kind) that was is unclear. Take a new ui_snapshot.")
+        }
+    }
+
+    /// "the button "Send" in Mail", for approval cards.
+    func describe(_ text: String?) -> String {
+        guard case .success(let (snapshot, entry)) = entry(text) else { return "an element (\(text ?? "no ref"))" }
+        let label = entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}"
+        return "the \(entry.kind)\(label) in \(snapshot.appName)"
+    }
+}
+
+public enum UITools {
+    @MainActor
+    public static func all(log: AssistantUndoLog) -> [AgentTool] {
+        let store = UISnapshotStore()
+        return [UISnapshotTool(store: store), UIClickTool(store: store, log: log),
+                UITypeTool(store: store, log: log), UIKeysTool(log: log)]
+    }
+}
+
+@MainActor
+final class UISnapshotTool: AgentTool {
+    let spec = ToolSpec(name: "ui_snapshot",
+                        description: "Lists the buttons, fields, checkboxes, menus, rows and links in an app's front window, each with a ref (like s7k2:e3) for ui_click and ui_type. Refs work until the next snapshot. Values shown are for reading only.",
+                        parameters: [ToolParameter("app", .string, "An open app's name; leave out for the app the user is in", required: false)])
+    let store: UISnapshotStore
+    static let maxListed = 200
+    init(store: UISnapshotStore) { self.store = store }
+
+    func run(_ arguments: [String: Any]) async throws -> String {
+        try AccessibilityAccess.require()
+        let app = try TargetApp.named(arguments["app"] as? String)
+        let name = app.localizedName ?? "the app"
+        guard let window = AX.window(of: app.processIdentifier) else { throw ToolFailure("\(name) has no window open.") }
+        let walk = UIWalk(window: window)
+        let entries = UIMatching.entries(walk.identities, values: walk.values, enabled: walk.enabled)
+        let snapshot = store.save(pid: app.processIdentifier, appName: name, entries: entries)
+        let title = AX.string(window, kAXTitleAttribute).flatMap { $0.isEmpty ? nil : " \u{201C}\($0)\u{201D}" } ?? ""
+        var lines = ["Snapshot \(snapshot.id) of \(name), window\(title): \(entries.count) controls."]
+        for (index, entry) in entries.prefix(Self.maxListed).enumerated() {
+            var line = "\(snapshot.id):e\(index + 1) \(entry.kind)"
+            if !entry.identity.label.isEmpty { line += " \u{201C}\(entry.identity.label)\u{201D}" }
+            if let value = entry.value, !value.isEmpty, value != entry.identity.label { line += " = \u{201C}\(value.prefix(80))\u{201D}" }
+            if !entry.enabled { line += " (disabled)" }
+            lines.append(line)
+        }
+        if entries.count > Self.maxListed { lines.append("(\(entries.count - Self.maxListed) more not listed)") }
+        return lines.joined(separator: "\n")
+    }
+}
+
+@MainActor
+final class UIClickTool: AgentTool {
+    let spec = ToolSpec(name: "ui_click", description: "Clicks an element from ui_snapshot by its ref (presses a button, toggles a checkbox, selects a row or tab).",
+                        parameters: [ToolParameter("ref", .string, "The ref from ui_snapshot")], effect: .action)
+    let store: UISnapshotStore
+    let log: AssistantUndoLog
+    init(store: UISnapshotStore, log: AssistantUndoLog) { self.store = store; self.log = log }
+
+    func precheck(_ arguments: [String: Any]) -> String? {
+        if case .failure(let failure) = store.entry(arguments["ref"] as? String) { return failure.message }
+        return nil
+    }
+
+    func summary(_ arguments: [String: Any]) -> String { "Click \(store.describe(arguments["ref"] as? String))" }
+
+    func run(_ arguments: [String: Any]) async throws -> String {
+        try AccessibilityAccess.require()
+        let (snapshot, entry, element) = try store.live(arguments["ref"] as? String)
+        guard AX.bool(element, kAXEnabledAttribute) ?? true else { throw ToolFailure("That \(entry.kind) is disabled; nothing was clicked.") }
+        let how = try Self.click(element)
+        log.record("clicked \(store.describe(arguments["ref"] as? String))", undo: nil)
+        return "Clicked the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}") in \(snapshot.appName) (\(how)). Take a new ui_snapshot to see the result."
+    }
+
+    /// agent-desktop's ladder without the pointer: press, confirm, pick, then select.
+    static func click(_ element: AXUIElement) throws -> String {
+        let available = AX.actions(element)
+        var lastError: AXError = .actionUnsupported
+        for action in [kAXPressAction, kAXConfirmAction, kAXPickAction] where available.contains(action) {
+            let result = AXUIElementPerformAction(element, action as CFString)
+            if result == .success { return action }
+            lastError = result
+            if result == .invalidUIElement || result == .cannotComplete { break }
+        }
+        if lastError != .invalidUIElement, lastError != .cannotComplete, AX.settable(element, kAXSelectedAttribute) {
+            let result = AXUIElementSetAttributeValue(element, kAXSelectedAttribute as CFString, kCFBooleanTrue)
+            if result == .success { return "selected" }
+            lastError = result
+        }
+        throw AX.failure(lastError, doing: "click it")
+    }
+}
+
+@MainActor
+final class UITypeTool: AgentTool {
+    let spec = ToolSpec(name: "ui_type", description: "Types text into a text field from ui_snapshot by its ref. By default inserts at the cursor; replace=true replaces the whole field. Never works on password fields.",
+                        parameters: [ToolParameter("ref", .string, "The text field's ref"),
+                                     ToolParameter("text", .string, "The text to type"),
+                                     ToolParameter("replace", .boolean, "Replace the field's text instead of inserting", required: false)],
+                        effect: .action)
+    let store: UISnapshotStore
+    let log: AssistantUndoLog
+    init(store: UISnapshotStore, log: AssistantUndoLog) { self.store = store; self.log = log }
+
+    func precheck(_ arguments: [String: Any]) -> String? {
+        switch store.entry(arguments["ref"] as? String) {
+        case .failure(let failure): return failure.message
+        case .success(let (_, entry)):
+            return UIRoles.textRoles.contains(entry.identity.role) ? nil : "That is a \(entry.kind), not a text field."
+        }
+    }
+
+    func summary(_ arguments: [String: Any]) -> String {
+        let text = (arguments["text"] as? String ?? "").prefix(200)
+        let verb = (arguments["replace"] as? Bool) == true ? "Replace the text of" : "Type into"
+        return "\(verb) \(store.describe(arguments["ref"] as? String)): \u{201C}\(text)\u{201D}"
+    }
+
+    func run(_ arguments: [String: Any]) async throws -> String {
+        try AccessibilityAccess.require()
+        let ref = arguments["ref"] as? String
+        let text = arguments["text"] as? String ?? ""
+        let replace = (arguments["replace"] as? Bool) == true
+        let (snapshot, entry, element) = try store.live(ref)
+        let role = AX.string(element, kAXRoleAttribute) ?? ""
+        let subrole = AX.string(element, kAXSubroleAttribute) ?? ""
+        guard !UIRoles.isSecure(role: role, subrole: subrole) else { throw ToolFailure("Chirkut never types into password fields.") }
+        guard UIRoles.textRoles.contains(role) else { throw ToolFailure("That is not a text field.") }
+
+        let before = AX.string(element, kAXValueAttribute)
+        if replace {
+            let result = AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, text as CFString)
+            guard result == .success else { throw AX.failure(result, doing: "type into it") }
+        } else {
+            AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            let result = AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString)
+            guard result == .success else { throw AX.failure(result, doing: "type into it (try replace=true)") }
+        }
+        let after = AX.string(element, kAXValueAttribute)
+        let landed = after.map { replace ? $0 == text : $0.contains(text) } ?? false
+
+        if let before {
+            log.record("typed into \(store.describe(ref))") { [store] in
+                let (_, _, live) = try store.live(ref)
+                let result = AXUIElementSetAttributeValue(live, kAXValueAttribute as CFString, before as CFString)
+                guard result == .success else { throw AX.failure(result, doing: "restore the text") }
+            }
+        } else {
+            log.record("typed into \(store.describe(ref))", undo: nil)
+        }
+        let label = entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}"
+        return "Typed \(text.count) characters into the \(entry.kind)\(label) in \(snapshot.appName)"
+            + (landed ? "." : "; the field did not confirm the text, check with a new ui_snapshot.")
+    }
+}
+
+@MainActor
+final class UIKeysTool: AgentTool {
+    let spec = ToolSpec(name: "ui_press_keys", description: "Presses a key or shortcut in an app, e.g. return, esc, tab, cmd+s, cmd+shift+n. Brings that app to the front first. Quitting, logging out and force-quit shortcuts are refused.",
+                        parameters: [ToolParameter("keys", .string, "The key or shortcut, like cmd+s"),
+                                     ToolParameter("app", .string, "An open app's name; leave out for the app the user is in", required: false)],
+                        effect: .action)
+    let log: AssistantUndoLog
+    init(log: AssistantUndoLog) { self.log = log }
+
+    func precheck(_ arguments: [String: Any]) -> String? {
+        guard let combo = KeyCombo(arguments["keys"] as? String ?? "") else {
+            return "Unknown keys. Use names like return, esc, tab, space, delete, up, f5, with cmd, ctrl, alt, shift joined by +."
+        }
+        if combo.isBlocked { return "\(combo.symbol) quits, logs out or force-quits, so Chirkut never presses it." }
+        do { _ = try TargetApp.named(arguments["app"] as? String) } catch { return (error as? ToolFailure)?.message }
+        return nil
+    }
+
+    func summary(_ arguments: [String: Any]) -> String {
+        let keys = KeyCombo(arguments["keys"] as? String ?? "")?.symbol ?? (arguments["keys"] as? String ?? "")
+        let app = (try? TargetApp.named(arguments["app"] as? String))?.localizedName ?? "the front app"
+        return "Press \(keys) in \(app)"
+    }
+
+    func run(_ arguments: [String: Any]) async throws -> String {
+        try AccessibilityAccess.require()
+        guard let combo = KeyCombo(arguments["keys"] as? String ?? ""), !combo.isBlocked else { throw ToolFailure("Those keys are not allowed.") }
+        let app = try TargetApp.named(arguments["app"] as? String)
+        if NSWorkspace.shared.frontmostApplication != app {
+            NSApp.yieldActivation(to: app)
+            app.activate()
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        let source = CGEventSource(stateID: .hidSystemState)
+        guard let down = CGEvent(keyboardEventSource: source, virtualKey: combo.keyCode, keyDown: true),
+              let up = CGEvent(keyboardEventSource: source, virtualKey: combo.keyCode, keyDown: false) else {
+            throw ToolFailure("Could not make the key press.")
+        }
+        down.flags = combo.flags
+        up.flags = combo.flags
+        down.postToPid(app.processIdentifier)
+        up.postToPid(app.processIdentifier)
+        log.record("pressed \(combo.symbol) in \(app.localizedName ?? "an app")", undo: nil)
+        return "Pressed \(combo.symbol) in \(app.localizedName ?? "the app")."
+    }
+}

@@ -27,9 +27,9 @@ final class FrontAppTool: AgentTool {
                         description: "The app in front, and the other apps that are open.")
 
     func run(_ arguments: [String: Any]) async throws -> String {
-        let front = NSWorkspace.shared.frontmostApplication
+        let front = TargetApp.current
         let others = NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular && $0 != front }
+            .filter { $0.activationPolicy == .regular && $0 != front && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
             .compactMap(\.localizedName).sorted()
         return """
         Front app: \(front?.localizedName ?? "unknown") (\(front?.bundleIdentifier ?? "?"))
@@ -51,7 +51,7 @@ final class WindowTextTool: AgentTool {
         guard AXIsProcessTrusted() else {
             throw ToolFailure("Chirkut needs Accessibility access to read windows: System Settings, Privacy & Security, Accessibility, then turn on Chirkut. Until then, read_screen_text can read the window's pixels.")
         }
-        guard let front = NSWorkspace.shared.frontmostApplication else { throw ToolFailure("No app is in front.") }
+        guard let front = TargetApp.current else { throw ToolFailure("No app is in front.") }
         let app = AXUIElementCreateApplication(front.processIdentifier)
         AXUIElementSetMessagingTimeout(app, 1.0)
         var window: CFTypeRef?
@@ -110,7 +110,7 @@ final class ScreenTextTool: AgentTool {
             CGRequestScreenCaptureAccess()
             throw ToolFailure("Chirkut needs Screen Recording access to read the screen: System Settings, Privacy & Security, Screen & System Audio Recording. Then ask again.")
         }
-        guard let front = NSWorkspace.shared.frontmostApplication, let windowID = Self.frontWindowID(of: front.processIdentifier) else {
+        guard let front = TargetApp.current, let windowID = Self.frontWindowID(of: front.processIdentifier) else {
             throw ToolFailure("No window to read.")
         }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("chirkut-ocr-\(UUID().uuidString).png")

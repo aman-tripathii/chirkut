@@ -30,7 +30,7 @@ Spotlight search, recent files, current time, calendar events.
 URL; copy to clipboard; create a note, reminder or calendar event; run a named Shortcut;
 AppleScript for Mail / Music / Finder with the -1743 wait-and-retry. Each records how to undo it.
 
-**D. Accessibility actions** (agent-desktop's model in Swift): snapshot of an app's interactive
+**D. Accessibility actions** (agent-desktop's model in Swift). **Done 2026-12-03** (UIModel, UITools: ui_snapshot, ui_click, ui_type, ui_press_keys; headless, no pointer clicks; typing is undoable; stale refs and blocked shortcuts are refused before the card; the menu bar is not walked yet): snapshot of an app's interactive
 elements with refs; click (AX ladder), type (AXSelectedText), with strict re-identification,
 messaging timeouts, blocked key combos, and never a secure field. Needs the Accessibility
 permission, asked when first used with a guide to the pane.

@@ -1,0 +1,126 @@
+import Foundation
+import Testing
+@testable import Assistant
+
+/// Step D's pure rules: strict re-identification, refs, key combinations, and refusing before
+/// the user is asked.
+@Suite("Accessibility actions")
+@MainActor
+struct UIToolsTests {
+    private func id(_ role: String, _ label: String, subrole: String = "", identifier: String = "") -> UIIdentity {
+        UIIdentity(role: role, subrole: subrole, label: label, identifier: identifier)
+    }
+
+    private func entries(_ identities: [UIIdentity]) -> [UIEntry] {
+        UIMatching.entries(identities, values: identities.map { _ in nil }, enabled: identities.map { _ in true })
+    }
+
+    @Test("An element is found again by identity even when others moved around it")
+    func resolvesByIdentity() {
+        let send = id("AXButton", "Send")
+        let snapshot = entries([id("AXTextField", "To:"), send])
+        let later = [id("AXButton", "Attach"), id("AXTextField", "To:"), id("AXButton", "Cancel"), send]
+        #expect(UIMatching.resolve(snapshot[1], in: later) == .found(3))
+    }
+
+    @Test("Lookalikes resolve by order only while their count is unchanged")
+    func lookalikes() {
+        let row = id("AXRow", "")
+        let snapshot = entries([row, row, row])
+        #expect(snapshot.map(\.occurrence) == [0, 1, 2])
+        #expect(UIMatching.resolve(snapshot[1], in: [id("AXButton", "x"), row, row, row]) == .found(2))
+        #expect(UIMatching.resolve(snapshot[1], in: [row, row]) == .changed)
+        #expect(UIMatching.resolve(snapshot[1], in: [row, row, row, row]) == .changed)
+    }
+
+    @Test("A changed value never counts, a changed name makes the ref stale")
+    func staleness() {
+        let snapshot = UIMatching.entries([id("AXTextField", "Subject")], values: ["old"], enabled: [true])
+        #expect(UIMatching.resolve(snapshot[0], in: [id("AXTextField", "Subject")]) == .found(0))
+        #expect(UIMatching.resolve(snapshot[0], in: [id("AXTextField", "Title")]) == .stale)
+        #expect(UIMatching.resolve(snapshot[0], in: [id("AXTextField", "Subject", identifier: "x")]) == .stale)
+    }
+
+    @Test("Refs parse strictly")
+    func refs() {
+        #expect(UIRef("s7k2:e3") == UIRef(snapshot: "s7k2", index: 3))
+        #expect(UIRef(" s7k2:e12 ")?.index == 12)
+        #expect(UIRef("e3") == nil)
+        #expect(UIRef("s7k2:3") == nil)
+        #expect(UIRef("s7k2:e0") == nil)
+        #expect(UIRef("s7k2:e3:x") == nil)
+    }
+
+    @Test("Refs from an older snapshot are refused")
+    func olderSnapshot() {
+        let store = UISnapshotStore()
+        let first = store.save(pid: 1, appName: "Mail", entries: entries([id("AXButton", "Send")]))
+        guard case .success = store.entry("\(first.id):e1") else { Issue.record("current ref refused"); return }
+        var second = store.save(pid: 1, appName: "Mail", entries: entries([id("AXButton", "Send")]))
+        while second.id == first.id { second = store.save(pid: 1, appName: "Mail", entries: entries([id("AXButton", "Send")])) }
+        guard case .failure = store.entry("\(first.id):e1") else { Issue.record("old ref accepted"); return }
+        guard case .failure = store.entry("\(second.id):e2") else { Issue.record("out-of-range ref accepted"); return }
+        #expect(store.describe("\(second.id):e1") == "the button \u{201C}Send\u{201D} in Mail")
+    }
+
+    @Test("Password fields are never interactive")
+    func secure() {
+        #expect(UIRoles.isSecure(role: "AXSecureTextField", subrole: ""))
+        #expect(UIRoles.isSecure(role: "AXTextField", subrole: "AXSecureTextField"))
+        #expect(!UIRoles.interactive.contains("AXSecureTextField"))
+        #expect(!UIRoles.textRoles.contains("AXSecureTextField"))
+    }
+
+    @Test("Key combinations parse with aliases, in any order")
+    func combos() {
+        #expect(KeyCombo("cmd+shift+s") == KeyCombo("Shift+Command+S"))
+        #expect(KeyCombo("enter")?.key == "return")
+        #expect(KeyCombo("⌘+⇧+n")?.symbol == "⇧⌘N")
+        #expect(KeyCombo("cmd+s+t") == nil)
+        #expect(KeyCombo("cmd+") == nil)
+        #expect(KeyCombo("hyper+s") == nil)
+        #expect(KeyCombo("f5")?.symbol == "F5")
+    }
+
+    @Test("Quit, log-out and force-quit shortcuts are blocked, with extra modifiers too")
+    func blocked() {
+        for text in ["cmd+q", "command+Q", "cmd+shift+q", "cmd+alt+shift+q", "option+cmd+escape", "ctrl+cmd+q", "cmd+shift+backspace"] {
+            #expect(KeyCombo(text)?.isBlocked == true, "\(text)")
+        }
+        for text in ["cmd+s", "q", "shift+q", "esc", "cmd+w", "ctrl+q"] {
+            #expect(KeyCombo(text)?.isBlocked == false, "\(text)")
+        }
+    }
+
+    @Test("A blocked shortcut is refused before any approval card")
+    func refusedBeforeAsking() async {
+        var asked = 0
+        let runner = AgentRunner(backend: ScriptedBackend([]), tools: [UIKeysTool(log: AssistantUndoLog())])
+        runner.approve = { _, _ in asked += 1; return true }
+        let blocked = await runner.execute(ToolCall(id: "a", name: "ui_press_keys", arguments: #"{"keys":"cmd+q"}"#))
+        let unknown = await runner.execute(ToolCall(id: "b", name: "ui_press_keys", arguments: #"{"keys":"cmd+banana"}"#))
+        #expect(blocked.isError && blocked.content.contains("never presses"))
+        #expect(unknown.isError)
+        #expect(asked == 0)
+    }
+
+    @Test("A stale ref is refused before any approval card")
+    func staleRefBeforeAsking() async {
+        var asked = 0
+        let store = UISnapshotStore()
+        let runner = AgentRunner(backend: ScriptedBackend([]), tools: [UIClickTool(store: store, log: AssistantUndoLog())])
+        runner.approve = { _, _ in asked += 1; return true }
+        let result = await runner.execute(ToolCall(id: "a", name: "ui_click", arguments: #"{"ref":"sabc:e1"}"#))
+        #expect(result.isError && result.content.contains("older snapshot"))
+        #expect(asked == 0)
+    }
+
+    @Test("ui_type refuses a ref that is not a text field before asking")
+    func typeNeedsTextField() {
+        let store = UISnapshotStore()
+        let snapshot = store.save(pid: 1, appName: "Mail", entries: entries([id("AXButton", "Send"), id("AXTextField", "To:")]))
+        let tool = UITypeTool(store: store, log: AssistantUndoLog())
+        #expect(tool.precheck(["ref": "\(snapshot.id):e1", "text": "x"])?.contains("not a text field") == true)
+        #expect(tool.precheck(["ref": "\(snapshot.id):e2", "text": "x"]) == nil)
+    }
+}
