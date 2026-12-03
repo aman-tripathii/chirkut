@@ -10,12 +10,13 @@ let package = Package(
         .executable(name: "Chirkut", targets: ["Chirkut"]),
         .executable(name: "chirkut-hook", targets: ["chirkut-hook"]),
         .executable(name: "chirkut-cli", targets: ["chirkut-cli"]),
+        .executable(name: "chirkut-browser-host", targets: ["chirkut-browser-host"]),
     ],
     targets: [
         // The menu-bar app. Composition root only: wires modules together, holds no feature logic.
         .executableTarget(
             name: "Chirkut",
-            dependencies: ["NotchShell", "AgentBridge", "MediaKit", "Assistant", "CalendarKit"],
+            dependencies: ["NotchShell", "AgentBridge", "MediaKit", "Assistant", "CalendarKit", "BrowserBridge"],
             // Privacy usage strings for the bare debug binary; see packaging/Embedded-Info.plist.
             linkerSettings: [.unsafeFlags([
                 "-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
@@ -34,6 +35,16 @@ let package = Package(
             name: "chirkut-cli",
             dependencies: ["AgentBridge", "Assistant"]
         ),
+
+        // Chrome's native messaging host: Chrome starts it for the Chirkut extension, and it relays
+        // messages to the app's browser socket. See Sources/BrowserBridge.
+        .executableTarget(
+            name: "chirkut-browser-host",
+            dependencies: ["BrowserBridge"]
+        ),
+
+        // The browser channel: native messaging framing, the app-side socket, the host manifest.
+        .target(name: "BrowserBridge", dependencies: ["AgentBridge"]),
 
         // The island itself: geometry, the panel, expand and collapse.
         .target(name: "NotchShell"),
@@ -55,5 +66,6 @@ let package = Package(
         .testTarget(name: "MediaKitTests", dependencies: ["MediaKit"]),
         .testTarget(name: "AssistantTests", dependencies: ["Assistant"]),
         .testTarget(name: "CalendarKitTests", dependencies: ["CalendarKit"]),
+        .testTarget(name: "BrowserBridgeTests", dependencies: ["BrowserBridge"]),
     ]
 )

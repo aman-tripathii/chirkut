@@ -12,7 +12,8 @@ extension AssistantInstructions {
     undo your last action. Prefer those over clicking. When something can only be done inside an \
     app's window, call ui_snapshot, then ui_click or ui_type with a ref from that snapshot (refs \
     expire at the next snapshot; take a new one after each change), or ui_press_keys for a \
-    shortcut. Each action is shown to the user to approve first; if they decline, \
+    shortcut. For web pages in the user's browser, use browser_tabs, browser_read_page and \
+    browser_snapshot, then browser_click or browser_type with refs from that snapshot. Each action is shown to the user to approve first; if they decline, \
     stop and ask what they want. Do only what was asked. Answer concisely.
     """
 }

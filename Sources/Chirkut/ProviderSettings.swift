@@ -168,10 +168,12 @@ final class ProviderSettings {
 struct ProvidersPane: View {
     let settings: ProviderSettings
     var voice: VoiceSettings?
+    var browser: BrowserSettings?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let voice { VoiceSection(voice: voice) }
+            if let browser { BrowserSection(settings: browser) }
             Text("Apple Intelligence runs on this Mac and needs nothing. To use a cloud model, add your own API key: it is stored in your Keychain and sent only to that provider.")
                 .font(.callout)
                 .foregroundStyle(.secondary)

@@ -37,7 +37,7 @@ permission, asked when first used with a guide to the pane.
 
 **E. Voice** (Phase 3). **Done 2026-12-03** (VoiceInput: macOS 26 SpeechAnalyzer + SpeechTranscriber, on device; hold ⌃⌥V or the Chat mic; language and Apple model download in Settings, Assistant; a 60 s cap). A Carbon hot key with press and release replaces the planned bare modifier key: it needs no Accessibility or Input Monitoring permission.
 
-**F. Browser** (Phase 5): the Chrome extension exposes page snapshots with refs in the same shape
+**F. Browser** (Phase 5). **Done 2026-12-03** (repo ~/Documents/chirkut-chrome, extension ID kaaojnnanifdniijiigilebgbamlfacg; BrowserBridge + chirkut-browser-host here; tools browser_tabs, browser_read_page, browser_snapshot, browser_click, browser_type; Chrome, Brave, Edge, Arc; main frame only, iframes not yet): the Chrome extension exposes page snapshots with refs in the same shape
 as D.
 
 Not in v1: a free-form shell tool.

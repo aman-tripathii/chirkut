@@ -120,7 +120,7 @@ public final class HookServer: @unchecked Sendable {
 
     /// Creates the directory 0700, or tightens an existing one. Refuses a symlink, a non-directory,
     /// or a directory owned by someone else.
-    static func prepareDirectory(_ path: String) throws {
+    package static func prepareDirectory(_ path: String) throws {
         do {
             try FileManager.default.createDirectory(
                 atPath: path,

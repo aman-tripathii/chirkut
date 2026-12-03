@@ -2,6 +2,7 @@ import CalendarKit
 import AgentBridge
 import AppKit
 import Assistant
+import BrowserBridge
 import MediaKit
 import NotchShell
 import os
@@ -276,6 +277,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TargetApp.start()
         providers.tools = ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
             + UITools.all(log: undoLog)
+            + BrowserTools.all(call: { [browserLink] method, params in try await browserLink.request(method, params: params) },
+                               log: undoLog)
+        do { try browserLink.start() } catch { NSLog("Chirkut: browser socket failed: \(error)") }
+        browserLink.onChange = { [weak self] in self?.browserSettings.refresh() }
         assistantApprovals.onChange = { [weak self] in self?.refreshPrompts() }
         providers.approve = { [weak self] title, detail in
             guard let self else { return false }
@@ -388,6 +393,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let voice = VoiceInput()
     let voiceSettings = VoiceSettings()
+    let browserLink = BrowserLink()
+    lazy var browserSettings = BrowserSettings(link: browserLink)
     /// What was already typed when listening began; speech is added after it.
     private var voiceBase = ""
 
@@ -550,6 +557,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mediaTask?.cancel()
         usageTask?.cancel()
         LlamaServer.shared.stop()
+        browserLink.stop()
         meetings.stop()
         registryTask?.cancel()
         pruneTask?.cancel()
