@@ -135,7 +135,7 @@ public final class VoiceInput {
             let inputFormat = input.outputFormat(forBus: 0)
             guard inputFormat.channelCount > 0, inputFormat.sampleRate > 0 else { throw VoiceError.noMicrophone }
             let feed = AudioFeed(from: inputFormat, to: format, continuation: continuation)
-            input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { buffer, _ in feed.push(buffer) }
+            input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat, block: feed.tapBlock())
             engine.prepare()
             try engine.start()
             // Held here first, so a release during the next await tears all of it down.
@@ -222,6 +222,12 @@ private final class AudioFeed: @unchecked Sendable {
         self.converter = input == output ? nil : AVAudioConverter(from: input, to: output)
         self.output = output
         self.continuation = continuation
+    }
+
+    /// The tap runs on a real-time audio thread. Built here, outside any actor, so Swift does not
+    /// treat it as main-actor code (that check traps on the audio thread).
+    nonisolated func tapBlock() -> AVAudioNodeTapBlock {
+        { @Sendable [self] buffer, _ in self.push(buffer) }
     }
 
     func push(_ buffer: AVAudioPCMBuffer) {
