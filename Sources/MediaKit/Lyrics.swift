@@ -152,8 +152,11 @@ public actor LyricsClient {
 
     public init(session: URLSession = .shared) { self.session = session }
 
-    public func lyrics(for track: NowPlaying) async -> Result? {
-        if let cached = cache[track.trackKey] { return cached }
+    /// - Parameter preferLatin: when the best match is in another script, look for a version of
+    ///   the same song written in Latin letters (LRCLIB often has both), and use it if there is one.
+    public func lyrics(for track: NowPlaying, preferLatin: Bool = false) async -> Result? {
+        let key = track.trackKey + (preferLatin ? "|latin" : "")
+        if let cached = cache[key] { return cached }
         let terms = LyricsQuery.terms(for: track)
         var query = [URLQueryItem(name: "track_name", value: terms.title), URLQueryItem(name: "artist_name", value: terms.artist)]
         if !terms.fromVideo, !track.album.isEmpty { query.append(URLQueryItem(name: "album_name", value: track.album)) }
@@ -173,8 +176,16 @@ public actor LyricsClient {
         if found == nil, terms.fromVideo, case .success(let object) = await fetch("search", [URLQueryItem(name: "q", value: terms.title)]) {
             found = LyricsQuery.closest((object as? [[String: Any]]) ?? [], duration: track.duration)
         }
+        if preferLatin, let current = found, LyricsQuery.latinShare(current["syncedLyrics"] as? String ?? "") < 0.8 {
+            let length = track.duration ?? (current["duration"] as? NSNumber)?.doubleValue
+            if case .success(let object) = await fetch("search", [URLQueryItem(name: "track_name", value: terms.title),
+                                                                 URLQueryItem(name: "artist_name", value: terms.artist)]),
+               let latin = LyricsQuery.latinVersion((object as? [[String: Any]]) ?? [], duration: length) {
+                found = latin
+            }
+        }
         let result = Self.result(from: found)
-        cache[track.trackKey] = result
+        cache[key] = result
         return result
     }
 
@@ -260,6 +271,25 @@ public enum LyricsQuery {
             guard (record["syncedLyrics"] as? String)?.isEmpty == false else { return false }
             guard let duration, let length = (record["duration"] as? NSNumber)?.doubleValue else { return duration == nil }
             return abs(length - duration) <= 15
+        }
+    }
+
+    /// The share of a text's letters that are Latin, 0…1 (timestamps and punctuation ignored).
+    public static func latinShare(_ text: String) -> Double {
+        var letters = 0, latin = 0
+        for scalar in text.unicodeScalars where scalar.properties.isAlphabetic {
+            letters += 1
+            if scalar.value < 0x250 || (0x1E00...0x1EFF).contains(scalar.value) { latin += 1 }
+        }
+        return letters == 0 ? 0 : Double(latin) / Double(letters)
+    }
+
+    /// The first synced version written in Latin letters whose length is within 10 s of `duration`.
+    static func latinVersion(_ records: [[String: Any]], duration: Double?) -> [String: Any]? {
+        records.first { record in
+            guard let synced = record["syncedLyrics"] as? String, !synced.isEmpty, latinShare(synced) >= 0.8 else { return false }
+            guard let duration, let length = (record["duration"] as? NSNumber)?.doubleValue else { return true }
+            return abs(length - duration) <= 10
         }
     }
 

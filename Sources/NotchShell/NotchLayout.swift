@@ -89,8 +89,11 @@ enum NotchLayout {
             if content.homeEditing { body += 96 }
         case .prompter:
             width = 740; body = 238
-        case .chat, .calendar, .settings:
+        case .chat, .calendar:
             width = 640; body = 300
+        case .settings:
+            // Two agent rows, five quick settings, the Accessibility line and the button.
+            width = 640; body = 344
         }
         if content.hasBanner { body += 60 }
         if content.hasNote { body += 22 }

@@ -99,7 +99,7 @@ struct NotchView: View {
     private var island: some View {
         ZStack(alignment: .top) {
             if isExpanded {
-                IslandGlass(shape: shape, floating: state.floating)
+                IslandGlass(shape: shape, floating: state.floating, solid: !isExpanded)
                     .transition(.opacity.animation(.easeOut(duration: 0.2)))
             } else {
                 shape.fill(.black)

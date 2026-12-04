@@ -645,7 +645,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.setLyrics(IslandLyrics(title: track.title, status: .loading))
         Task { [weak self] in
             guard let self else { return }
-            let result = await self.lyricsClient.lyrics(for: track)
+            let result = await self.lyricsClient.lyrics(for: track, preferLatin: self.appearance.value.romanizeLyrics)
             guard self.lyricsKey == track.trackKey else { return }
             switch result {
             case .synced(let lyrics):

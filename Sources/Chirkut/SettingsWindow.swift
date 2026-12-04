@@ -149,7 +149,8 @@ struct QuickToggles: View {
                     ForEach(IslandAppearance.Resting.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
-                .frame(maxWidth: 260)
+                .controlSize(.small)
+                .fixedSize()
                 .accessibilityIdentifier("quick-resting")
             }
             .help("Auto shows agents when any run, otherwise music. Both puts agents left of the notch and music right.")
@@ -163,10 +164,11 @@ struct QuickToggles: View {
             HStack(spacing: 10) {
                 Text("Message banners")
                 Picker("", selection: Binding(get: { app.bannerMirror.filter }, set: { app.bannerMirror.filter = $0 })) {
-                    ForEach(BannerFilter.allCases) { Text($0.title).tag($0) }
+                    ForEach(BannerFilter.allCases) { Text($0.shortTitle).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
-                .frame(maxWidth: 300)
+                .controlSize(.small)
+                .fixedSize()
                 .accessibilityIdentifier("quick-banners")
             }
             .help("Shows WhatsApp, Messages and other notifications in the notch, with Open and Reply. Reads the banner's text through Accessibility; nothing is stored or sent.")

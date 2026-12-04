@@ -59,6 +59,14 @@ public enum BannerFilter: String, Codable, CaseIterable, Identifiable, Sendable 
         case .all: "All apps"
         }
     }
+    /// For tight spots (the notch's quick settings).
+    public var shortTitle: String {
+        switch self {
+        case .off: "Off"
+        case .messages: "Chat apps"
+        case .all: "All apps"
+        }
+    }
 
     static let messagingApps: Set<String> = ["Messages", "WhatsApp", "Telegram", "Signal", "Slack", "Discord", "Microsoft Teams"]
 

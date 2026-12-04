@@ -48,13 +48,16 @@ struct IslandGlass: View {
     let shape: IslandShape
     /// The floating card: no camera to hide, so the wash is even and the rim goes all round.
     var floating = false
+    /// At rest the island is solid black like the hardware notch, so the lyric line under it reads
+    /// over any window; the glass shows only when it is open.
+    var solid = false
 
     /// Settings › Appearance: the theme, and how much wallpaper the lower half lets through.
     private var appearance: IslandAppearance { IslandStyle.current }
 
     var body: some View {
         ZStack {
-            if appearance.theme == .black {
+            if appearance.theme == .black || solid {
                 shape.fill(.black)
             } else {
                 let clarity = min(max(appearance.glassClarity, 0), 1)
