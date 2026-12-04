@@ -71,3 +71,12 @@ a notched Mac's is 37 pt).
    Off by default, in the notch's Settings tab. Read through Accessibility once a second while
    on. Done. Still to check: a real WhatsApp and Messages banner's actions; typing a reply from
    the island itself waits on that.
+8. Dense home widgets (the dense home image): Memory (in use, like Activity Monitor, with a
+   graph), Weather (a city the user types; temperature, condition, high and low, next four days),
+   and Coding Agent (the session most in need of you, its state and current step). Home shows up
+   to four widgets; the picker dims the rest when four are on. Done.
+   Weather comes from Open-Meteo: free only for non-commercial apps (no ads, no subscriptions);
+   a paid plan (same API, customer-api.open-meteo.com with a key) is needed if Chirkut ever
+   charges. CC BY 4.0: the widget links "Weather data by Open-Meteo.com". Only the typed city
+   name (once) and its coordinates (every 30 min) are sent; their server logs keep IPs and
+   coordinates for 90 days. No location permission.

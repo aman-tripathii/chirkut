@@ -10,6 +10,7 @@ struct HomeTab: View {
     let stats: SystemStats
     let timer: FocusTimer
     let todos: TodoStore
+    let weather: WeatherStore
     let appearance: AppearanceSettings
     let editor: HomeEditor
     let onMedia: (IslandMedia.Action) -> Void
@@ -79,8 +80,16 @@ struct HomeTab: View {
                           color: Color(red: 0.95, green: 0.76, blue: 0.36), filled: true)
             }
             .frame(width: widget.width)
+        case .memory:
+            GraphCard(symbol: "memorychip", value: "\(Int((stats.memoryNow * 100).rounded()))%", values: stats.memory,
+                      color: Color(red: 0.45, green: 0.85, blue: 0.75), filled: true)
+                .frame(width: widget.width)
         case .timer:
             HomeTimer(timer: timer).frame(width: widget.width)
+        case .weather:
+            HomeWeather(store: weather, onTyping: onTyping).frame(width: widget.width)
+        case .agent:
+            HomeAgent(items: notch.state.items).frame(width: widget.width)
         case .todos:
             HomeTodos(store: todos, onTyping: onTyping).frame(minWidth: 190, maxWidth: .infinity)
         }
@@ -101,8 +110,12 @@ final class HomeEditor {
 
     /// Adds a widget at the end, or takes it away.
     func toggle(_ widget: IslandAppearance.HomeWidget) {
-        if let index = draft.firstIndex(of: widget) { draft.remove(at: index) } else { draft.append(widget) }
+        if let index = draft.firstIndex(of: widget) { draft.remove(at: index) }
+        else if !isFull { draft.append(widget) }
     }
+
+    /// Home shows at most `HomeWidget.maxShown`; the other tiles dim until one is taken away.
+    var isFull: Bool { draft.count >= IslandAppearance.HomeWidget.maxShown }
 }
 
 /// The row of widget tiles under Home while editing (the widget editing image): a tick on the
@@ -134,6 +147,8 @@ private struct WidgetPicker: View {
                     }
                 }
                 .buttonStyle(PressScaleStyle())
+                .opacity(!on && editor.isFull ? 0.35 : 1)
+                .help(!on && editor.isFull ? "Home shows four widgets at most. Take one away first." : widget.title)
                 .accessibilityIdentifier("home-widget-\(widget.rawValue)")
             }
             Spacer(minLength: 12)
@@ -434,5 +449,174 @@ private struct HomeTodos: View {
         }
         .padding(.top, 2)
         .animation(.easeOut(duration: 0.2), value: store.items)
+    }
+}
+
+/// Weather for a city the user types (the dense home image): place, temperature, condition, high
+/// and low, the next four days, and Open-Meteo's credit link (its licence asks for one).
+private struct HomeWeather: View {
+    let store: WeatherStore
+    let onTyping: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let draft = store.draft {
+                Text("Your city").font(.island(12, weight: .semibold)).foregroundStyle(.white.opacity(0.8))
+                IslandTextField(placeholder: "Type a city, Enter", text: draft,
+                                onChange: { store.draft = $0 },
+                                onSubmit: {
+                                    let name = store.draft ?? ""
+                                    store.draft = nil
+                                    onTyping(false)
+                                    Task { await store.choose(name) }
+                                },
+                                onCancel: { store.draft = nil; onTyping(false) })
+                    .frame(height: 20)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Capsule().fill(.white.opacity(0.14)))
+                    .padding(.top, 8)
+                Spacer(minLength: 0)
+                credit
+            } else if let weather = store.weather {
+                let now = IslandWeather.describe(weather.code)
+                HStack(spacing: 4) {
+                    cityButton(weather.place)
+                    Spacer()
+                    Image(systemName: now.symbol).symbolRenderingMode(.multicolor).font(.island(13))
+                }
+                HStack(alignment: .firstTextBaseline) {
+                    Text("\(Int(weather.temperature.rounded()))°").font(.island(30, weight: .light)).monospacedDigit()
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(now.text).font(.island(11, weight: .semibold))
+                        if let today = weather.today {
+                            Text("H:\(Int(today.high.rounded()))° L:\(Int(today.low.rounded()))°").font(.island(10)).monospacedDigit()
+                        }
+                    }
+                }
+                HStack(spacing: 0) {
+                    ForEach(Array(weather.days.dropFirst().prefix(4).enumerated()), id: \.offset) { _, day in
+                        VStack(spacing: 2) {
+                            Text(day.date.formatted(.dateTime.weekday(.abbreviated))).font(.island(9, weight: .medium)).opacity(0.75)
+                            Image(systemName: IslandWeather.describe(day.code).symbol).symbolRenderingMode(.multicolor).font(.island(11))
+                            Text("\(Int(day.high.rounded()))°").font(.island(10, weight: .semibold)).monospacedDigit()
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(.top, 2)
+                Spacer(minLength: 0)
+                credit
+            } else {
+                Image(systemName: "cloud.sun.fill").symbolRenderingMode(.multicolor).font(.island(20))
+                Text(store.error ?? (store.place == nil ? "Weather for your city" : "Loading weather…"))
+                    .font(.island(12, weight: .medium)).foregroundStyle(.white.opacity(0.85)).padding(.top, 6)
+                Button { store.draft = store.place?.name ?? ""; onTyping(true) } label: {
+                    Label(store.place == nil ? "Choose a city" : "Change city", systemImage: "location.fill")
+                        .font(.island(11, weight: .semibold)).padding(.horizontal, 10).frame(height: 24)
+                        .background(Capsule().fill(.white.opacity(0.16))).contentShape(Capsule())
+                }
+                .buttonStyle(PressScaleStyle())
+                .padding(.top, 8)
+                .accessibilityIdentifier("home-weather-city")
+                Spacer(minLength: 0)
+                credit
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 12).padding(.top, 9).padding(.bottom, 6)
+        .frame(width: 214, height: 124, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(LinearGradient(
+            colors: [Color(red: 0.42, green: 0.62, blue: 0.86), Color(red: 0.30, green: 0.48, blue: 0.78)],
+            startPoint: .top, endPoint: .bottom)))
+        .onAppear { store.start() }
+    }
+
+    private func cityButton(_ name: String) -> some View {
+        Button { store.draft = name; onTyping(true) } label: {
+            HStack(spacing: 3) {
+                Text(name).font(.island(12, weight: .semibold)).lineLimit(1)
+                Image(systemName: "location.fill").font(.island(8))
+            }
+        }
+        .buttonStyle(.plain)
+        .help("Change city")
+        .accessibilityIdentifier("home-weather-city")
+    }
+
+    /// CC BY 4.0: a link next to the data.
+    private var credit: some View {
+        Link("Weather data by Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!)
+            .font(.island(8)).foregroundStyle(.white.opacity(0.6))
+    }
+}
+
+/// The coding agent most in need of attention (the dense home image): its app icon, name and state,
+/// and what it is doing now.
+private struct HomeAgent: View {
+    let items: [IslandItem]
+
+    private var item: IslandItem? {
+        items.first { $0.status == .needsYou } ?? items.first { $0.status == .working } ?? items.first
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let item {
+                HStack(spacing: 7) {
+                    if let id = item.iconBundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 18, height: 18)
+                    } else {
+                        Image(systemName: "sparkles").font(.island(13, weight: .semibold)).foregroundStyle(Color.agentAccent)
+                    }
+                    Text(item.title).font(.island(13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+                    Spacer(minLength: 0)
+                    if items.count > 1 {
+                        Text("+\(items.count - 1)").font(.island(11, weight: .medium)).monospacedDigit().foregroundStyle(.white.opacity(0.5))
+                    }
+                }
+                HStack(spacing: 5) {
+                    Circle().fill(color(item.status)).frame(width: 6, height: 6)
+                    Text(label(item.status)).font(.island(12, weight: .medium)).foregroundStyle(color(item.status))
+                }
+                Spacer(minLength: 0)
+                if let step = item.steps.last ?? item.detail {
+                    HStack(spacing: 6) {
+                        Image(systemName: item.status == .done ? "checkmark" : "square.and.pencil").font(.island(11, weight: .semibold))
+                            .foregroundStyle(Color.agentAccent)
+                        Text(step).font(.island(12)).foregroundStyle(.white.opacity(0.85)).lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 196, alignment: .leading)
+                    }
+                }
+            } else {
+                Image(systemName: "sparkles").font(.island(18, weight: .semibold)).foregroundStyle(.white.opacity(0.4))
+                Text("No coding agent running").font(.island(12, weight: .medium)).foregroundStyle(.white.opacity(0.55))
+                    .lineLimit(1)
+                Text("Claude Code and Codex sessions show here.").font(.island(11)).foregroundStyle(.white.opacity(0.4))
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 200, alignment: .leading)
+            }
+        }
+        .padding(.top, 4)
+        .frame(width: 220, height: 118, alignment: .topLeading)
+    }
+
+    private func label(_ status: IslandItem.Status) -> String {
+        switch status {
+        case .needsYou: "Needs you"
+        case .working: "Working on your task"
+        case .done: "Done"
+        case .idle: "Waiting for your prompt"
+        }
+    }
+
+    private func color(_ status: IslandItem.Status) -> Color {
+        switch status {
+        case .needsYou: .orange
+        case .working: Color.agentAccent
+        case .done: .green
+        case .idle: .white.opacity(0.55)
+        }
     }
 }

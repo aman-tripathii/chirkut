@@ -20,3 +20,10 @@ Every file that copies or adapts code from another project gets a row here and a
 | Package | Version | Licence | Used for |
 |---|---|---|---|
 | _none yet_ | | | |
+
+## Online data services
+
+| Service | Terms | Used for | What is sent |
+|---|---|---|---|
+| LRCLIB (lrclib.net) | Free public API | Lyrics | Title, artist, album, length |
+| Open-Meteo (open-meteo.com) | Free for non-commercial use; data CC BY 4.0, credit link shown in the widget; commercial use needs a paid plan | Home weather | The typed city (geocoding), then its coordinates |

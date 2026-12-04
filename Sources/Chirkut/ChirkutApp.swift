@@ -96,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let systemStats = SystemStats()
     private let focusTimer = FocusTimer()
     private let todos = TodoStore()
+    private let weather = WeatherStore()
     private let homeEditor = HomeEditor()
     private let lyricsClient = LyricsClient()
     private let audioDevices = AudioDeviceMonitor()
@@ -269,7 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.setTabContent(.settings, AnyView(IslandSettingsView(app: self)))
         notch.setTabContent(.calendar, AnyView(CalendarTab(store: calendar)))
         notch.setTabContent(.home, AnyView(HomeTab(
-            notch: notch, stats: systemStats, timer: focusTimer, todos: todos,
+            notch: notch, stats: systemStats, timer: focusTimer, todos: todos, weather: weather,
             appearance: appearance, editor: homeEditor,
             onMedia: { [weak self] action in self?.handleMedia(action) },
             onTyping: { [notch] typing in if !typing { notch.releaseKeyboard() } }

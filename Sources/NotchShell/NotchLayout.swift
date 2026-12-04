@@ -48,6 +48,11 @@ enum NotchLayout {
     }
 
     /// The Home tab's width for its widgets: their columns and the dividers between them.
+    /// While editing: room for the widest set Home can show, so ticking one on never squeezes the row.
+    static var editingWidgets: [IslandAppearance.HomeWidget] {
+        Array(IslandAppearance.HomeWidget.allCases.sorted { $0.width > $1.width }.prefix(IslandAppearance.HomeWidget.maxShown))
+    }
+
     static func homeWidth(_ widgets: [IslandAppearance.HomeWidget]) -> CGFloat {
         widgets.reduce(0) { $0 + $1.width } + CGFloat(max(widgets.count - 1, 0)) * 33 + 64
     }
@@ -84,7 +89,7 @@ enum NotchLayout {
             if content.hasMedia && content.hasLyrics { body += content.lyricsNoteOnly ? 30 : 82 }
         case .home:
             // While editing, room for every widget, so ticking one on never squeezes the row.
-            width = max(homeWidth(content.homeEditing ? IslandAppearance.HomeWidget.allCases : appearance.homeWidgets), 460)
+            width = max(homeWidth(content.homeEditing ? editingWidgets : appearance.homeWidgets), 460)
             body = 138
             if content.homeEditing { body += 96 }
         case .prompter:

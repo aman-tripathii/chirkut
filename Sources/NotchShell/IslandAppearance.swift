@@ -85,13 +85,19 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
 
     /// The Home tab's widgets, in the order they show (the widget editing image).
     public enum HomeWidget: String, Codable, CaseIterable, Identifiable, Sendable {
-        case music, system, timer, todos
+        case music, system, memory, timer, weather, agent, todos
         public var id: String { rawValue }
+        /// Home shows at most this many side by side (wider would not fit a laptop screen).
+        public static let maxShown = 4
+        public static let defaults: [HomeWidget] = [.music, .system, .timer, .todos]
         public var title: String {
             switch self {
             case .music: "Now Playing"
             case .system: "CPU & Battery"
+            case .memory: "Memory"
             case .timer: "Focus Timer"
+            case .weather: "Weather"
+            case .agent: "Coding Agent"
             case .todos: "To-dos"
             }
         }
@@ -99,7 +105,10 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
             switch self {
             case .music: "music.note"
             case .system: "cpu"
+            case .memory: "memorychip"
             case .timer: "timer"
+            case .weather: "cloud.sun.fill"
+            case .agent: "sparkles"
             case .todos: "checklist"
             }
         }
@@ -108,7 +117,10 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
             switch self {
             case .music: 236
             case .system: 234
+            case .memory: 112
             case .timer: 292
+            case .weather: 214
+            case .agent: 220
             case .todos: 200
             }
         }
@@ -151,7 +163,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     public var deviceBanners = true
     /// Browser downloads on the resting island (asks for Downloads folder access).
     public var downloads = false
-    public var homeWidgets: [HomeWidget] = HomeWidget.allCases
+    public var homeWidgets: [HomeWidget] = HomeWidget.defaults
     public var resting: Resting = .automatic
 
     public init() {}
@@ -179,7 +191,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         deviceBanners = try c.decodeIfPresent(Bool.self, forKey: .deviceBanners) ?? d.deviceBanners
         downloads = try c.decodeIfPresent(Bool.self, forKey: .downloads) ?? d.downloads
         let widgets = (try? c.decodeIfPresent([String].self, forKey: .homeWidgets))?.compactMap(HomeWidget.init(rawValue:))
-        homeWidgets = widgets.map { $0.isEmpty ? d.homeWidgets : $0 } ?? d.homeWidgets
+        homeWidgets = widgets.map { $0.isEmpty ? d.homeWidgets : Array($0.prefix(HomeWidget.maxShown)) } ?? d.homeWidgets
         resting = (try? c.decodeIfPresent(Resting.self, forKey: .resting)) ?? d.resting
     }
 

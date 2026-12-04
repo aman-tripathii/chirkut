@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import Foundation
+import NotchShell
 import Observation
 
 /// CPU load and battery level for the Home tab's two graphs, sampled every 1.5 s only while the
@@ -13,6 +14,8 @@ final class SystemStats {
     private(set) var cpu: [Double] = []
     private(set) var battery: [Double] = []
     private(set) var batteryPercent: Int?
+    /// Memory in use (app memory, wired, compressed) as a share of physical memory, 0…1.
+    private(set) var memory: [Double] = []
     private(set) var onAdapter = false
 
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -20,6 +23,7 @@ final class SystemStats {
     @ObservationIgnored private var previous: (busy: UInt64, total: UInt64)?
 
     var cpuNow: Double { cpu.last ?? 0 }
+    var memoryNow: Double { memory.last ?? 0 }
 
     func start() {
         viewers += 1
@@ -47,6 +51,10 @@ final class SystemStats {
             }
             previous = now
         }
+        if let used = Self.memoryUsed() {
+            memory.append(used)
+            if memory.count > Self.samples { memory.removeFirst(memory.count - Self.samples) }
+        }
         let power = PowerMonitor.read()
         onAdapter = power.onAdapter
         batteryPercent = power.percent
@@ -60,6 +68,24 @@ final class SystemStats {
     nonisolated static func load(from a: (busy: UInt64, total: UInt64), to b: (busy: UInt64, total: UInt64)) -> Double {
         guard b.total > a.total else { return 0 }
         return min(max(Double(b.busy &- a.busy) / Double(b.total - a.total), 0), 1)
+    }
+
+    /// Memory in use like Activity Monitor's "Memory Used": app memory (internal pages that are not
+    /// purgeable), wired and compressed, over physical memory.
+    nonisolated static func memoryUsed() -> Double? {
+        var info = vm_statistics64()
+        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return nil }
+        let pages = UInt64(info.internal_page_count) - min(UInt64(info.purgeable_count), UInt64(info.internal_page_count))
+            + UInt64(info.wire_count) + UInt64(info.compressor_page_count)
+        let total = Double(ProcessInfo.processInfo.physicalMemory)
+        guard total > 0 else { return nil }
+        return min(max(Double(pages) * Double(getpagesize()) / total, 0), 1)
     }
 
     /// The host's CPU ticks: busy (user + system + nice) and total.
@@ -219,5 +245,89 @@ final class TodoStore {
 
     private func save() {
         if let data = try? JSONEncoder().encode(items) { UserDefaults.standard.set(data, forKey: Self.key) }
+    }
+}
+
+/// The Home tab's weather (Open-Meteo, free for non-commercial apps, no key). The user types a
+/// city; only that name (once) and its coordinates (every 30 minutes) are sent. No location access.
+@MainActor
+@Observable
+final class WeatherStore {
+    private static let placeKey = "home.weather.place"
+
+    private(set) var place: WeatherPlace?
+    private(set) var weather: IslandWeather?
+    private(set) var error: String?
+    /// The city field's text while it is open; nil when closed.
+    var draft: String?
+
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var fetchedAt: Date?
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: Self.placeKey) {
+            place = try? JSONDecoder().decode(WeatherPlace.self, from: data)
+        }
+    }
+
+    /// Starts the 30-minute refresh (cheap: one small request).
+    func start() {
+        guard task == nil else { return }
+        task = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refresh()
+                try? await Task.sleep(for: .seconds(30 * 60))
+            }
+        }
+    }
+
+    func stop() {
+        task?.cancel()
+        task = nil
+    }
+
+    /// Looks the city up and saves it.
+    func choose(_ name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var components = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
+        components.queryItems = [.init(name: "name", value: trimmed), .init(name: "count", value: "1"),
+                                 .init(name: "language", value: "en"), .init(name: "format", value: "json")]
+        guard let data = await Self.get(components.url) else { error = "No connection"; return }
+        guard let found = WeatherPlace.parse(data) else { error = "No city called \(trimmed)"; return }
+        error = nil
+        place = found
+        weather = nil
+        if let encoded = try? JSONEncoder().encode(found) { UserDefaults.standard.set(encoded, forKey: Self.placeKey) }
+        await refresh(force: true)
+    }
+
+    func refresh(force: Bool = false) async {
+        guard let place else { return }
+        if !force, let fetchedAt, Date().timeIntervalSince(fetchedAt) < 25 * 60 { return }
+        var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+        components.queryItems = [
+            .init(name: "latitude", value: String(format: "%.3f", place.latitude)),
+            .init(name: "longitude", value: String(format: "%.3f", place.longitude)),
+            .init(name: "current", value: "temperature_2m,weather_code,is_day"),
+            .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min"),
+            .init(name: "timezone", value: "auto"), .init(name: "forecast_days", value: "5"),
+        ]
+        guard let data = await Self.get(components.url), let parsed = IslandWeather.parse(data, place: place.name) else {
+            if weather == nil { error = "Weather unavailable" }
+            return
+        }
+        error = nil
+        weather = parsed
+        fetchedAt = Date()
+    }
+
+    private static func get(_ url: URL?) async -> Data? {
+        guard let url else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 12)
+        request.setValue("Chirkut/0.1", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return data
     }
 }

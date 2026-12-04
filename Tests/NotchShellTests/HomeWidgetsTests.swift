@@ -11,7 +11,9 @@ struct HomeWidgetsTests {
     func width() {
         var two = IslandAppearance()
         two.homeWidgets = [.music, .timer]
-        let all = NotchLayout.openSize(.init(tab: .home), restingHeight: 37, appearance: IslandAppearance())
+        var widest = IslandAppearance()
+        widest.homeWidgets = NotchLayout.editingWidgets
+        let all = NotchLayout.openSize(.init(tab: .home), restingHeight: 37, appearance: widest)
         let narrow = NotchLayout.openSize(.init(tab: .home), restingHeight: 37, appearance: two)
         let editing = NotchLayout.openSize(.init(tab: .home, homeEditing: true), restingHeight: 37, appearance: two)
         #expect(narrow.width < all.width)
@@ -19,12 +21,14 @@ struct HomeWidgetsTests {
         #expect(editing.height > narrow.height)
     }
 
-    @Test("Stored widgets keep their order; unknown or empty lists fall back to all")
+    @Test("Stored widgets keep their order; unknown ones drop, empty falls back, at most four")
     func storage() throws {
-        let order = try JSONDecoder().decode(IslandAppearance.self, from: Data(#"{"homeWidgets":["todos","music","weather"]}"#.utf8))
-        #expect(order.homeWidgets == [.todos, .music])
+        let order = try JSONDecoder().decode(IslandAppearance.self, from: Data(#"{"homeWidgets":["todos","music","nonsense","weather"]}"#.utf8))
+        #expect(order.homeWidgets == [.todos, .music, .weather])
         let empty = try JSONDecoder().decode(IslandAppearance.self, from: Data(#"{"homeWidgets":[]}"#.utf8))
-        #expect(empty.homeWidgets == IslandAppearance.HomeWidget.allCases)
+        #expect(empty.homeWidgets == IslandAppearance.HomeWidget.defaults)
+        let many = try JSONDecoder().decode(IslandAppearance.self, from: Data(#"{"homeWidgets":["music","system","memory","timer","weather"]}"#.utf8))
+        #expect(many.homeWidgets.count == IslandAppearance.HomeWidget.maxShown)
     }
 
     @Test("A connected headset's banner says Connected and shows its battery as a ring")
