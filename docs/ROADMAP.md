@@ -204,7 +204,9 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
 - [x] Settings window (sidebar: General, Coding agents, Assistant, On-device models, Island,
       About); the notch's Settings tab keeps only on-the-go switches and "All settings…"
 - [x] Hide tabs from the Island pane; remembered across launches
-- [ ] Settings window: chat history, widgets, launch at login (packaged app only)
+- [x] Launch at login: Settings > General, through SMAppService.mainApp (macOS login items);
+      shows when macOS needs approval, with a button to Login Items
+- [ ] Settings window: chat history
 - [x] Agents layout: the asking session and its steps (ending "Waiting for you") beside the card;
       the finished session shows its ticked steps, "Done" and a Reply shortcut
 - [x] Music artwork: Spotify's `artwork url` (downloaded once per track), Music's
@@ -217,7 +219,7 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
 - [x] Hover: 0.25 s dwell to open, 0.6 s grace to close; alerts still open at once
 - [x] Fullscreen apps: no hover opening and no side wings (window-list bounds, no permission);
       approvals still peek
-- [ ] Display picker and screens without a notch (drawn notch or none)
+- [x] Display picker and screens without a notch (floating glass card; NOTCH-V3 phase 6)
 - [x] Keyboard only while typing (Atoll a2638a4): the front app is remembered when the island
       takes the keyboard and gets it back on Escape, Send, Start, a typed answer closing, or
       switching to a tab that does not type

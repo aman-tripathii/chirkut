@@ -228,6 +228,8 @@ private struct GeneralPane: View {
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 10) {
+                LaunchAtLoginRow()
+                Divider()
                 QuickToggles(app: app)
                 Text("Shortcuts: ⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open or close · ⌃⌥1 to 4 pick an answer · ⌃⌥Return main button · ⌃⌥M mute")
                     .font(.caption).foregroundStyle(.secondary)
