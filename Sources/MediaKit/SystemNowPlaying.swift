@@ -112,6 +112,7 @@ public final class SystemMediaStream {
     public func start() {
         stopped = false
         guard process == nil else { return }
+        Self.stopOrphans(script: paths.script.path)
         let process = Process()
         process.executableURL = Self.perl
         process.arguments = [paths.script.path, paths.framework.path, "stream", "--no-diff", "--no-artwork", "--debounce=150"]
@@ -197,6 +198,32 @@ public final class SystemMediaStream {
             else { return nil }
             return image
         }.value
+    }
+}
+
+extension SystemMediaStream {
+    /// Adapters left running by an earlier Chirkut that was killed instead of quit (their parent
+    /// is gone, so launchd, pid 1, adopted them). Parses `ps -axo pid=,ppid=,command=`.
+    nonisolated static func orphans(in psOutput: String, script: String) -> [Int32] {
+        psOutput.split(whereSeparator: \.isNewline).compactMap { line in
+            let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+            guard parts.count == 3, let pid = Int32(parts[0]), parts[1] == "1",
+                  parts[2].contains(script), parts[2].contains(" stream") else { return nil }
+            return pid
+        }
+    }
+
+    nonisolated static func stopOrphans(script: String) {
+        let ps = Process()
+        ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+        ps.arguments = ["-axo", "pid=,ppid=,command="]
+        let out = Pipe()
+        ps.standardOutput = out
+        ps.standardError = FileHandle.nullDevice
+        guard (try? ps.run()) != nil else { return }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        ps.waitUntilExit()
+        for pid in orphans(in: String(decoding: data, as: UTF8.self), script: script) { kill(pid, SIGTERM) }
     }
 }
 

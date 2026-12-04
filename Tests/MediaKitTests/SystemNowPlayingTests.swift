@@ -57,6 +57,18 @@ struct SystemNowPlayingTests {
         #expect(SystemNowPlaying.streamPayload(Data("garbage".utf8)) == nil)
     }
 
+    @Test("Orphans: only this app's stream adapters adopted by launchd")
+    func orphans() {
+        let script = "/Apps/Chirkut.app/Contents/Resources/MediaRemote/mediaremote-adapter.pl"
+        let ps = """
+          73792     1 /usr/bin/perl \(script) /x/MediaRemoteAdapter.framework stream --no-diff
+          97969 98199 /usr/bin/perl \(script) /x/MediaRemoteAdapter.framework stream --no-diff
+          50000     1 /usr/bin/perl /other/mediaremote-adapter.pl /y stream
+          50001     1 /usr/bin/perl \(script) /x/MediaRemoteAdapter.framework get
+        """
+        #expect(SystemMediaStream.orphans(in: ps, script: script) == [73792])
+    }
+
     @Test("Lines are split across chunks")
     func splitter() {
         let splitter = LineSplitter()

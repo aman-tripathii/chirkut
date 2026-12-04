@@ -54,7 +54,7 @@ enum NotchLayout {
     }
 
     static func homeWidth(_ widgets: [IslandAppearance.HomeWidget]) -> CGFloat {
-        widgets.reduce(0) { $0 + $1.width } + CGFloat(max(widgets.count - 1, 0)) * 33 + 64
+        widgets.reduce(0) { $0 + $1.width } + CGFloat(max(widgets.count - 1, 0)) * 33 + 64 + IslandAppearance.HomeWidget.editGutter
     }
 
     /// The open island's shape size for `content`, with the notch band of `restingHeight` on top.

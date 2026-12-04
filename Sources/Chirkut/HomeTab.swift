@@ -33,6 +33,8 @@ struct HomeTab: View {
                 }
             }
             .frame(height: 124, alignment: .top)
+            // Room for the edit button, so it never sits on a widget.
+            .padding(.trailing, notch.state.homeEditing ? 0 : IslandAppearance.HomeWidget.editGutter)
             .padding(notch.state.homeEditing ? 8 : 0)
             .overlay {
                 if notch.state.homeEditing {
@@ -50,7 +52,7 @@ struct HomeTab: View {
                     }
                     .buttonStyle(PressScaleStyle())
                     .help("Choose widgets")
-                    .offset(x: 10, y: -6)
+                    .offset(x: 6, y: 0)
                     .accessibilityIdentifier("home-edit")
                 }
             }

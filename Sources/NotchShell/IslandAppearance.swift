@@ -90,6 +90,8 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         /// Home shows at most this many side by side (wider would not fit a laptop screen).
         public static let maxShown = 4
         public static let defaults: [HomeWidget] = [.music, .system, .timer, .todos]
+        /// The strip at Home's right edge that holds the widget edit button.
+        public static let editGutter: CGFloat = 30
         public var title: String {
             switch self {
             case .music: "Now Playing"
