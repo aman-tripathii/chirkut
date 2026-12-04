@@ -66,6 +66,8 @@ struct HomeTab: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(.spring(duration: 0.35, bounce: 0.1), value: widgets)
+        .onAppear { stats.isVisible = true }
+        .onDisappear { stats.isVisible = false }
         .accessibilityIdentifier("home-tab")
     }
 

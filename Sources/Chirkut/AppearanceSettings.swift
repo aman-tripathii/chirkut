@@ -127,6 +127,8 @@ struct AppearancePane: View {
                     Toggle("Show lyrics in the Music tab", isOn: settings.binding(\.lyrics))
                     Toggle("Show the current line under the notch while music plays", isOn: settings.binding(\.lyricsUnderNotch))
                         .disabled(!settings.value.lyrics)
+                    Toggle("Animate the level meter beside the notch", isOn: settings.binding(\.animatedMeter))
+                        .help("Moves while music plays. Costs about 4% CPU all the time music is on.")
                     Toggle("Show lyrics in English letters", isOn: settings.binding(\.romanizeLyrics))
                         .disabled(!settings.value.lyrics)
                         .help("Hindi, Punjabi and other scripts in Latin letters, converted on this Mac. Some words come out approximate.")

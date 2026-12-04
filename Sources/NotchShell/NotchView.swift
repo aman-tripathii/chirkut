@@ -942,31 +942,22 @@ private struct MediaRow: View {
     }
 }
 
-/// Three bars that bounce while playing and rest flat when paused. `TimelineView`, not `@State`
-/// (no SwiftUI macros under the Command Line Tools); paused when not playing.
+/// A level meter beside the resting notch: the waveform symbol with its layers lighting in turn
+/// while playing, still when paused. A symbol effect runs in Core Animation, so the resting
+/// island does not redraw 20 times a second (the old SwiftUI bars cost most of its idle CPU).
 struct EqualizerBars: View {
     let isPlaying: Bool
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !isPlaying)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .bottom, spacing: 2) {
-                ForEach(0..<3, id: \.self) { index in
-                    Capsule()
-                        .fill(.white.opacity(0.85))
-                        .frame(height: Self.height(index: index, time: t, playing: isPlaying))
-                }
-            }
-        }
+        Image(systemName: "waveform")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.white.opacity(isPlaying ? 0.9 : 0.45))
+            // Animated only when chosen in Settings › Appearance (it costs about 4% CPU at rest).
+            .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeating,
+                          isActive: isPlaying && IslandStyle.current.animatedMeter)
+            .accessibilityLabel(isPlaying ? "Playing" : "Paused")
     }
 
-    /// 0.3...1.0 of the full height, each bar on its own rhythm; 0.3 when paused.
-    static func height(index: Int, time: Double, playing: Bool) -> CGFloat {
-        guard playing else { return 11 * 0.3 }
-        let speeds = [5.1, 3.7, 4.4]
-        let level = 0.65 + 0.35 * sin(time * speeds[index] + Double(index))
-        return 11 * level
-    }
 }
 
 /// A thin bar that empties as a card's wait runs out. Redraws once a second.
@@ -1915,16 +1906,17 @@ private struct CompactGlyph: View {
     var body: some View {
         switch status {
         case .working:
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
-                Circle()
-                    .trim(from: 0, to: 0.72)
-                    .stroke(Color.agentAccent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .frame(width: 13, height: 13)
-                    .rotationEffect(.degrees(context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1) * 360))
-            }
-            .accessibilityLabel("Working")
+            // macOS's own spinner (Core Animation): no per-frame SwiftUI redraws at rest.
+            ProgressView()
+                .progressViewStyle(.circular)
+                .controlSize(.small)
+                .tint(Color.agentAccent)
+                .scaleEffect(0.62)
+                .frame(width: 13, height: 13)
+                .accessibilityLabel("Working")
         case .needsYou:
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+            // A slow pulse: 10 redraws a second is plenty.
+            TimelineView(.animation(minimumInterval: 1.0 / 10)) { context in
                 Image(systemName: "hand.raised.fill")
                     .font(.island(12, weight: .semibold))
                     .foregroundStyle(.orange)

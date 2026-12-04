@@ -77,10 +77,23 @@ public final class MediaController {
         !NSRunningApplication.runningApplications(withBundleIdentifier: player.bundleID).isEmpty
     }
 
+    /// Compiled scripts by source: compiling is most of an AppleScript call's cost, and the
+    /// state query runs on every refresh.
+    private var compiled: [String: NSAppleScript] = [:]
+
     /// Runs a script; nil on any error (including "not authorised").
     private func run(_ source: String) -> String? {
         var error: NSDictionary?
-        guard let script = NSAppleScript(source: source) else { return nil }
+        let script: NSAppleScript
+        if let cached = compiled[source] {
+            script = cached
+        } else {
+            guard let fresh = NSAppleScript(source: source) else { return nil }
+            fresh.compileAndReturnError(&error)
+            guard error == nil else { return nil }
+            compiled[source] = fresh
+            script = fresh
+        }
         let result = script.executeAndReturnError(&error)
         guard error == nil else { return nil }
         return result.stringValue ?? ""

@@ -29,13 +29,18 @@ final class SystemStats {
     var temperatureNow: Double? { temperature.last }
     @ObservationIgnored private lazy var thermals = Thermals()
 
+    /// Samples every 1.5 s while Home is on screen, every 10 s otherwise (so the graphs already
+    /// have a history when Home opens, at a fraction of the cost).
+    @ObservationIgnored var isVisible = false
+
     func start() {
         viewers += 1
         guard task == nil else { return }
         task = Task { [weak self] in
             while !Task.isCancelled {
                 self?.sample()
-                try? await Task.sleep(for: .milliseconds(1500))
+                let visible = self?.isVisible ?? false
+                try? await Task.sleep(for: .milliseconds(visible ? 1500 : 10_000))
             }
         }
     }

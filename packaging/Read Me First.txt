@@ -1,0 +1,42 @@
+Chirkut: a notch companion for your Mac (beta)
+==============================================
+
+Thanks for trying Chirkut. This is an early test build, so expect rough edges.
+
+WHAT YOU NEED
+- macOS 26 or later
+- A Mac with Apple silicon (M1 or newer). Intel Macs are not supported.
+
+INSTALL
+1. Drag Chirkut into the Applications folder.
+2. Open Applications and double-click Chirkut. macOS will say it cannot check the app,
+   because this test build is not notarized by Apple yet.
+3. Open System Settings > Privacy & Security, scroll down, and press "Open Anyway"
+   next to Chirkut. Confirm once more. You only do this the first time.
+
+Chirkut lives in the notch at the top of your screen and as a bird icon in the menu bar.
+Move the pointer over the notch to open it.
+
+PERMISSIONS (macOS asks the first time each one is needed)
+- Calendar: to show your meetings. Read only.
+- Accessibility: to show message banners in the notch (off until you turn it on) and to use
+  other apps' buttons for you. Turn it on in the notch's Settings tab if you want these.
+- Automation for Spotify or Music: to show and control what is playing.
+- Microphone and Speech: only if you use voice input.
+
+WHAT GOES ONLINE
+- Lyrics: the song's title, artist and length go to lrclib.net, a free lyrics database.
+  You can turn lyrics off in Settings > Appearance.
+- Weather: only if you add the Weather widget and type a city. The city goes to open-meteo.com.
+- Coding agents: if you press Connect for Claude Code or Codex, Chirkut adds its hooks to that
+  tool's settings file on your Mac (and keeps a backup). Nothing is sent anywhere.
+- The AI assistant uses models on your Mac, or a provider only if you add your own API key.
+Nothing else leaves your Mac. There is no account, no tracking and no analytics.
+
+UNINSTALL
+Quit Chirkut from the bird icon, then drag it from Applications to the Bin. If you connected
+Claude Code or Codex, press Disconnect in Settings first so their settings files are cleaned up.
+
+FEEDBACK
+Please send bugs, ideas and anything that felt confusing to the person who shared this with
+you. A screenshot helps a lot. Check it shows nothing private first.

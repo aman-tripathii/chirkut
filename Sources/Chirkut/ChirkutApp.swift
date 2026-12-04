@@ -404,7 +404,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mediaTask = Task { [weak self] in
             while !Task.isCancelled {
                 self?.refreshMedia()
-                try? await Task.sleep(for: .seconds(15))
+                // The system Now Playing stream pushes every change; then polling is only a
+                // safety net. Without it (AppleScript only), poll every 15 s as before.
+                let pushed = self?.media.system?.isAvailable == true
+                try? await Task.sleep(for: .seconds(pushed ? 60 : 15))
             }
         }
 
