@@ -1,3 +1,4 @@
+import Assistant
 import CalendarKit
 import AppKit
 import NotchShell
@@ -152,6 +153,23 @@ struct QuickToggles: View {
                 .accessibilityIdentifier("quick-resting")
             }
             .help("Auto shows agents when any run, otherwise music. Both puts agents left of the notch and music right.")
+            if app.appearance.value.resting != .agents {
+                Toggle("Lyrics under the notch while music plays", isOn: app.appearance.binding(\.lyricsUnderNotch))
+                    .accessibilityIdentifier("quick-lyrics")
+            }
+            // Re-read every 2 s: macOS does not announce the change when the switch is turned on.
+            TimelineView(.periodic(from: .now, by: 2)) { _ in
+                HStack(spacing: 8) {
+                    if AccessibilityAccess.isGranted {
+                        Label("Accessibility allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    } else {
+                        Label("Accessibility is off", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+                        Button("Allow…") { AccessibilityAccess.request() }
+                            .accessibilityIdentifier("quick-accessibility")
+                    }
+                }
+                .help("Needed to use other apps' buttons for you and, later, to reply to messages from the notch")
+            }
         }
     }
 

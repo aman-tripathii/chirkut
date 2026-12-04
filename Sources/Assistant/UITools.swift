@@ -58,8 +58,21 @@ public enum TargetApp {
 /// Accessibility permission, with a guide to the pane on first use. The request API never adds a
 /// new app to the list (agent-desktop's lesson), so the pane is opened instead.
 @MainActor
-enum AccessibilityAccess {
+public enum AccessibilityAccess {
     private static var guided = false
+
+    public static var isGranted: Bool { AXIsProcessTrusted() }
+
+    /// Asks macOS for Accessibility: this is what adds Chirkut to System Settings › Privacy &
+    /// Security › Accessibility (an app that never asks is not listed), with macOS's own dialog
+    /// offering to open that page. Then opens the page too, so the switch is one click away.
+    public static func request() {
+        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        if AXIsProcessTrustedWithOptions(options) { return }
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
 
     static func require() throws {
         if AXIsProcessTrusted() { return }

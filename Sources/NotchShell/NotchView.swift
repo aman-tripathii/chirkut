@@ -151,10 +151,19 @@ struct NotchView: View {
                     .transition(.opacity.animation(.easeOut(duration: 0.2).delay(0.12)))
                     .id(activity.id)
             } else if state.restingContent == .both, let headline = state.items.headlineStatus, let media = state.media {
-                compactBoth(headline, media: media)
-                    .padding(.horizontal, NotchLayout.restingShoulder + 10)
-                    .frame(height: restingHeight)
-                    .transition(.opacity)
+                VStack(spacing: 0) {
+                    compactBoth(headline, media: media)
+                        .padding(.horizontal, NotchLayout.restingShoulder + 10)
+                        .frame(height: restingHeight)
+                    if state.showsLyricStrip, let lyrics = state.lyrics {
+                        LyricStrip(lyrics: lyrics, media: media)
+                            .padding(.horizontal, 18 + NotchLayout.restingShoulder)
+                            .frame(height: NotchLayout.lyricStripHeight - 6)
+                            .transition(.opacity.animation(.easeOut(duration: 0.2).delay(0.15)))
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+                .transition(.opacity)
             } else if state.restingContent == .agents, let headline = state.items.headlineStatus {
                 compactContent(headline)
                     .padding(.horizontal, NotchLayout.restingShoulder)

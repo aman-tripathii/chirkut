@@ -40,6 +40,18 @@ struct RestingTests {
         #expect(together.state.islandSize.width > single.state.islandSize.width)
     }
 
+    @Test("Both shows the lyric line too, as wide as Music's and one line taller")
+    func bothLyrics() {
+        let both = controller(agents: true, music: true, .both)
+        let plain = both.state.islandSize
+        both.setLyrics(IslandLyrics(title: "Song", status: .found, lines: [.init(text: "la", start: 0, end: nil)]))
+        #expect(both.state.showsLyricStrip)
+        #expect(both.state.islandSize.height == plain.height + NotchLayout.lyricStripHeight)
+        let music = controller(agents: false, music: true, .music)
+        music.setLyrics(IslandLyrics(title: "Song", status: .found, lines: [.init(text: "la", start: 0, end: nil)]))
+        #expect(both.state.islandSize.width == music.state.islandSize.width)
+    }
+
     @Test("A click outside closes the open island at once, unless something holds it")
     func outside() {
         let controller = NotchController()

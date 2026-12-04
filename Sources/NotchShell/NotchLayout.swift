@@ -208,7 +208,8 @@ extension NotchState {
     /// The resting island shows the current lyric line under it: music showing and playing with
     /// lyrics found, no activity using the space, and the setting on.
     public var showsLyricStrip: Bool {
-        mode == .resting && !fullscreen && activity == nil && restingContent == .music && appearance.lyricsUnderNotch
+        mode == .resting && !fullscreen && activity == nil
+            && (restingContent == .music || restingContent == .both) && appearance.lyricsUnderNotch
             && media?.isPlaying == true && lyrics?.status == .found
     }
 
@@ -245,7 +246,7 @@ extension NotchState {
                 return CGSize(width: resting.width + 2 * NotchLayout.activityWing + 2 * NotchLayout.restingShoulder,
                               height: resting.height)
             }
-            if showsLyricStrip {
+            if showsLyricStrip && restingContent == .music {
                 return CGSize(width: resting.width + 2 * NotchController.sideSlotWidth + 2 * NotchLayout.restingShoulder
                                   + NotchLayout.lyricStripExtraWidth,
                               height: resting.height + NotchLayout.lyricStripHeight)
@@ -253,8 +254,9 @@ extension NotchState {
             switch restingContent {
             case .none: return resting
             case .both:
-                return CGSize(width: resting.width + 2 * NotchLayout.bothWing + 2 * NotchLayout.restingShoulder,
-                              height: resting.height)
+                return CGSize(width: resting.width + 2 * NotchLayout.bothWing + 2 * NotchLayout.restingShoulder
+                                  + (showsLyricStrip ? NotchLayout.lyricStripExtraWidth - 2 * (NotchLayout.bothWing - NotchController.sideSlotWidth) : 0),
+                              height: resting.height + (showsLyricStrip ? NotchLayout.lyricStripHeight : 0))
             case .agents, .music:
                 return CGSize(width: resting.width + 2 * NotchController.sideSlotWidth + 2 * NotchLayout.restingShoulder,
                               height: resting.height)
