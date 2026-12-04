@@ -26,13 +26,18 @@ if CommandLine.arguments.dropFirst().first == "statusline" {
     exit(0)
 }
 
-// Hook mode. `--agent <name>` (e.g. codex) tags the event for the app; Claude Code passes none.
+// Hook mode. `--agent <name>` (codex, kiro, cursor) names the agent; Claude Code passes none.
+// AgentWire turns other agents' events into Claude-shaped ones for the app.
 let arguments = Array(CommandLine.arguments.dropFirst())
-let agent = arguments.firstIndex(of: "--agent").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+let agentName = arguments.firstIndex(of: "--agent").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+let agent = agentName.flatMap(AgentKind.init(rawValue:)) ?? .claude
 
 // 570 s stays under Claude Code's 600 s default hook timeout, and over the server's
 // 540 s pending timeout, so the server always gives up first and closes cleanly.
-if let reply = HookClient.exchange(payload: HookClient.tagged(input, agent: agent), timeout: 570) {
+if let payload = AgentWire.normalize(input, agent: agent),
+   let reply = HookClient.exchange(payload: payload, timeout: agent.answersPermissions ? 570 : 2) {
     FileHandle.standardOutput.write(reply)
+} else if let fallback = AgentWire.passThrough(input, agent: agent) {
+    FileHandle.standardOutput.write(fallback)
 }
 exit(0)

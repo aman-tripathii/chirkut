@@ -249,6 +249,10 @@ private struct AgentsPane: View {
                  note: "Connecting adds Chirkut's hooks to ~/.claude/settings.json and keeps a backup. Disconnecting removes only Chirkut's entries.")
         agentBox(app.codex,
                  note: "Connecting adds Chirkut's hooks to ~/.codex/hooks.json and keeps a backup. Codex runs a new hook only after you trust it (Settings, Hooks in the Codex app, or /hooks in the terminal). Codex takes Allow or Deny from the notch; there is no Always allow, and its own prompt still works.")
+        agentBox(app.kiro,
+                 note: "Connecting writes Chirkut's own file, ~/.kiro/hooks/chirkut.json (disconnecting deletes it). Kiro CLI reads it for every session; Kiro IDE reads hooks per project, so copy the file into a project's .kiro/hooks folder to use it there. When Kiro would ask your permission, the notch asks instead: Allow or Deny. Kiro starts a new hook with its next session.")
+        agentBox(app.cursor,
+                 note: "Connecting adds Chirkut's entries to ~/.cursor/hooks.json and keeps a backup; your own hooks stay. The notch shows Cursor agent sessions, when they work and when they finish. Approvals stay in Cursor: its hooks cannot tell which commands Cursor would ask about. Cursor picks up hooks when its agent starts.")
     }
 
     private func agentBox(_ connection: AgentConnection, note: String) -> some View {

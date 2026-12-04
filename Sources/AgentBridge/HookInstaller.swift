@@ -239,7 +239,7 @@ public struct HookInstaller: Sendable {
     // MARK: - Load and write
 
     /// The settings file's text (nil if absent) and its parsed root (empty object if absent).
-    private func load() throws -> (before: String?, root: OrderedJSON) {
+    func load() throws -> (before: String?, root: OrderedJSON) {
         let target = settingsURL.resolvingSymlinksInPath()
         guard FileManager.default.fileExists(atPath: target.path) else { return (nil, .object([])) }
         let data: Data
@@ -261,7 +261,7 @@ public struct HookInstaller: Sendable {
         return (text, root)
     }
 
-    private func apply(_ change: Change) throws -> URL? {
+    func apply(_ change: Change) throws -> URL? {
         guard !change.isNoOp else { return nil }
         let target = settingsURL.resolvingSymlinksInPath()
         let fileManager = FileManager.default

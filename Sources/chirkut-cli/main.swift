@@ -8,6 +8,7 @@ import Foundation
 //   chirkut-cli hooks preview    [--settings PATH] [--hook PATH]   show the change, write nothing
 //   chirkut-cli hooks install    [--settings PATH] [--hook PATH]   copy the hook binary, edit settings
 //   chirkut-cli hooks uninstall  [--settings PATH]
+//   any hooks command also takes --agent claude|codex|kiro|cursor (default claude)
 //   chirkut-cli models list                     catalogue, fit for this Mac, what is installed
 //   chirkut-cli models download <id>            same downloader and checksum check as the app
 //
@@ -17,7 +18,7 @@ import Foundation
 
 func usage() -> Never {
     FileHandle.standardError.write(Data("""
-    usage: chirkut-cli hooks <status|preview|install|uninstall> [--settings PATH] [--hook PATH]
+    usage: chirkut-cli hooks <status|preview|install|uninstall> [--agent NAME] [--settings PATH] [--hook PATH]
            chirkut-cli models <list|download ID>
 
     """.utf8))
@@ -82,17 +83,20 @@ if args[0] == "models" {
     exit(0)
 }
 
-let settings = option("--settings", in: args).map(expand)
-    ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/settings.json")
+let agent = option("--agent", in: args).flatMap(AgentKind.init(rawValue:)) ?? .claude
+let settingsOverride = option("--settings", in: args).map(expand)
 let hookBinary = option("--hook", in: args).map(expand) ?? HookInstaller.defaultBinaryURL()
-let installer = HookInstaller(settingsURL: settings)
+// --settings keeps the original Claude-format installer; otherwise each agent's own.
+let generic: any AgentHookInstalling = settingsOverride.map { HookInstaller(settingsURL: $0) } ?? agent.installer()
+let settings = generic.settingsURL
+let installer = generic as? HookInstaller
 let command = HookInstaller.command(for: hookBinary)
 
 do {
     switch args[1] {
     case "status":
         print("settings: \(settings.path)")
-        switch installer.status() {
+        switch generic.status() {
         case .installed: print("status: installed")
         case .notInstalled: print("status: not installed")
         case .partial(let missing): print("status: partial, missing \(missing.joined(separator: ", "))")
@@ -100,6 +104,7 @@ do {
         }
 
     case "preview":
+        guard let installer else { print("preview is available for Claude Code and Codex only"); exit(1) }
         let change = try installer.previewInstall(hookCommand: command)
         print("settings: \(settings.path)")
         print("hook command: \(command)")
@@ -119,11 +124,11 @@ do {
         }
         try HookInstaller.installBinary(from: built, to: hookBinary)
         print("hook binary: \(hookBinary.path)")
-        let backup = try installer.install(hookCommand: command)
+        let backup = try generic.install(hookCommand: command)
         print(backup.map { "installed; backup: \($0.path)" } ?? "installed (no previous file or no change)")
 
     case "uninstall":
-        let backup = try installer.uninstall()
+        let backup = try generic.uninstall()
         print(backup.map { "removed Chirkut's hooks; backup: \($0.path)" } ?? "nothing to remove")
 
     default:

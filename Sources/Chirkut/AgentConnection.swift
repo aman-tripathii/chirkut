@@ -3,8 +3,8 @@ import AgentBridge
 import Foundation
 import Observation
 
-/// Whether Chirkut's hooks are installed in one agent (Claude Code or Codex), and the actions to
-/// change that.
+/// Whether Chirkut's hooks are installed in one agent (Claude Code, Codex, Kiro or Cursor), and
+/// the actions to change that.
 @MainActor
 @Observable
 final class AgentConnection {
@@ -16,12 +16,12 @@ final class AgentConnection {
     /// Called after every refresh, so the app can react to trust arriving.
     @ObservationIgnored var onRefresh: (() -> Void)?
 
-    private let installer: HookInstaller
+    private let installer: any AgentHookInstalling
     private let binaryURL = HookInstaller.defaultBinaryURL()
 
     init(agent: AgentKind) {
         self.agent = agent
-        installer = agent == .codex ? HookInstaller.codex() : HookInstaller()
+        installer = agent.installer()
         refresh()
     }
 

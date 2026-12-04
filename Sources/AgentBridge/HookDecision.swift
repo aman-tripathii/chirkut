@@ -83,7 +83,8 @@ public enum HookDecision: Equatable, Sendable {
         switch agent {
         case .claude:
             return self
-        case .codex:
+        case .codex, .kiro:
+            // Allow or deny only: no "always" rules, no rewritten input.
             switch self {
             case .allowPermission:
                 return .allowPermission()
@@ -92,6 +93,8 @@ public enum HookDecision: Equatable, Sendable {
             case .allowToolUse, .denyToolUse:
                 return nil
             }
+        case .cursor:
+            return nil
         }
     }
 }

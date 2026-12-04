@@ -5,13 +5,26 @@ import Foundation
 public enum AgentKind: String, Sendable, CaseIterable {
     case claude
     case codex
+    /// Kiro CLI (and Kiro IDE projects): approvals through its PermissionRequest hook.
+    case kiro
+    /// Cursor's own agent: sessions and their state only (its hooks cannot tell which commands
+    /// Cursor would ask about, so approvals stay in Cursor).
+    case cursor
 
     public var displayName: String {
         switch self {
         case .claude: "Claude Code"
         case .codex: "Codex"
+        case .kiro: "Kiro"
+        case .cursor: "Cursor"
         }
     }
+
+    /// Whether the New session launcher offers it (flags verified for these two only).
+    public var canStartFromNotch: Bool { self == .claude || self == .codex }
+
+    /// Whether the notch can answer this agent's permission prompts.
+    public var answersPermissions: Bool { self != .cursor }
 }
 
 /// Codex edits files with `apply_patch`, whose input is one patch text:

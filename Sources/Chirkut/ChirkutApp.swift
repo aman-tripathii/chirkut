@@ -84,6 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let approvals = ApprovalQueue()
     let claudeCode = AgentConnection(agent: .claude)
     let codex = AgentConnection(agent: .codex)
+    let kiro = AgentConnection(agent: .kiro)
+    let cursor = AgentConnection(agent: .cursor)
     private var pruneTask: Task<Void, Never>?
     private var registryTask: Task<Void, Never>?
     private let media = MediaController(system: SystemMediaStream.bundled())
@@ -133,6 +135,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.start()
         claudeCode.refreshBinaryIfConnected()
         codex.refreshBinaryIfConnected()
+        kiro.refreshBinaryIfConnected()
+        cursor.refreshBinaryIfConnected()
 
         sessions.onChange = { [notch, attention, sessions] items in
             let previous = notch.state.items
@@ -459,7 +463,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The "New session" choices: agents that are installed or connected, recent folders.
     func refreshLauncher() {
         let detector = AgentDetector()
-        let agents = AgentKind.allCases
+        let agents = AgentKind.allCases.filter(\.canStartFromNotch)
             .filter { detector.isInstalled($0) || ($0 == .claude ? claudeCode : codex).isConnected }
             .map { IslandLauncher.Option(id: $0.rawValue, label: $0.displayName) }
         let projects = SessionStore.recentProjects

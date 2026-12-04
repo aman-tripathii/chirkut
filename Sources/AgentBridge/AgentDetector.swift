@@ -22,11 +22,23 @@ public struct AgentDetector: Sendable {
         return exists(home.appendingPathComponent(".codex"))
     }
 
+    /// Kiro keeps `~/.kiro` (CLI and IDE); the IDE is Kiro.app.
+    public var hasKiro: Bool { exists(home.appendingPathComponent(".kiro")) || hasApp("Kiro") }
+
+    /// Cursor keeps `~/.cursor` once it has run.
+    public var hasCursor: Bool { exists(home.appendingPathComponent(".cursor")) || hasApp("Cursor") }
+
     public func isInstalled(_ agent: AgentKind) -> Bool {
         switch agent {
         case .claude: hasClaudeCode
         case .codex: hasCodex
+        case .kiro: hasKiro
+        case .cursor: hasCursor
         }
+    }
+
+    private func hasApp(_ name: String) -> Bool {
+        applications.contains { exists($0.appendingPathComponent("\(name).app")) }
     }
 
     private func exists(_ url: URL) -> Bool {
