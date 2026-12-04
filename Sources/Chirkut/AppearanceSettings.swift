@@ -1,0 +1,133 @@
+import NotchShell
+import Observation
+import SwiftUI
+
+/// Settings › Appearance: owns the stored island appearance and pushes every change to the notch.
+@MainActor
+@Observable
+final class AppearanceSettings {
+    private let notch: NotchController
+
+    var value: IslandAppearance {
+        didSet {
+            guard value != oldValue else { return }
+            value.save()
+            notch.setAppearance(value)
+        }
+    }
+
+    init(notch: NotchController) {
+        self.notch = notch
+        value = IslandAppearance.load()
+        notch.setAppearance(value)
+    }
+
+    func binding<T>(_ keyPath: WritableKeyPath<IslandAppearance, T>) -> Binding<T> {
+        Binding(get: { self.value[keyPath: keyPath] }, set: { self.value[keyPath: keyPath] = $0 })
+    }
+}
+
+/// The Appearance pane: theme and glass, colour, type size, island size and shape, motion.
+struct AppearancePane: View {
+    let settings: AppearanceSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            GroupBox {
+                VStack(alignment: .leading, spacing: 10) {
+                    row("Theme") {
+                        Picker("", selection: settings.binding(\.theme)) {
+                            ForEach(IslandAppearance.Theme.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
+                    }
+                    row("Glass") {
+                        HStack {
+                            Text("Solid").font(.caption).foregroundStyle(.secondary)
+                            Slider(value: settings.binding(\.glassClarity), in: 0...1)
+                            Text("Clear").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .disabled(settings.value.theme == .black)
+                    }
+                    row("Accent") {
+                        HStack(spacing: 10) {
+                            ForEach(IslandAppearance.Accent.allCases) { accent in
+                                Button { settings.value.accent = accent } label: {
+                                    Circle().fill(accent.color).frame(width: 20, height: 20)
+                                        .overlay(Circle().strokeBorder(.primary.opacity(settings.value.accent == accent ? 0.9 : 0), lineWidth: 2)
+                                            .padding(-3))
+                                }
+                                .buttonStyle(.plain)
+                                .help(accent.title)
+                                .accessibilityLabel(accent.title)
+                                .accessibilityIdentifier("appearance-accent-\(accent.rawValue)")
+                            }
+                        }
+                    }
+                }
+                .padding(6)
+            }
+            GroupBox {
+                VStack(alignment: .leading, spacing: 10) {
+                    row("Text size") {
+                        HStack {
+                            Slider(value: settings.binding(\.textOffset), in: -3...3, step: 1)
+                            Text(offsetLabel).monospacedDigit().frame(width: 64, alignment: .trailing)
+                        }
+                    }
+                    row("Island width") {
+                        Picker("", selection: settings.binding(\.width)) {
+                            ForEach(IslandAppearance.Width.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
+                    }
+                    row("Corners") {
+                        HStack {
+                            Text("Square").font(.caption).foregroundStyle(.secondary)
+                            Slider(value: settings.binding(\.cornerRadius), in: 16...40, step: 2)
+                            Text("Round").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Toggle("Show the selected tab's name in the tab bar", isOn: settings.binding(\.tabLabels))
+                    Toggle("Show plan usage beside the notch", isOn: settings.binding(\.showMeters))
+                }
+                .padding(6)
+            }
+            GroupBox {
+                VStack(alignment: .leading, spacing: 10) {
+                    row("Animations") {
+                        Picker("", selection: settings.binding(\.motion)) {
+                            ForEach(IslandAppearance.Motion.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
+                    }
+                    row("Open on hover") {
+                        HStack {
+                            Slider(value: settings.binding(\.hoverDelay), in: 0...800, step: 50)
+                            Text(settings.value.hoverDelay == 0 ? "Instantly" : "after \(Int(settings.value.hoverDelay)) ms")
+                                .monospacedDigit().frame(width: 96, alignment: .trailing)
+                        }
+                    }
+                }
+                .padding(6)
+            }
+            HStack {
+                Spacer()
+                Button("Reset to defaults") { settings.value = IslandAppearance() }
+                    .accessibilityIdentifier("appearance-reset")
+            }
+        }
+    }
+
+    private var offsetLabel: String {
+        let offset = Int(settings.value.textOffset)
+        return offset == 0 ? "Default" : offset > 0 ? "+\(offset) pt" : "\u{2212}\(-offset) pt"
+    }
+
+    private func row<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(title).frame(width: 96, alignment: .leading)
+            content()
+        }
+    }
+}

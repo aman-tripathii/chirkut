@@ -38,17 +38,26 @@ struct IslandShape: Shape {
 struct IslandGlass: View {
     let shape: IslandShape
 
+    /// Settings › Appearance: the theme, and how much wallpaper the lower half lets through.
+    private var appearance: IslandAppearance { IslandStyle.current }
+
     var body: some View {
         ZStack {
-            Color.clear.glassEffect(.regular.tint(.black.opacity(0.35)), in: shape)
-            shape.fill(LinearGradient(
-                stops: [
-                    .init(color: .black, location: 0),
-                    .init(color: .black, location: 0.28),
-                    .init(color: .black.opacity(0.72), location: 0.7),
-                    .init(color: .black.opacity(0.5), location: 1),
-                ],
-                startPoint: .top, endPoint: .bottom))
+            if appearance.theme == .black {
+                shape.fill(.black)
+            } else {
+                let clarity = min(max(appearance.glassClarity, 0), 1)
+                let tint: Color = appearance.theme == .tinted ? appearance.accent.color.opacity(0.35) : .black.opacity(0.35)
+                Color.clear.glassEffect(.regular.tint(tint), in: shape)
+                shape.fill(LinearGradient(
+                    stops: [
+                        .init(color: .black, location: 0),
+                        .init(color: .black, location: 0.28),
+                        .init(color: .black.opacity(1 - 0.5 * clarity), location: 0.7),
+                        .init(color: .black.opacity(1 - 0.9 * clarity), location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom))
+            }
             shape.stroke(LinearGradient(
                 stops: [
                     .init(color: .white.opacity(0), location: 0),

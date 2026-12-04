@@ -20,7 +20,7 @@ struct IslandSettingsView: View {
             }
             .accessibilityIdentifier("open-settings-window")
         }
-        .font(.system(size: 12))
+        .font(.island(12))
         .padding(.horizontal, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

@@ -2,12 +2,13 @@ import SwiftUI
 
 /// The tabs of the open island (docs/ISLAND-V2.md).
 public enum IslandTab: String, CaseIterable, Identifiable, Sendable {
-    case agents, chat, music, calendar, settings
+    case home, agents, chat, music, calendar, settings
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
+        case .home: "Home"
         case .agents: "Agents"
         case .chat: "Chat"
         case .music: "Music"
@@ -18,6 +19,7 @@ public enum IslandTab: String, CaseIterable, Identifiable, Sendable {
 
     public var symbol: String {
         switch self {
+        case .home: "house.fill"
         case .agents: "sparkles"
         case .chat: "bubble.left.and.text.bubble.right"
         case .music: "play.fill"

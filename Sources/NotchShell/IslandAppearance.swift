@@ -1,0 +1,126 @@
+import SwiftUI
+
+/// How the island looks, set in Settings › Appearance. Stored as JSON in UserDefaults; every field
+/// has a default, so a stored value from an older build still decodes.
+public struct IslandAppearance: Codable, Hashable, Sendable {
+    public enum Accent: String, Codable, CaseIterable, Identifiable, Sendable {
+        case orange, amber, green, teal, blue, pink, graphite
+        public var id: String { rawValue }
+        public var title: String { rawValue.capitalized }
+        public var color: Color {
+            switch self {
+            case .orange: Color(red: 0.93, green: 0.58, blue: 0.36)
+            case .amber: Color(red: 0.96, green: 0.74, blue: 0.30)
+            case .green: Color(red: 0.36, green: 0.80, blue: 0.48)
+            case .teal: Color(red: 0.30, green: 0.78, blue: 0.80)
+            case .blue: Color(red: 0.36, green: 0.62, blue: 0.98)
+            case .pink: Color(red: 0.96, green: 0.48, blue: 0.62)
+            case .graphite: Color(white: 0.82)
+            }
+        }
+    }
+
+    public enum Theme: String, Codable, CaseIterable, Identifiable, Sendable {
+        /// Liquid Glass: black at the top, the wallpaper showing through at the bottom.
+        case glass
+        /// Solid black, like the hardware notch.
+        case black
+        /// Glass tinted with the accent colour.
+        case tinted
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .glass: "Glass"
+            case .black: "Black"
+            case .tinted: "Tinted glass"
+            }
+        }
+    }
+
+    public enum Width: String, Codable, CaseIterable, Identifiable, Sendable {
+        case compact, standard, wide
+        public var id: String { rawValue }
+        public var title: String { rawValue.capitalized }
+        var scale: CGFloat {
+            switch self {
+            case .compact: 0.9
+            case .standard: 1
+            case .wide: 1.12
+            }
+        }
+    }
+
+    public enum Motion: String, Codable, CaseIterable, Identifiable, Sendable {
+        /// Springs with a little overshoot (Stageshow's island timing).
+        case lively
+        /// Short eases, no overshoot.
+        case calm
+        /// Instant changes.
+        case off
+        public var id: String { rawValue }
+        public var title: String { rawValue.capitalized }
+    }
+
+    /// Points added to every text size in the island (−3…+3). Default −1.
+    public var textOffset: Double = -1
+    public var accent: Accent = .orange
+    public var theme: Theme = .glass
+    /// How much of the wallpaper shows through the lower half of the glass, 0…1.
+    public var glassClarity: Double = 0.5
+    public var width: Width = .standard
+    /// The bottom corners' roundness, 16…40 pt.
+    public var cornerRadius: Double = 32
+    public var tabLabels = true
+    public var showMeters = true
+    public var motion: Motion = .lively
+    /// Delay before hovering opens the island, in milliseconds.
+    public var hoverDelay: Double = 250
+
+    public init() {}
+
+    /// The hover delay as a duration.
+    public var hoverDuration: Duration { .milliseconds(Int(hoverDelay)) }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = IslandAppearance()
+        textOffset = try c.decodeIfPresent(Double.self, forKey: .textOffset) ?? d.textOffset
+        accent = (try? c.decodeIfPresent(Accent.self, forKey: .accent)) ?? d.accent
+        theme = (try? c.decodeIfPresent(Theme.self, forKey: .theme)) ?? d.theme
+        glassClarity = try c.decodeIfPresent(Double.self, forKey: .glassClarity) ?? d.glassClarity
+        width = (try? c.decodeIfPresent(Width.self, forKey: .width)) ?? d.width
+        cornerRadius = try c.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? d.cornerRadius
+        tabLabels = try c.decodeIfPresent(Bool.self, forKey: .tabLabels) ?? d.tabLabels
+        showMeters = try c.decodeIfPresent(Bool.self, forKey: .showMeters) ?? d.showMeters
+        motion = (try? c.decodeIfPresent(Motion.self, forKey: .motion)) ?? d.motion
+        hoverDelay = try c.decodeIfPresent(Double.self, forKey: .hoverDelay) ?? d.hoverDelay
+    }
+
+    static let key = "island.appearance"
+
+    /// The stored appearance, or the defaults.
+    public static func load(_ defaults: UserDefaults = .standard) -> IslandAppearance {
+        guard let data = defaults.data(forKey: key),
+              let value = try? JSONDecoder().decode(IslandAppearance.self, from: data) else { return IslandAppearance() }
+        return value
+    }
+
+    public func save(_ defaults: UserDefaults = .standard) {
+        if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.key) }
+    }
+}
+
+/// The appearance the island draws with right now. Views read it while they render; the island
+/// re-renders as a whole when it changes (NotchView keys its tree on the appearance).
+@MainActor
+public enum IslandStyle {
+    public internal(set) static var current = IslandAppearance()
+}
+
+extension Font {
+    /// The island's type: a system size shifted by Settings › Appearance › Text size.
+    @MainActor
+    public static func island(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
+        .system(size: max(8, size + IslandStyle.current.textOffset), weight: weight, design: design)
+    }
+}

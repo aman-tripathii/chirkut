@@ -34,7 +34,7 @@ struct CalendarTab: View {
                     .frame(width: 150)
                 if groups.isEmpty {
                     Text("Nothing on your calendar for the next \(CalendarStore.daysAhead) days.")
-                        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
+                        .font(.island(12)).foregroundStyle(.white.opacity(0.5))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
@@ -42,7 +42,7 @@ struct CalendarTab: View {
                             ForEach(groups) { group in
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(group.label.uppercased())
-                                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
+                                        .font(.island(10, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
                                     ForEach(group.events) { EventRow(event: $0, now: context.date) }
                                 }
                             }
@@ -58,13 +58,13 @@ struct CalendarTab: View {
 
     private func notice(_ text: String, button: String?, id: String, action: @escaping () -> Void) -> some View {
         VStack(spacing: 10) {
-            Image(systemName: "calendar").font(.system(size: 22)).foregroundStyle(.white.opacity(0.4))
-            Text(text).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
+            Image(systemName: "calendar").font(.island(22)).foregroundStyle(.white.opacity(0.4))
+            Text(text).font(.island(12)).foregroundStyle(.white.opacity(0.6))
                 .multilineTextAlignment(.center).frame(maxWidth: 320)
             if let button {
                 Button(button, action: action)
                     .buttonStyle(PressScaleStyle())
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.island(12, weight: .medium))
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .background(.white.opacity(0.14), in: Capsule())
                     .accessibilityIdentifier(id)
@@ -85,18 +85,18 @@ private struct DateColumn: View {
         let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
         VStack(alignment: .leading, spacing: 2) {
             Text(now.formatted(.dateTime.weekday(.wide)).uppercased())
-                .font(.system(size: 11, weight: .semibold)).foregroundStyle(.red.opacity(0.9))
+                .font(.island(11, weight: .semibold)).foregroundStyle(.red.opacity(0.9))
             Text(now.formatted(.dateTime.day()))
-                .font(.system(size: 38, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                .font(.island(38, weight: .semibold, design: .rounded)).foregroundStyle(.white)
             Text(now.formatted(.dateTime.month(.wide).year()))
-                .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                .font(.island(11)).foregroundStyle(.white.opacity(0.5))
             HStack(spacing: 4) {
                 ForEach(days, id: \.self) { day in
                     VStack(spacing: 3) {
                         Text(day.formatted(.dateTime.weekday(.narrow)))
-                            .font(.system(size: 9)).foregroundStyle(.white.opacity(0.4))
+                            .font(.island(9)).foregroundStyle(.white.opacity(0.4))
                         Text(day.formatted(.dateTime.day()))
-                            .font(.system(size: 11, weight: day == today ? .bold : .regular))
+                            .font(.island(11, weight: day == today ? .bold : .regular))
                             .foregroundStyle(day == today ? .black : .white.opacity(0.8))
                             .frame(width: 17, height: 17)
                             .background(day == today ? Color.white : .clear, in: Circle())
@@ -120,8 +120,8 @@ private struct EventRow: View {
                 .fill(Color(red: event.color.red, green: event.color.green, blue: event.color.blue))
                 .frame(width: 3, height: 30)
             VStack(alignment: .leading, spacing: 1) {
-                Text(event.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                Text(subtitle(timing)).font(.system(size: 11)).foregroundStyle(timingColor(timing)).lineLimit(1)
+                Text(event.title).font(.island(12, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(subtitle(timing)).font(.island(11)).foregroundStyle(timingColor(timing)).lineLimit(1)
             }
             Spacer(minLength: 6)
             if let url = event.joinURL {
@@ -129,7 +129,7 @@ private struct EventRow: View {
                     NSWorkspace.shared.open(url)
                 } label: {
                     Label("Join", systemImage: "video.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.island(11, weight: .semibold))
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(joinTint(timing), in: Capsule())
                 }

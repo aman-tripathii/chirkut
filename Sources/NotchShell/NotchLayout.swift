@@ -4,6 +4,7 @@ import CoreGraphics
 /// each Agents view has its own size, so the open island never shows empty black.
 ///
 /// Sizes include both shoulders. Figures come from the reference set at about 1.4 px per point.
+@MainActor
 enum NotchLayout {
     static let restingShoulder: CGFloat = 6
     static let openShoulder: CGFloat = 10
@@ -38,7 +39,8 @@ enum NotchLayout {
     }
 
     /// The open island's shape size for `content`, with the notch band of `restingHeight` on top.
-    static func openSize(_ content: Content, restingHeight: CGFloat) -> CGSize {
+    static func openSize(_ content: Content, restingHeight: CGFloat,
+                         appearance: IslandAppearance = IslandStyle.current) -> CGSize {
         var width: CGFloat
         var body: CGFloat
         switch content.tab {
@@ -65,12 +67,17 @@ enum NotchLayout {
         case .music:
             width = content.hasMedia ? 520 : 440
             body = content.hasMedia ? 158 : 84
+        case .home:
+            width = 900; body = 138
         case .chat, .calendar, .settings:
             width = 640; body = 300
         }
         if content.hasBanner { body += 60 }
         if content.hasNote { body += 22 }
-        return CGSize(width: width + 2 * openShoulder,
+        // Text size grows the rows a little; the width setting scales the panel.
+        body *= 1 + CGFloat(appearance.textOffset) * 0.04
+        width *= appearance.width.scale
+        return CGSize(width: width.rounded() + 2 * openShoulder,
                       height: restingHeight + contentTop + body + contentBottom)
     }
 
@@ -94,7 +101,8 @@ enum NotchLayout {
 
     /// The banner alone (the Claude finished, AirPods and permission images): one row, no tabs.
     static func bannerSize(restingHeight: CGFloat) -> CGSize {
-        CGSize(width: 540 + 2 * openShoulder, height: restingHeight + contentTop + 58 + contentBottom)
+        CGSize(width: (540 * IslandStyle.current.width.scale).rounded() + 2 * openShoulder,
+               height: restingHeight + contentTop + 58 + contentBottom)
     }
 
     /// Each side of a sideways live activity (the Charging image).

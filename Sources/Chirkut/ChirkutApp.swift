@@ -91,6 +91,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var usageTask: Task<Void, Never>?
     private lazy var meetings = MeetingPresenter(calendar: calendar, notch: notch, attention: attention)
     private let power = PowerMonitor()
+    private(set) lazy var appearance = AppearanceSettings(notch: notch)
+    private let systemStats = SystemStats()
+    private let focusTimer = FocusTimer()
+    private let todos = TodoStore()
     private var nowPlaying: NowPlaying?
 
     /// Every event updates the session list and clears approval cards the session has moved past.
@@ -255,6 +259,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                      onVoice: { [weak self] in self?.toggleVoice() })))
         notch.setTabContent(.settings, AnyView(IslandSettingsView(app: self)))
         notch.setTabContent(.calendar, AnyView(CalendarTab(store: calendar)))
+        notch.setTabContent(.home, AnyView(HomeTab(
+            notch: notch, stats: systemStats, timer: focusTimer, todos: todos,
+            onMedia: { [weak self] action in self?.handleMedia(action) },
+            onTyping: { [notch] typing in if !typing { notch.releaseKeyboard() } }
+        )))
+        focusTimer.onFinish = { [notch] finished in
+            notch.showBanner(IslandBanner(
+                id: "focus-\(UUID().uuidString)", symbol: "timer",
+                title: finished == .focus ? "Focus done" : "Break over",
+                subtitle: finished == .focus ? "Time for a break." : "Back to it.",
+                tint: .done, until: Date().addingTimeInterval(12)
+            ), peek: .seconds(6))
+        }
         notch.onBannerAction = { [weak self] bannerID, actionID in
             guard let self, !self.meetings.handle(bannerID: bannerID, actionID: actionID) else { return }
             if bannerID == Self.codexTrustBanner {
@@ -272,6 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 break
             }
         }
+        _ = appearance
         meetings.start()
         power.onPluggedIn = { [notch] percent in notch.showActivity(.charging(percent: percent)) }
         power.start()

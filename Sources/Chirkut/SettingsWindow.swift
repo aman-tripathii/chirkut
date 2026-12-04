@@ -9,7 +9,7 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     enum Pane: String, CaseIterable, Identifiable {
-        case welcome, general, agents, assistant, models, calendar, island, about
+        case welcome, general, agents, assistant, models, calendar, island, appearance, about
         var id: String { rawValue }
 
         var title: String {
@@ -21,6 +21,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             case .models: "On-device models"
             case .calendar: "Calendar"
             case .island: "Island"
+            case .appearance: "Appearance"
             case .about: "About"
             }
         }
@@ -34,6 +35,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             case .models: "cpu"
             case .calendar: "calendar"
             case .island: "capsule.tophalf.filled"
+            case .appearance: "paintbrush"
             case .about: "info.circle"
             }
         }
@@ -122,6 +124,7 @@ private struct SettingsWindowView: View {
         case .models: ModelsPane(settings: app.providers)
         case .calendar: CalendarPane(store: app.calendar)
         case .island: IslandPane(notch: app.notch)
+        case .appearance: AppearancePane(settings: app.appearance)
         case .about: AboutPane()
         }
     }

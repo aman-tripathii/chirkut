@@ -43,14 +43,18 @@ struct NotchView: View {
     private var restingHeight: CGFloat { state.geometry?.restingFrame.height ?? 32 }
 
     private var shape: IslandShape {
-        IslandShape(bottomRadius: isExpanded ? NotchLayout.openRadius : NotchLayout.restingRadius,
+        IslandShape(bottomRadius: isExpanded ? CGFloat(IslandStyle.current.cornerRadius) : NotchLayout.restingRadius,
                     shoulder: state.islandShoulder)
     }
 
     /// Stageshow's island timing: grow 0.5 s with a slight overshoot; shrink 0.38 s, 0.12 s late,
     /// so the content has cleared first.
-    private var islandAnimation: Animation {
-        isExpanded ? .spring(duration: 0.5, bounce: 0.18) : .spring(duration: 0.38, bounce: 0).delay(0.12)
+    private var islandAnimation: Animation? {
+        switch IslandStyle.current.motion {
+        case .lively: isExpanded ? .spring(duration: 0.5, bounce: 0.18) : .spring(duration: 0.38, bounce: 0).delay(0.12)
+        case .calm: isExpanded ? .easeOut(duration: 0.28) : .easeIn(duration: 0.22).delay(0.08)
+        case .off: nil
+        }
     }
 
     /// Content arrives after its container and leaves before it.
@@ -82,6 +86,7 @@ struct NotchView: View {
         .animation(islandAnimation, value: state.islandSize)
         .animation(islandAnimation, value: isExpanded)
         .animation(.easeInOut(duration: 0.2), value: state.items)
+        .id(state.appearance)
         .accessibilityIdentifier("notch-island")
     }
 
@@ -102,7 +107,7 @@ struct NotchView: View {
                     .transition(contentTransition)
             } else if isExpanded {
                 // The band beside the cutout: status that would otherwise leave it empty.
-                NotchStrip(gauges: state.gauges, cutoutWidth: state.geometry?.restingFrame.width ?? 200,
+                NotchStrip(gauges: IslandStyle.current.showMeters ? state.gauges : [], cutoutWidth: state.geometry?.restingFrame.width ?? 200,
                            canStartSession: state.launcher.map { !$0.agents.isEmpty } ?? false,
                            onNewSession: onOpenLauncher)
                     .frame(height: restingHeight)
@@ -112,7 +117,7 @@ struct NotchView: View {
                 VStack(spacing: 6) {
                     if let note = state.note {
                         Text(note)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.island(11, weight: .medium))
                             .foregroundStyle(.white.opacity(0.7))
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .frame(height: NotchController.noteRowHeight)
@@ -176,7 +181,7 @@ struct NotchView: View {
                     title: banner.title, subtitle: banner.subtitle, monospacedSubtitle: false) {
                 if banner.finishedItemID != nil {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.green)
+                        .font(.island(14, weight: .bold)).foregroundStyle(.green)
                         .frame(width: 36, height: 36)
                         .overlay(Circle().strokeBorder(.green, lineWidth: 2.5))
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
@@ -202,7 +207,7 @@ struct NotchView: View {
             HStack(spacing: 4) {
                 if state.items.count > 1 {
                     Text("\(state.items.count)")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .font(.island(11, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.white.opacity(0.6))
                         .accessibilityIdentifier("notch-compact-count")
@@ -223,7 +228,7 @@ struct NotchView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 5))
                 } else {
                     Image(systemName: "music.note")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.island(11, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.85))
                 }
             }
@@ -243,7 +248,7 @@ struct NotchView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Image(systemName: "arrowshape.turn.up.left.fill")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.island(10, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.5))
                 IslandTextField(
                     placeholder: "Reply to \(item.title), Enter to send",
@@ -255,7 +260,7 @@ struct NotchView: View {
                 .frame(height: 20)
                 Button("Send", action: onReplySend)
                     .buttonStyle(PressScaleStyle())
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.island(12, weight: .semibold))
                     .foregroundStyle(.black)
                     .padding(.horizontal, 10).padding(.vertical, 3)
                     .background(Capsule().fill(.white))
@@ -265,7 +270,7 @@ struct NotchView: View {
             .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.08)))
             if let error = state.replyError {
                 Text(error)
-                    .font(.system(size: 10))
+                    .font(.island(10))
                     .foregroundStyle(.orange)
                     .lineLimit(2)
                     .accessibilityIdentifier("reply-error")
@@ -296,12 +301,12 @@ struct NotchView: View {
             }
         case .music:
             MusicTab(media: state.media, onAction: onMediaAction)
-        case .chat, .calendar, .settings:
+        case .home, .chat, .calendar, .settings:
             if let view = tabContent(state.selectedTab) {
                 view.environment(\.colorScheme, .dark)
             } else {
                 Text("\(state.selectedTab.title) is coming soon.")
-                    .font(.system(size: 12))
+                    .font(.island(12))
                     .foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -352,10 +357,10 @@ struct NotchView: View {
     private func launcherCard(_ launcher: IslandLauncher) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("New session").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                Text("New session").font(.island(13, weight: .semibold)).foregroundStyle(.white)
                 Spacer()
                 Button(action: onCloseLauncher) {
-                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.5))
+                    Image(systemName: "xmark").font(.island(10, weight: .bold)).foregroundStyle(.white.opacity(0.5))
                         .frame(width: 22, height: 22).contentShape(Rectangle())
                 }
                 .buttonStyle(PressScaleStyle())
@@ -378,7 +383,7 @@ struct NotchView: View {
                 chipButton("Choose folder…", selected: false, id: "launcher-choose") { onChooseFolder() }
             }
             Toggle(isOn: Binding(get: { state.launchWorktree }, set: onLaunchWorktree)) {
-                Text("In a new git worktree").font(.system(size: 12)).foregroundStyle(.white.opacity(0.85))
+                Text("In a new git worktree").font(.island(12)).foregroundStyle(.white.opacity(0.85))
             }
             .toggleStyle(.switch).controlSize(.mini)
             .accessibilityIdentifier("launcher-worktree")
@@ -390,7 +395,7 @@ struct NotchView: View {
                     .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.08)))
                 Button("Start", action: onLaunchStart)
                     .buttonStyle(PressScaleStyle())
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(.black)
+                    .font(.island(12, weight: .semibold)).foregroundStyle(.black)
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(Capsule().fill(state.launchProjectPath == nil ? .white.opacity(0.4) : .white))
                     .disabled(state.launchProjectPath == nil)
@@ -405,7 +410,7 @@ struct NotchView: View {
     private func chipButton(_ label: String, selected: Bool, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 11, weight: .medium))
+                .font(.island(11, weight: .medium))
                 .foregroundStyle(selected ? .black : .white.opacity(0.85))
                 .padding(.horizontal, 10).padding(.vertical, 4)
                 .background(Capsule().fill(selected ? .white : .white.opacity(0.1)))
@@ -424,7 +429,7 @@ struct NotchView: View {
             if item.canReply {
                 Button { onItemReply(item.id) } label: {
                     Label("Reply", systemImage: "arrowshape.turn.up.left.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.island(11, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.85))
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Capsule().fill(.white.opacity(0.1)))
@@ -443,14 +448,14 @@ struct NotchView: View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Progress", systemImage: "list.bullet.indent")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.island(13, weight: .medium))
                     .foregroundStyle(.white.opacity(0.5))
                 HStack(spacing: 8) {
                     AppIconWithStatus(bundleID: item.iconBundleID, status: .done)
-                    Text(item.title).font(.system(size: 17, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                    Text(item.title).font(.island(17, weight: .bold)).foregroundStyle(.white).lineLimit(1)
                     if let detail = item.detail {
                         Circle().fill(Color.agentAccent).frame(width: 5, height: 5)
-                        Text(detail).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.agentAccent).lineLimit(1)
+                        Text(detail).font(.island(13, weight: .medium)).foregroundStyle(Color.agentAccent).lineLimit(1)
                     }
                 }
                 .contentShape(Rectangle())
@@ -459,7 +464,7 @@ struct NotchView: View {
                 ForEach(state.items.filter { $0.id != item.id }.prefix(NotchController.maxRowsBesidePrompt)) { other in
                     HStack(spacing: 6) {
                         StatusDot(status: other.status, size: 6)
-                        Text(other.title).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                        Text(other.title).font(.island(11)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                     }
                     .contentShape(Rectangle())
                     .onTapGesture { onItemTap(other.id) }
@@ -541,7 +546,7 @@ private struct DoneCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(item.answer ?? "Done. Ready for your next prompt.")
-                .font(.system(size: 13))
+                .font(.island(13))
                 .foregroundStyle(.white.opacity(0.85))
                 .lineLimit(3)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -554,7 +559,7 @@ private struct DoneCard: View {
                                             onSubmit: onSend, onCancel: onCancel)
                         } else {
                             Button(action: onReply) {
-                                Text("Reply…").font(.system(size: 13)).foregroundStyle(.white.opacity(0.4))
+                                Text("Reply…").font(.island(13)).foregroundStyle(.white.opacity(0.4))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .contentShape(Rectangle())
                             }
@@ -572,7 +577,7 @@ private struct DoneCard: View {
                 circle("arrow.up.forward.app", label: "Open the session", enabled: true, action: onOpen)
             }
             if let replyError {
-                Text(replyError).font(.system(size: 10)).foregroundStyle(.orange).lineLimit(2)
+                Text(replyError).font(.island(10)).foregroundStyle(.orange).lineLimit(2)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
@@ -583,7 +588,7 @@ private struct DoneCard: View {
 
     private func circle(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .bold))
+            Image(systemName: symbol).font(.island(12, weight: .bold))
                 .foregroundStyle(.white.opacity(enabled ? 1 : 0.6))
                 .frame(width: 32, height: 32)
                 .background(Circle().fill(.white.opacity(enabled ? 0.22 : 0.1)))
@@ -610,16 +615,16 @@ private struct SessionColumn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Progress", systemImage: "list.bullet.indent")
-                .font(.system(size: 13, weight: .medium))
+                .font(.island(13, weight: .medium))
                 .foregroundStyle(.white.opacity(0.5))
             HStack(spacing: 8) {
                 AppIconWithStatus(bundleID: item?.iconBundleID, status: .needsYou)
                 Text(item?.title ?? title)
-                    .font(.system(size: 17, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                    .font(.island(17, weight: .bold)).foregroundStyle(.white).lineLimit(1)
                 if let detail = item?.detail {
                     Circle().fill(.orange).frame(width: 5, height: 5)
                     Text(detail)
-                        .font(.system(size: 13, weight: .medium)).foregroundStyle(.orange)
+                        .font(.island(13, weight: .medium)).foregroundStyle(.orange)
                         .lineLimit(1).truncationMode(.tail)
                 }
             }
@@ -630,12 +635,12 @@ private struct SessionColumn: View {
             Spacer(minLength: 0)
             if waitingCount > 0 {
                 Text("\(waitingCount) more waiting")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.orange.opacity(0.9))
+                    .font(.island(11, weight: .medium)).foregroundStyle(.orange.opacity(0.9))
             }
             if let bulk, bulk.isOffered, !reviewing {
                 Button(action: onBulkReview) {
                     Label("Review \(bulk.entries.count) safe requests", systemImage: "checklist")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.island(11, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(Capsule().fill(.white.opacity(0.12)))
@@ -647,10 +652,10 @@ private struct SessionColumn: View {
             ForEach(others.prefix(NotchController.maxRowsBesidePrompt)) { other in
                 HStack(spacing: 6) {
                     StatusDot(status: other.status, size: 6)
-                    Text(other.title).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    Text(other.title).font(.island(11)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                     Spacer(minLength: 4)
                     Text(other.since, style: .timer)
-                        .font(.system(size: 10, design: .rounded)).monospacedDigit()
+                        .font(.island(10, design: .rounded)).monospacedDigit()
                         .foregroundStyle(.white.opacity(0.4))
                 }
                 .contentShape(Rectangle())
@@ -678,12 +683,12 @@ private struct ItemRow: View {
             AppIconWithStatus(bundleID: item.iconBundleID, status: item.status)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.island(13, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 if let detail = item.detail {
                     Text(detail)
-                        .font(.system(size: 11))
+                        .font(.island(11))
                         .foregroundStyle(.white.opacity(0.6))
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -693,7 +698,7 @@ private struct ItemRow: View {
             if let diff = item.diff {
                 Button { onDiff(item.id) } label: {
                     Text("+\(diff.added) \u{2212}\(diff.removed)")
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .font(.island(10, weight: .semibold, design: .monospaced))
                         .foregroundStyle(.white.opacity(isHovered ? 0.9 : 0.55))
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(Capsule().fill(.white.opacity(0.08)))
@@ -705,7 +710,7 @@ private struct ItemRow: View {
             if item.canStop {
                 Button { onStop(item.id) } label: {
                     Image(systemName: "stop.fill")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.island(10, weight: .semibold))
                         .foregroundStyle(.white.opacity(isHovered ? 0.9 : 0.45))
                         .frame(width: 24, height: 22)
                         .contentShape(Rectangle())
@@ -719,12 +724,12 @@ private struct ItemRow: View {
                 Button { onCompact(item.id) } label: {
                     Group {
                         if compactArmed {
-                            Text("Compact?").font(.system(size: 10, weight: .semibold)).foregroundStyle(.black)
+                            Text("Compact?").font(.island(10, weight: .semibold)).foregroundStyle(.black)
                                 .padding(.horizontal, 7).padding(.vertical, 2)
                                 .background(Capsule().fill(.white))
                         } else {
                             Image(systemName: "arrow.down.right.and.arrow.up.left")
-                                .font(.system(size: 10, weight: .semibold))
+                                .font(.island(10, weight: .semibold))
                                 .foregroundStyle(.white.opacity(isHovered ? 0.9 : 0.45))
                                 .frame(width: 24, height: 22)
                         }
@@ -739,7 +744,7 @@ private struct ItemRow: View {
             if item.canReply {
                 Button { onReply(item.id) } label: {
                     Image(systemName: "arrowshape.turn.up.left.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.island(11, weight: .semibold))
                         .foregroundStyle(.white.opacity(isHovered ? 0.9 : 0.45))
                         .frame(width: 24, height: 22)
                         .contentShape(Rectangle())
@@ -751,12 +756,12 @@ private struct ItemRow: View {
             }
             if let trailing = item.trailing {
                 Text(trailing)
-                    .font(.system(size: 11, design: .rounded))
+                    .font(.island(11, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.5))
             }
             Text(item.since, style: .timer)
-                .font(.system(size: 11, design: .rounded))
+                .font(.island(11, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.5))
         }
@@ -847,11 +852,11 @@ private struct MediaRow: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(media.title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.island(13, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
                 Text(media.subtitle)
-                    .font(.system(size: 11))
+                    .font(.island(11))
                     .foregroundStyle(.white.opacity(0.6))
                     .lineLimit(1)
             }
@@ -866,7 +871,7 @@ private struct MediaRow: View {
     private func button(_ symbol: String, _ action: IslandMedia.Action, label: String) -> some View {
         Button { onAction(action) } label: {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.island(14, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 30, height: 28)
                 .contentShape(Rectangle())
@@ -937,16 +942,16 @@ private struct DiffCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text(diff.fileName).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                Text(title).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
-                Text("+\(diff.added)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(.green)
-                Text("\u{2212}\(diff.removed)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(.red)
+                Text(diff.fileName).font(.island(13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(title).font(.island(11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+                Text("+\(diff.added)").font(.island(11, weight: .semibold, design: .monospaced)).foregroundStyle(.green)
+                Text("\u{2212}\(diff.removed)").font(.island(11, weight: .semibold, design: .monospaced)).foregroundStyle(.red)
                 Spacer(minLength: 0)
                 Button("Open file", action: onOpen).buttonStyle(PressScaleStyle())
-                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.8))
+                    .font(.island(11)).foregroundStyle(.white.opacity(0.8))
                     .accessibilityIdentifier("diff-open")
                 Button(action: onClose) {
-                    Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+                    Image(systemName: "xmark").font(.island(10, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
                 }
                 .buttonStyle(PressScaleStyle())
                 .accessibilityLabel("Close")
@@ -956,7 +961,7 @@ private struct DiffCard: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(diff.lines.enumerated()), id: \.offset) { _, line in
                         Text(Self.prefix(line.kind) + line.text)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.island(11, design: .monospaced))
                             .foregroundStyle(Self.color(line.kind))
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(Self.background(line.kind))
@@ -1019,11 +1024,11 @@ struct StepChecklist: View {
             ForEach(Array(Self.rows(steps: steps, ending: ending).enumerated()), id: \.offset) { _, row in
                 HStack(spacing: large ? 10 : 8) {
                     Image(systemName: symbol(row.mark))
-                        .font(.system(size: large ? 11 : 9, weight: .bold))
+                        .font(.island(large ? 11 : 9, weight: .bold))
                         .foregroundStyle(large && row.mark == .done ? .agentAccent : color(row.mark))
                         .frame(width: large ? 14 : 12)
                     Text(row.text)
-                        .font(.system(size: large ? 13 : 11, weight: row.mark == .done ? .regular : .medium))
+                        .font(.island(large ? 13 : 11, weight: row.mark == .done ? .regular : .medium))
                         .foregroundStyle(textColor(row.mark))
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -1074,15 +1079,15 @@ private struct BulkAllowCard: View {
             HStack(spacing: 8) {
                 Image(systemName: "checklist").foregroundStyle(.orange)
                 Text("Allow these \(bulk.entries.count) together?")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                    .font(.island(13, weight: .semibold)).foregroundStyle(.white)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(bulk.entries) { entry in
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(entry.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                            Text(entry.title).font(.island(11, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
                             Text(entry.detail)
-                                .font(.system(size: 11, design: .monospaced))
+                                .font(.island(11, design: .monospaced))
                                 .foregroundStyle(.white.opacity(0.65))
                                 .lineLimit(2).truncationMode(.middle)
                         }
@@ -1093,19 +1098,19 @@ private struct BulkAllowCard: View {
             .scrollIndicators(.never)
             if bulk.leftOut > 0 {
                 Text("\(bulk.leftOut) other \(bulk.leftOut == 1 ? "request needs" : "requests need") a closer look and stay\(bulk.leftOut == 1 ? "s" : "") waiting.")
-                    .font(.system(size: 10)).foregroundStyle(.orange.opacity(0.9))
+                    .font(.island(10)).foregroundStyle(.orange.opacity(0.9))
             }
             HStack {
                 Spacer()
                 Button("Cancel", action: onCancel)
                     .buttonStyle(PressScaleStyle())
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                    .font(.island(12, weight: .medium)).foregroundStyle(.white)
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(Capsule().fill(.white.opacity(0.12)))
                     .accessibilityIdentifier("bulk-cancel")
                 Button("Allow \(bulk.entries.count)", action: onConfirm)
                     .buttonStyle(PressScaleStyle())
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(.black)
+                    .font(.island(12, weight: .semibold)).foregroundStyle(.black)
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(Capsule().fill(.white))
                     .accessibilityIdentifier("bulk-confirm")
@@ -1136,12 +1141,12 @@ private struct BannerRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: banner.symbol)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.island(14, weight: .semibold))
                 .foregroundStyle(tint)
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 1) {
-                Text(banner.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                Text(banner.subtitle).font(.system(size: 11)).foregroundStyle(tint).lineLimit(1)
+                Text(banner.title).font(.island(13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(banner.subtitle).font(.island(11)).foregroundStyle(tint).lineLimit(1)
             }
             Spacer(minLength: 8)
             ForEach(banner.actions, id: \.id) { action in
@@ -1150,7 +1155,7 @@ private struct BannerRow: View {
                         if let symbol = action.symbol { Image(systemName: symbol) }
                         Text(action.label)
                     }
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.island(12, weight: .semibold))
                     .foregroundStyle(action.isPrimary ? .black : .white)
                     .padding(.horizontal, 12).padding(.vertical, 5)
                     .background(Capsule().fill(action.isPrimary ? tint : .white.opacity(0.12)))
@@ -1160,7 +1165,7 @@ private struct BannerRow: View {
             }
             Button { onAction(IslandBanner.dismissID) } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.island(10, weight: .bold))
                     .foregroundStyle(.white.opacity(0.5))
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
@@ -1191,14 +1196,14 @@ private struct TabBar: View {
                 Button { onSelect(tab) } label: {
                     HStack(spacing: 7) {
                         Image(systemName: tab.symbol)
-                            .font(.system(size: 13, weight: .semibold))
-                        if tab == selected {
-                            Text(tab.title).font(.system(size: 13, weight: .semibold))
+                            .font(.island(13, weight: .semibold))
+                        if tab == selected && IslandStyle.current.tabLabels {
+                            Text(tab.title).font(.island(13, weight: .semibold))
                                 .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
                         }
                     }
                     .foregroundStyle(.white.opacity(tab == selected ? 1 : 0.72))
-                    .padding(.horizontal, tab == selected ? 13 : 11)
+                    .padding(.horizontal, tab == selected && IslandStyle.current.tabLabels ? 13 : 11)
                     .frame(height: 26)
                     .background(Capsule().fill(.white.opacity(tab == selected ? 0.13 : 0)))
                     .overlay(alignment: .topTrailing) {
@@ -1238,8 +1243,8 @@ private struct MusicTab: View {
                 HStack(spacing: 14) {
                     MediaArtwork(media: media, size: 76, radius: 14)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(media.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                        Text(media.subtitle).font(.system(size: 14)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                        Text(media.title).font(.island(17, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                        Text(media.subtitle).font(.island(14)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
                     }
                     Spacer(minLength: 8)
                     LevelMeter(isPlaying: media.isPlaying)
@@ -1257,7 +1262,7 @@ private struct MusicTab: View {
                     Spacer(minLength: 0)
                     Button { onAction(.playPause) } label: {
                         Image(systemName: media.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
+                            .font(.island(20, weight: .bold)).foregroundStyle(.white)
                             .contentTransition(.symbolEffect(.replace))
                             .frame(width: 46, height: 46)
                             .background(Circle().fill(.white.opacity(0.12)))
@@ -1274,7 +1279,7 @@ private struct MusicTab: View {
                             NSWorkspace.shared.open(url)
                         }
                     } label: {
-                        Image(systemName: "laptopcomputer").font(.system(size: 15, weight: .semibold))
+                        Image(systemName: "laptopcomputer").font(.island(15, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.75))
                             .frame(width: 36, height: 36).contentShape(Rectangle())
                     }
@@ -1310,7 +1315,7 @@ private struct MusicTab: View {
                     .frame(height: 5)
                     Text("-" + Self.time(max(duration - position, 0)))
                 }
-                .font(.system(size: 11, weight: .medium, design: .rounded)).monospacedDigit()
+                .font(.island(11, weight: .medium, design: .rounded)).monospacedDigit()
                 .foregroundStyle(.white.opacity(0.5))
                 .animation(.linear(duration: 1), value: position)
             }
@@ -1323,7 +1328,7 @@ private struct MusicTab: View {
     private func control(_ symbol: String, _ action: IslandMedia.Action, _ label: String,
                          size: CGFloat, dim: Bool = false) -> some View {
         Button { onAction(action) } label: {
-            Image(systemName: symbol).font(.system(size: size, weight: .semibold))
+            Image(systemName: symbol).font(.island(size, weight: .semibold))
                 .foregroundStyle(.white.opacity(dim ? 0.45 : 1))
                 .frame(width: 36, height: 36).contentShape(Rectangle())
         }
@@ -1340,10 +1345,16 @@ private struct MusicTab: View {
 }
 
 /// Album art with the playing app's icon on its corner; the app icon alone when there is no art.
-struct MediaArtwork: View {
+public struct MediaArtwork: View {
     let media: IslandMedia
     let size: CGFloat
     let radius: CGFloat
+
+    public init(media: IslandMedia, size: CGFloat, radius: CGFloat) {
+        self.media = media
+        self.size = size
+        self.radius = radius
+    }
 
     private var appIcon: NSImage? {
         guard let id = media.appBundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else {
@@ -1352,7 +1363,7 @@ struct MediaArtwork: View {
         return NSWorkspace.shared.icon(forFile: url.path)
     }
 
-    var body: some View {
+    public var body: some View {
         Group {
             if let data = media.artwork, let art = NSImage(data: data) {
                 Image(nsImage: art).resizable().aspectRatio(contentMode: .fill)
@@ -1371,7 +1382,7 @@ struct MediaArtwork: View {
             } else {
                 RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.white.opacity(0.08))
                     .frame(width: size, height: size)
-                    .overlay(Image(systemName: "music.note").font(.system(size: size * 0.35)).foregroundStyle(.white.opacity(0.4)))
+                    .overlay(Image(systemName: "music.note").font(.island(size * 0.35)).foregroundStyle(.white.opacity(0.4)))
             }
         }
         .accessibilityHidden(true)
@@ -1415,9 +1426,9 @@ struct EmptyState: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .medium)).foregroundStyle(.white.opacity(0.55))
-            Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-            Text(hint).font(.system(size: 12)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center)
+            Image(systemName: symbol).font(.island(20, weight: .medium)).foregroundStyle(.white.opacity(0.55))
+            Text(title).font(.island(14, weight: .semibold)).foregroundStyle(.white)
+            Text(hint).font(.island(12)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -1437,7 +1448,7 @@ private struct NotchStrip: View {
             if canStartSession {
                 Button(action: onNewSession) {
                     Image(systemName: "plus")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.island(10, weight: .bold))
                         .foregroundStyle(.white.opacity(0.85))
                         .frame(width: 20, height: 20)
                         .background(Circle().fill(.white.opacity(0.12)))
@@ -1468,7 +1479,7 @@ private struct CompactGauge: View {
     var body: some View {
         HStack(spacing: 5) {
             Text(gauge.label)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.island(10, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.6))
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -1480,7 +1491,7 @@ private struct CompactGauge: View {
             }
             .frame(width: 40, height: 4)
             Text(gauge.caption)
-                .font(.system(size: 10, design: .rounded))
+                .font(.island(10, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.55))
                 .lineLimit(1)
@@ -1500,7 +1511,7 @@ private struct GaugeRow: View {
             ForEach(gauges) { gauge in
                 HStack(spacing: 6) {
                     Text(gauge.label)
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.island(10, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.6))
                     GeometryReader { proxy in
                         ZStack(alignment: .leading) {
@@ -1512,7 +1523,7 @@ private struct GaugeRow: View {
                     }
                     .frame(width: 70, height: 5)
                     Text(gauge.caption)
-                        .font(.system(size: 10, design: .rounded))
+                        .font(.island(10, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.white.opacity(0.55))
                         .lineLimit(1)
@@ -1585,16 +1596,16 @@ private struct PromptCard: View {
     private var header: some View {
         HStack(spacing: 7) {
             Image(systemName: prompt.tint == .approval ? "hand.raised.fill" : "questionmark.bubble.fill")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.island(12, weight: .semibold))
                 .foregroundStyle(tintColor)
             Text(prompt.headline + (prompt.tint == .approval && !prompt.headline.hasSuffix("?") ? "?" : ""))
-                .font(.system(size: 14, weight: .semibold))
+                .font(.island(14, weight: .semibold))
                 .foregroundStyle(.white)
                 .lineLimit(1)
             Spacer(minLength: 6)
             if let warning = prompt.warning {
                 Text(warning.uppercased())
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.island(9, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
@@ -1603,7 +1614,7 @@ private struct PromptCard: View {
             }
             if waitingCount > 0 {
                 Text("1 of \(waitingCount + 1)")
-                    .font(.system(size: 11))
+                    .font(.island(11))
                     .foregroundStyle(.white.opacity(0.5))
             }
         }
@@ -1611,7 +1622,7 @@ private struct PromptCard: View {
 
     private var bodyText: some View {
         Text(prompt.body)
-            .font(.system(size: 12.5, design: prompt.layout == .long ? .default : .monospaced))
+            .font(.island(12.5, design: prompt.layout == .long ? .default : .monospaced))
             .foregroundStyle(prompt.layout == .long ? .white.opacity(0.9) : tintColor.opacity(0.95))
             .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -1629,7 +1640,7 @@ private struct PromptCard: View {
             ForEach(Array(prompt.choices.enumerated()), id: \.offset) { groupIndex, group in
                 VStack(alignment: .leading, spacing: 5) {
                     Text(group.text + (group.allowsMultiple ? "  (pick any)" : ""))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.island(12, weight: .medium))
                         .foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
@@ -1675,11 +1686,11 @@ private struct PromptCard: View {
             HStack(spacing: 6) {
                 if let number {
                     Text("\(number)")
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .font(.island(10, weight: .semibold, design: .monospaced))
                         .foregroundStyle(selected ? Color.black.opacity(0.5) : Color.white.opacity(0.4))
                 }
                 Text(option.label)
-                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .font(.island(12, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Color.black : Color.white)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1709,7 +1720,7 @@ private struct PromptCard: View {
             if reveals { onShowInFull(prompt.id) } else { onAction(prompt.id, action.id) }
         } label: {
             Text(reveals ? "Review & \(action.label.lowercased())" : action.label)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.island(13, weight: .semibold))
                 .foregroundStyle(foreground(action.role))
                 .lineLimit(1).minimumScaleFactor(0.75)
                 .padding(.horizontal, 8)
@@ -1825,8 +1836,9 @@ struct StatusDot: View {
 }
 
 extension Color {
-    /// The agent's warm orange from the reference set (Allow, ticks, the session's title).
-    static let agentAccent = Color(red: 0.93, green: 0.58, blue: 0.36)
+    /// The island's accent (Settings › Appearance; the reference's warm orange by default): Allow,
+    /// ticks, the session's title.
+    @MainActor public static var agentAccent: Color { IslandStyle.current.accent.color }
 }
 
 /// The right slot of the resting island: a turning arc while working, a hand while waiting, a
@@ -1848,14 +1860,14 @@ private struct CompactGlyph: View {
         case .needsYou:
             TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                 Image(systemName: "hand.raised.fill")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.island(12, weight: .semibold))
                     .foregroundStyle(.orange)
                     .opacity(StatusDot.pulseOpacity(at: context.date))
             }
             .accessibilityLabel("Needs you")
         case .done:
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.island(13, weight: .semibold))
                 .foregroundStyle(.green)
                 .accessibilityLabel("Done")
         case .idle:
@@ -1882,21 +1894,21 @@ private struct ActivityRow: View {
         HStack(spacing: 0) {
             HStack(spacing: 6) {
                 if let symbol = activity.leadingSymbol {
-                    Image(systemName: symbol).font(.system(size: 12, weight: .bold)).foregroundStyle(color)
+                    Image(systemName: symbol).font(.island(12, weight: .bold)).foregroundStyle(color)
                 }
                 if let text = activity.leadingText {
-                    Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                    Text(text).font(.island(13, weight: .semibold)).foregroundStyle(.white)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(width: cutoutWidth)
             HStack(spacing: 6) {
                 if let text = activity.trailingText {
-                    Text(text).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit()
+                    Text(text).font(.island(13, weight: .semibold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(color)
                 }
                 if let symbol = activity.trailingSymbol {
-                    Image(systemName: symbol).font(.system(size: 15, weight: .medium))
+                    Image(systemName: symbol).font(.island(15, weight: .medium))
                         .foregroundStyle(color, .white.opacity(0.4))
                 }
             }
@@ -1932,13 +1944,13 @@ private struct PeekRow<Trailing: View>: View {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(Color.agentAccent.gradient)
                         .frame(width: 44, height: 44)
-                        .overlay(Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white))
+                        .overlay(Image(systemName: symbol).font(.island(20, weight: .semibold)).foregroundStyle(.white))
                 }
             }
             .overlay(alignment: .bottomTrailing) {
                 if let badge {
                     Image(systemName: badge == .done ? "checkmark" : "hand.raised.fill")
-                        .font(.system(size: 8, weight: .heavy)).foregroundStyle(badge == .done ? .white : .orange)
+                        .font(.island(8, weight: .heavy)).foregroundStyle(badge == .done ? .white : .orange)
                         .frame(width: 17, height: 17)
                         .background(Circle().fill(badge == .done ? Color.green : Color.black))
                         .overlay(Circle().strokeBorder(.black, lineWidth: 2))
@@ -1946,10 +1958,10 @@ private struct PeekRow<Trailing: View>: View {
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                Text(title).font(.island(16, weight: .semibold)).foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Text(subtitle)
-                    .font(.system(size: monospacedSubtitle ? 13 : 13, design: monospacedSubtitle ? .monospaced : .default))
+                    .font(.island(monospacedSubtitle ? 13 : 13, design: monospacedSubtitle ? .monospaced : .default))
                     .foregroundStyle(monospacedSubtitle ? Color.agentAccent : .white.opacity(0.55))
                     .lineLimit(1).truncationMode(.tail)
             }
@@ -1970,7 +1982,7 @@ private struct PeekButton: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.island(14, weight: .semibold))
                 .foregroundStyle(primary ? Color.black.opacity(0.85) : .white)
                 .padding(.horizontal, 18).frame(height: 34)
                 .background(Capsule().fill(primary ? Color.agentAccent : .white.opacity(0.12)))

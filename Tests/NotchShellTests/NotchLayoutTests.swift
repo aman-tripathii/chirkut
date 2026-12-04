@@ -34,7 +34,7 @@ struct NotchLayoutTests {
         let idle = NotchLayout.openSize(.init(tab: .music), restingHeight: band)
         #expect(idle.width < playing.width && idle.height < playing.height)
         let banner = NotchLayout.openSize(.init(tab: .music, hasMedia: true, hasBanner: true), restingHeight: band)
-        #expect(banner.height == playing.height + 60)
+        #expect(banner.height > playing.height + 50, "the banner row, scaled with the text size")
     }
 
     @Test("The state picks the layout: a waiting prompt wins over the list")

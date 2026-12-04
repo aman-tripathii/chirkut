@@ -50,7 +50,10 @@ a notched Mac's is 37 pt).
 2. Done card; collapsed glyphs (spinner, hand, check); banner-only peeks for a finish and a quick
    permission request; Charging. Done. Left for 2b: AirPods (needs Bluetooth permission; battery
    level has no public API) and browser downloads.
-3. Home tab: system graphs, Focus timer, to-dos, then the widget editor.
+3. Home tab: music, CPU and battery graphs, Focus timer with the minute ruler, to-dos. Done.
+   Settings › Appearance: theme (glass, black, tinted), glass clarity, accent, text size (default
+   one point smaller), island width, corners, tab names, usage meters, animations, hover delay.
+   The widget editor moves to 3b.
 4. Lyrics.
 5. Prompter.
 6. No-notch floating island, message reply (needs a notification source; to be researched).

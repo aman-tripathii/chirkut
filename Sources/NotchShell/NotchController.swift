@@ -20,6 +20,8 @@ public final class NotchState {
 
     public internal(set) var mode: Mode = .resting
     public internal(set) var presentation: Presentation = .panel
+    /// Settings › Appearance; the island re-renders when it changes.
+    public internal(set) var appearance = IslandAppearance()
     /// A sideways live activity on the resting island (charging), for a few seconds.
     public internal(set) var activity: IslandActivity?
     public internal(set) var geometry: NotchGeometry?
@@ -703,6 +705,13 @@ public final class NotchController {
     }
 
     private var activityTask: Task<Void, Never>?
+
+    /// Applies Settings › Appearance: type, colour, theme, size, motion and hover delay.
+    public func setAppearance(_ appearance: IslandAppearance) {
+        IslandStyle.current = appearance
+        Self.hoverOpenDelay = appearance.hoverDuration
+        state.appearance = appearance
+    }
 
     /// Shows a sideways live activity on the resting island for `duration`.
     public func showActivity(_ activity: IslandActivity, for duration: Duration = .seconds(4)) {

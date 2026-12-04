@@ -38,7 +38,7 @@ struct IslandTabTests {
         defer { UserDefaults.standard.removeObject(forKey: NotchController.hiddenTabsKey) }
         let controller = NotchController()
         controller.setTab(.music, visible: false)
-        #expect(controller.state.visibleTabs == [.agents, .chat, .calendar, .settings])
+        #expect(controller.state.visibleTabs == [.home, .agents, .chat, .calendar, .settings])
         #expect(UserDefaults.standard.stringArray(forKey: NotchController.hiddenTabsKey) == ["music"])
         controller.setTab(.music, visible: true)
         #expect(controller.state.visibleTabs == IslandTab.allCases)

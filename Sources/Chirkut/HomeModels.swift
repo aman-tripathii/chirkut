@@ -1,0 +1,223 @@
+import AppKit
+import Darwin
+import Foundation
+import Observation
+
+/// CPU load and battery level for the Home tab's two graphs, sampled every 1.5 s only while the
+/// tab is on screen (Mach's host CPU counters and IOKit's power sources, both public).
+@MainActor
+@Observable
+final class SystemStats {
+    static let samples = 40
+
+    private(set) var cpu: [Double] = []
+    private(set) var battery: [Double] = []
+    private(set) var batteryPercent: Int?
+    private(set) var onAdapter = false
+
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var viewers = 0
+    @ObservationIgnored private var previous: (busy: UInt64, total: UInt64)?
+
+    var cpuNow: Double { cpu.last ?? 0 }
+
+    func start() {
+        viewers += 1
+        guard task == nil else { return }
+        task = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.sample()
+                try? await Task.sleep(for: .milliseconds(1500))
+            }
+        }
+    }
+
+    func stop() {
+        viewers = max(0, viewers - 1)
+        guard viewers == 0 else { return }
+        task?.cancel()
+        task = nil
+    }
+
+    private func sample() {
+        if let now = Self.cpuTicks() {
+            if let previous {
+                cpu.append(Self.load(from: previous, to: now))
+                if cpu.count > Self.samples { cpu.removeFirst(cpu.count - Self.samples) }
+            }
+            previous = now
+        }
+        let power = PowerMonitor.read()
+        onAdapter = power.onAdapter
+        batteryPercent = power.percent
+        if let percent = power.percent {
+            battery.append(Double(percent) / 100)
+            if battery.count > Self.samples { battery.removeFirst(battery.count - Self.samples) }
+        }
+    }
+
+    /// Busy share of CPU time between two readings of the host's tick counters, 0…1.
+    nonisolated static func load(from a: (busy: UInt64, total: UInt64), to b: (busy: UInt64, total: UInt64)) -> Double {
+        guard b.total > a.total else { return 0 }
+        return min(max(Double(b.busy &- a.busy) / Double(b.total - a.total), 0), 1)
+    }
+
+    /// The host's CPU ticks: busy (user + system + nice) and total.
+    nonisolated static func cpuTicks() -> (busy: UInt64, total: UInt64)? {
+        var info = host_cpu_load_info()
+        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return nil }
+        let user = UInt64(info.cpu_ticks.0), system = UInt64(info.cpu_ticks.1)
+        let idle = UInt64(info.cpu_ticks.2), nice = UInt64(info.cpu_ticks.3)
+        return (user + system + nice, user + system + nice + idle)
+    }
+}
+
+/// The Home tab's Focus timer: Focus or Break, minutes picked on the ruler, start, pause, reset.
+/// The end is a date, so the timer keeps time while the island is closed.
+@MainActor
+@Observable
+final class FocusTimer {
+    enum Mode: String { case focus, rest }
+
+    static let range = 1...90
+    private static let minutesKey = "home.focus.minutes"
+    private static let soundKey = "home.focus.sound"
+
+    var mode: Mode = .focus
+    private(set) var minutes: [Mode: Int] = [.focus: 25, .rest: 5]
+    private(set) var endsAt: Date?
+    /// Seconds left while paused.
+    private(set) var pausedLeft: TimeInterval?
+    var soundOn: Bool {
+        didSet { UserDefaults.standard.set(soundOn, forKey: Self.soundKey) }
+    }
+    /// Called when a run reaches zero, with the mode that finished.
+    @ObservationIgnored var onFinish: ((Mode) -> Void)?
+    @ObservationIgnored private var ticker: Task<Void, Never>?
+    /// The minutes when a ruler drag began.
+    @ObservationIgnored var dragStart: Int?
+
+    init() {
+        UserDefaults.standard.register(defaults: [Self.soundKey: true])
+        soundOn = UserDefaults.standard.bool(forKey: Self.soundKey)
+        if let stored = UserDefaults.standard.dictionary(forKey: Self.minutesKey) as? [String: Int] {
+            for (key, value) in stored { if let mode = Mode(rawValue: key) { minutes[mode] = value } }
+        }
+    }
+
+    var isRunning: Bool { endsAt != nil }
+    var isPaused: Bool { pausedLeft != nil }
+    var selectedMinutes: Int { minutes[mode] ?? 25 }
+
+    func left(at now: Date) -> TimeInterval {
+        if let endsAt { return max(0, endsAt.timeIntervalSince(now)) }
+        return pausedLeft ?? TimeInterval(selectedMinutes * 60)
+    }
+
+    func setMinutes(_ value: Int) {
+        guard !isRunning else { return }
+        minutes[mode] = min(max(value, Self.range.lowerBound), Self.range.upperBound)
+        pausedLeft = nil
+        UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: minutes.map { ($0.key.rawValue, $0.value) }),
+                                  forKey: Self.minutesKey)
+    }
+
+    func select(_ mode: Mode) {
+        guard !isRunning, mode != self.mode else { return }
+        self.mode = mode
+        pausedLeft = nil
+    }
+
+    func startOrPause(now: Date = Date()) {
+        if let endsAt {
+            pausedLeft = max(0, endsAt.timeIntervalSince(now))
+            self.endsAt = nil
+            ticker?.cancel()
+        } else {
+            let left = pausedLeft ?? TimeInterval(selectedMinutes * 60)
+            pausedLeft = nil
+            endsAt = now.addingTimeInterval(left)
+            schedule(left)
+        }
+    }
+
+    func reset() {
+        ticker?.cancel()
+        endsAt = nil
+        pausedLeft = nil
+    }
+
+    private func schedule(_ seconds: TimeInterval) {
+        ticker?.cancel()
+        ticker = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, let self else { return }
+            let finished = self.mode
+            self.endsAt = nil
+            self.pausedLeft = nil
+            self.mode = finished == .focus ? .rest : .focus
+            if self.soundOn { NSSound(named: NSSound.Name("Glass"))?.play() }
+            self.onFinish?(finished)
+        }
+    }
+
+    static func clock(_ seconds: TimeInterval) -> String {
+        let total = Int(seconds.rounded(.up))
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+/// The Home tab's to-do list, kept on this Mac in UserDefaults.
+@MainActor
+@Observable
+final class TodoStore {
+    struct Todo: Codable, Identifiable, Equatable {
+        var id = UUID()
+        var text: String
+        var done = false
+    }
+
+    private static let key = "home.todos"
+    private(set) var items: [Todo] = []
+    /// The add field's text while it is open; nil when closed.
+    var draft: String?
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: Self.key),
+           let stored = try? JSONDecoder().decode([Todo].self, from: data) {
+            items = stored
+        }
+    }
+
+    var openCount: Int { items.filter { !$0.done }.count }
+
+    func add(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        items.insert(Todo(text: trimmed), at: 0)
+        save()
+    }
+
+    func toggle(_ id: UUID) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].done.toggle()
+        // Done items sink below open ones.
+        items.sort { !$0.done && $1.done }
+        save()
+    }
+
+    func remove(_ id: UUID) {
+        items.removeAll { $0.id == id }
+        save()
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(items) { UserDefaults.standard.set(data, forKey: Self.key) }
+    }
+}
