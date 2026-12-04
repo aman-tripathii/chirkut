@@ -213,6 +213,10 @@ public struct HookInstaller: Sendable {
             try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
             let staging = directory.appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString)")
             try fileManager.copyItem(at: source, to: staging)
+            // A copy from a downloaded app keeps macOS's quarantine flag, and Gatekeeper then
+            // blocks the helper when an agent runs it ("chirkut-hook Not Opened"), although the
+            // user approved Chirkut itself. The helper is part of the approved app: drop the flag.
+            removexattr(staging.path, Self.quarantineAttribute, 0)
             guard chmod(staging.path, 0o755) == 0, rename(staging.path, destination.path) == 0 else {
                 let code = errno
                 try? fileManager.removeItem(at: staging)
@@ -224,6 +228,8 @@ public struct HookInstaller: Sendable {
             throw InstallerError.io("could not install hook binary: \(error.localizedDescription)")
         }
     }
+
+    public static let quarantineAttribute = "com.apple.quarantine"
 
     /// `~/Library/Application Support/Chirkut/bin/chirkut-hook`.
     public static func defaultBinaryURL(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
