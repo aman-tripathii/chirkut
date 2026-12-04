@@ -80,6 +80,8 @@ swift run Chirkut     launch the app
   test files aside to find the culprit. Inline nested-array literals in `arguments:` and a
   `#require` nested inside `#expect` are suspects too. If it persists with no code change, the
   build cache is corrupt: `rm -rf .build` (regenerated) fixes it.
+- Also seen crashing it: a mixed-type dictionary literal (`["a": true, "b": "x"]`, inferred as
+  `[String: Any]`) passed straight into a call inside `#expect`. Bind it to a typed `let` first.
 - Keep one `@Suite` per test file. A file with four suites failed every time with the
   TestingMacros error while each suite compiled alone; splitting it fixed it.
 - Also seen crashing it: a `@Suite` with a trait (`.serialized`) together with an `init()`. Set

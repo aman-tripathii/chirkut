@@ -43,7 +43,8 @@ struct NotchView: View {
     private var restingHeight: CGFloat { state.geometry?.restingFrame.height ?? 32 }
 
     private var shape: IslandShape {
-        IslandShape(bottomRadius: isExpanded ? CGFloat(IslandStyle.current.cornerRadius) : NotchLayout.restingRadius,
+        IslandShape(bottomRadius: isExpanded ? CGFloat(IslandStyle.current.cornerRadius)
+                        : state.showsLyricStrip ? 16 : NotchLayout.restingRadius,
                     shoulder: state.islandShoulder)
     }
 
@@ -150,10 +151,19 @@ struct NotchView: View {
                     .frame(height: restingHeight)
                     .transition(.opacity)
             } else if let media = state.media {
-                compactMedia(media)
-                    .padding(.horizontal, NotchLayout.restingShoulder)
-                    .frame(height: restingHeight)
-                    .transition(.opacity)
+                VStack(spacing: 0) {
+                    compactMedia(media)
+                        .padding(.horizontal, NotchLayout.restingShoulder)
+                        .frame(height: restingHeight)
+                    if state.showsLyricStrip, let lyrics = state.lyrics {
+                        LyricStrip(lyrics: lyrics, media: media)
+                            .padding(.horizontal, 18 + NotchLayout.restingShoulder)
+                            .frame(height: NotchLayout.lyricStripHeight - 6)
+                            .transition(.opacity.animation(.easeOut(duration: 0.2).delay(0.15)))
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
+                .transition(.opacity)
             }
         }
         .clipShape(shape)
@@ -300,7 +310,7 @@ struct NotchView: View {
                 }
             }
         case .music:
-            MusicTab(media: state.media, onAction: onMediaAction)
+            MusicTab(media: state.media, lyrics: IslandStyle.current.lyrics ? state.lyrics : nil, onAction: onMediaAction)
         case .home, .chat, .calendar, .settings:
             if let view = tabContent(state.selectedTab) {
                 view.environment(\.colorScheme, .dark)
@@ -1235,6 +1245,7 @@ private struct TabBar: View {
 /// a live level meter, the progress bar, then one centred row of controls.
 private struct MusicTab: View {
     let media: IslandMedia?
+    let lyrics: IslandLyrics?
     let onAction: (IslandMedia.Action) -> Void
 
     var body: some View {
@@ -1289,6 +1300,11 @@ private struct MusicTab: View {
                     .accessibilityIdentifier("music-output")
                 }
                 .frame(height: 46)
+                if let lyrics {
+                    LyricLines(lyrics: lyrics, media: media)
+                        .frame(height: lyrics.status == .found ? 70 : 18)
+                        .padding(.top, 2)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .accessibilityIdentifier("music-tab")
@@ -1989,5 +2005,112 @@ private struct PeekButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
+    }
+}
+
+/// A lyric line that fills from grey to white as it is sung (the lyrics images' sweep).
+struct SweepText: View {
+    let text: String
+    let progress: Double
+    let size: CGFloat
+
+    var body: some View {
+        let p = min(max(progress, 0), 1)
+        Text(text)
+            .font(.island(size, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.38))
+            .overlay {
+                Text(text)
+                    .font(.island(size, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .white, location: 0),
+                            .init(color: .white, location: max(0, p - 0.015)),
+                            .init(color: .clear, location: min(1, p + 0.015)),
+                        ], startPoint: .leading, endPoint: .trailing)
+                    }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+    }
+}
+
+/// The Music tab's lyrics: the previous line, the one being sung with its sweep, the next; or
+/// what the lookup is doing ("Waiting for lyrics", "No lyrics for this song").
+private struct LyricLines: View {
+    let lyrics: IslandLyrics
+    let media: IslandMedia
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !media.isPlaying)) { context in
+            let time = media.position(at: context.date) ?? 0
+            switch lyrics.status {
+            case .loading: note("Waiting for lyrics…")
+            case .notFound: note("No lyrics for this song")
+            case .found:
+                let index = lyrics.index(at: time)
+                VStack(spacing: 5) {
+                    dim(index.map { $0 - 1 })
+                    if let index {
+                        SweepText(text: lyrics.lines[index].text.isEmpty ? "♪" : lyrics.lines[index].text,
+                                  progress: lyrics.progress(index, at: time), size: 15)
+                            .id(index)
+                            .transition(.asymmetric(insertion: .offset(y: 14).combined(with: .opacity),
+                                                    removal: .offset(y: -14).combined(with: .opacity)))
+                    } else {
+                        Text("♪").font(.island(15, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
+                    }
+                    dim((index ?? -1) + 1)
+                }
+                .frame(maxWidth: .infinity)
+                .animation(.spring(duration: 0.4, bounce: 0.1), value: index)
+            }
+        }
+        .accessibilityIdentifier("music-lyrics")
+    }
+
+    @ViewBuilder
+    private func dim(_ index: Int?) -> some View {
+        if let index, lyrics.lines.indices.contains(index) {
+            Text(lyrics.lines[index].text.isEmpty ? "♪" : lyrics.lines[index].text)
+                .font(.island(13, weight: .medium)).foregroundStyle(.white.opacity(0.4))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .id(index)
+                .transition(.opacity)
+        } else {
+            Text(" ").font(.island(13))
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.island(13, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The line being sung, under the resting notch (the lyrics Highlight image).
+private struct LyricStrip: View {
+    let lyrics: IslandLyrics
+    let media: IslandMedia
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !media.isPlaying)) { context in
+            let time = media.position(at: context.date) ?? 0
+            let index = lyrics.index(at: time)
+            Group {
+                if let index, !lyrics.lines[index].text.isEmpty {
+                    SweepText(text: lyrics.lines[index].text, progress: lyrics.progress(index, at: time), size: 14)
+                        .id(index)
+                        .transition(.asymmetric(insertion: .offset(y: 10).combined(with: .opacity),
+                                                removal: .offset(y: -10).combined(with: .opacity)))
+                } else {
+                    Text("♪").font(.island(14, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .animation(.spring(duration: 0.35, bounce: 0.1), value: index)
+        }
+        .accessibilityIdentifier("notch-lyric-strip")
     }
 }

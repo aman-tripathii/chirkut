@@ -34,6 +34,10 @@ enum NotchLayout {
         var tab: IslandTab = .agents
         var agents: Agents = .empty
         var hasMedia = false
+        /// The Music tab shows its three lyric lines.
+        var hasLyrics = false
+        /// Only a one-line note instead ("Waiting for lyrics", "No lyrics for this song").
+        var lyricsNoteOnly = false
         var hasBanner = false
         var hasNote = false
     }
@@ -67,8 +71,9 @@ enum NotchLayout {
         case .music:
             width = content.hasMedia ? 520 : 440
             body = content.hasMedia ? 158 : 84
+            if content.hasMedia && content.hasLyrics { body += content.lyricsNoteOnly ? 30 : 82 }
         case .home:
-            width = 900; body = 138
+            width = 1080; body = 138
         case .chat, .calendar, .settings:
             width = 640; body = 300
         }
@@ -105,6 +110,10 @@ enum NotchLayout {
                height: restingHeight + contentTop + 58 + contentBottom)
     }
 
+    /// The resting island with the current lyric line under it (the lyrics Highlight image).
+    static let lyricStripExtraWidth: CGFloat = 170
+    static let lyricStripHeight: CGFloat = 30
+
     /// Each side of a sideways live activity (the Charging image).
     static let activityWing: CGFloat = 150
 
@@ -123,6 +132,8 @@ extension NotchState {
     /// What the open island currently shows, reduced to what its size depends on.
     var openContent: NotchLayout.Content {
         var content = NotchLayout.Content(tab: selectedTab, hasMedia: media != nil,
+                                          hasLyrics: appearance.lyrics && lyrics != nil,
+                                          lyricsNoteOnly: lyrics?.status != .found,
                                           hasBanner: banner != nil, hasNote: note != nil)
         guard selectedTab == .agents else { return content }
         if let done = doneFocus {
@@ -162,6 +173,13 @@ extension NotchState {
         return content
     }
 
+    /// The resting island shows the current lyric line under it: music playing with lyrics found,
+    /// no agent or activity using the space, and the setting on.
+    public var showsLyricStrip: Bool {
+        mode == .resting && !fullscreen && activity == nil && items.isEmpty && appearance.lyricsUnderNotch
+            && media?.isPlaying == true && lyrics?.status == .found
+    }
+
     /// True while the open island shows its floating tab bar.
     var showsTabBar: Bool { mode == .expanded && presentation == .panel && visibleTabs.count > 1 }
 
@@ -193,6 +211,11 @@ extension NotchState {
             if activity != nil {
                 return CGSize(width: resting.width + 2 * NotchLayout.activityWing + 2 * NotchLayout.restingShoulder,
                               height: resting.height)
+            }
+            if showsLyricStrip {
+                return CGSize(width: resting.width + 2 * NotchController.sideSlotWidth + 2 * NotchLayout.restingShoulder
+                                  + NotchLayout.lyricStripExtraWidth,
+                              height: resting.height + NotchLayout.lyricStripHeight)
             }
             if items.isEmpty && media == nil { return resting }
             return CGSize(width: resting.width + 2 * NotchController.sideSlotWidth + 2 * NotchLayout.restingShoulder,

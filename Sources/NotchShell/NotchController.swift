@@ -46,6 +46,8 @@ public final class NotchState {
     public internal(set) var gauges: [IslandGauge] = []
     /// What is playing, if anything.
     public internal(set) var media: IslandMedia?
+    /// Lyrics for what is playing: loading, found or not found.
+    public internal(set) var lyrics: IslandLyrics?
     /// The row under the pointer, for its hover highlight.
     public internal(set) var hoveredItemID: String?
     /// Prompts whose long body the user opened in full.
@@ -493,9 +495,16 @@ public final class NotchController {
     }
 
     /// Replaces what is playing. At rest, media shows beside the cutout only when no agent does.
+    /// Sets the playing track's lyrics; ignored when they are for a different title.
+    public func setLyrics(_ lyrics: IslandLyrics?) {
+        guard lyrics == nil || lyrics?.title == state.media?.title else { return }
+        state.lyrics = lyrics
+    }
+
     public func setMedia(_ media: IslandMedia?) {
         guard media != state.media else { return }
         state.media = media
+        if state.lyrics?.title != media?.title { state.lyrics = nil }
         applyFrame()
     }
 

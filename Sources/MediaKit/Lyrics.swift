@@ -1,0 +1,176 @@
+import Foundation
+
+/// Time-synced lyrics for one track: lines with start times, and words with their own times when
+/// the source has them (LRCLIB's `lyricsfile`), so the island can sweep word by word.
+public struct SyncedLyrics: Equatable, Sendable {
+    public struct Word: Equatable, Sendable {
+        public let text: String
+        /// Seconds.
+        public let start: Double
+        public let end: Double
+    }
+
+    public struct Line: Equatable, Sendable {
+        public let text: String
+        /// Seconds.
+        public let start: Double
+        public let end: Double?
+        public let words: [Word]
+    }
+
+    public let lines: [Line]
+
+    public init(lines: [Line]) { self.lines = lines }
+
+    /// Parses LRC: `[mm:ss.xx]text` lines, one or more stamps per line; other tags are skipped.
+    public static func lrc(_ text: String) -> SyncedLyrics? {
+        var lines: [(Double, String)] = []
+        for raw in text.split(whereSeparator: \.isNewline) {
+            var rest = Substring(raw)
+            var stamps: [Double] = []
+            while rest.hasPrefix("["), let close = rest.firstIndex(of: "]") {
+                let tag = rest[rest.index(after: rest.startIndex)..<close]
+                if let seconds = Self.stamp(tag) { stamps.append(seconds) }
+                rest = rest[rest.index(after: close)...]
+            }
+            let words = rest.trimmingCharacters(in: .whitespaces)
+            for stamp in stamps { lines.append((stamp, words)) }
+        }
+        guard !lines.isEmpty else { return nil }
+        let sorted = lines.sorted { $0.0 < $1.0 }
+        return SyncedLyrics(lines: sorted.enumerated().map { index, entry in
+            Line(text: entry.1, start: entry.0, end: index + 1 < sorted.count ? sorted[index + 1].0 : nil, words: [])
+        })
+    }
+
+    /// `mm:ss.xx` (or `mm:ss`) as seconds; nil for metadata tags like `ar:Artist`.
+    static func stamp(_ tag: Substring) -> Double? {
+        let parts = tag.split(separator: ":")
+        guard parts.count == 2, let minutes = Double(parts[0]), let seconds = Double(parts[1]) else { return nil }
+        return minutes * 60 + seconds
+    }
+
+    /// Parses LRCLIB's `lyricsfile` (a small YAML document): `lines:` with `text`, `start_ms`,
+    /// `end_ms`, and `words:` with the same keys. Only that shape is read.
+    public static func lyricsFile(_ text: String) -> SyncedLyrics? {
+        var lines: [Line] = []
+        var line: (text: String, start: Double?, end: Double?, words: [Word])?
+        var word: (text: String, start: Double?, end: Double?)?
+        var inWords = false
+
+        func closeWord() {
+            if let w = word, let start = w.start { line?.words.append(Word(text: w.text, start: start, end: w.end ?? start)) }
+            word = nil
+        }
+        func closeLine() {
+            closeWord()
+            if let l = line, let start = l.start { lines.append(Line(text: l.text, start: start, end: l.end, words: l.words)) }
+            line = nil
+            inWords = false
+        }
+
+        for raw in text.split(whereSeparator: \.isNewline) {
+            let indent = raw.prefix { $0 == " " }.count
+            let body = raw.drop { $0 == " " }
+            if indent == 0 && body.hasPrefix("- text:") {
+                closeLine()
+                line = (Self.value(body.dropFirst(2)), nil, nil, [])
+            } else if indent <= 2 && body.hasPrefix("- text:") && !inWords {
+                closeLine()
+                line = (Self.value(body.dropFirst(2)), nil, nil, [])
+            } else if body.hasPrefix("words:") {
+                inWords = true
+            } else if inWords && body.hasPrefix("- text:") {
+                closeWord()
+                word = (Self.value(body.dropFirst(2)), nil, nil)
+            } else if body.hasPrefix("start_ms:") || body.hasPrefix("end_ms:") {
+                let ms = Double(Self.value(body)) .map { $0 / 1000 }
+                let isStart = body.hasPrefix("start_ms:")
+                if inWords && word != nil {
+                    if isStart { word?.start = ms } else { word?.end = ms }
+                } else if line != nil {
+                    if isStart { line?.start = ms } else { line?.end = ms }
+                }
+            } else if indent == 0 && !body.isEmpty && !body.hasPrefix("-") && line != nil {
+                closeLine()
+            }
+        }
+        closeLine()
+        return lines.isEmpty ? nil : SyncedLyrics(lines: lines.sorted { $0.start < $1.start })
+    }
+
+    /// The value after `key:`, without quotes; YAML's `\"` and `\\` escapes undone.
+    static func value(_ line: Substring) -> String {
+        guard let colon = line.firstIndex(of: ":") else { return "" }
+        var text = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        if text.count >= 2, text.hasPrefix("\""), text.hasSuffix("\"") {
+            text = String(text.dropFirst().dropLast())
+                .replacingOccurrences(of: "\\\"", with: "\"").replacingOccurrences(of: "\\\\", with: "\\")
+        } else if text.count >= 2, text.hasPrefix("'"), text.hasSuffix("'") {
+            text = String(text.dropFirst().dropLast()).replacingOccurrences(of: "''", with: "'")
+        }
+        return text
+    }
+}
+
+/// Looks lyrics up on LRCLIB (lrclib.net), a free public lyrics database. Sends only the track's
+/// title, artist, album and length; no account, no key. Results are kept in memory per track.
+public actor LyricsClient {
+    public enum Result: Equatable, Sendable {
+        case synced(SyncedLyrics)
+        /// Instrumental, or no time-synced lyrics.
+        case unavailable
+    }
+
+    private var cache: [String: Result] = [:]
+    private let session: URLSession
+
+    public init(session: URLSession = .shared) { self.session = session }
+
+    public func lyrics(for track: NowPlaying) async -> Result? {
+        if let cached = cache[track.trackKey] { return cached }
+        var query = [URLQueryItem(name: "track_name", value: track.title), URLQueryItem(name: "artist_name", value: track.artist)]
+        if !track.album.isEmpty { query.append(URLQueryItem(name: "album_name", value: track.album)) }
+        if let duration = track.duration, duration > 0 { query.append(URLQueryItem(name: "duration", value: String(Int(duration.rounded())))) }
+
+        // An exact match first; then a search on title and artist, for titles the players decorate.
+        var found: [String: Any]?
+        switch await fetch("get", query) {
+        case .failure: return nil
+        case .success(let object): found = object as? [String: Any]
+        }
+        if found == nil, case .success(let object) = await fetch("search", Array(query.prefix(2))) {
+            found = (object as? [[String: Any]])?.first { ($0["syncedLyrics"] as? String)?.isEmpty == false }
+        }
+        let result = Self.result(from: found)
+        cache[track.trackKey] = result
+        return result
+    }
+
+    /// The best lyrics in an LRCLIB record: word-timed when it has them, line-timed otherwise.
+    static func result(from record: [String: Any]?) -> Result {
+        guard let record, record["instrumental"] as? Bool != true else { return .unavailable }
+        if record["hasWordSync"] as? Bool == true, let file = record["lyricsfile"] as? String,
+           let lyrics = SyncedLyrics.lyricsFile(file) {
+            return .synced(lyrics)
+        }
+        if let lrc = record["syncedLyrics"] as? String, let lyrics = SyncedLyrics.lrc(lrc) { return .synced(lyrics) }
+        return .unavailable
+    }
+
+    private enum Fetch { case success(Any?), failure }
+
+    /// nil object on 404 (not found); `.failure` on a network error, so nothing is cached.
+    private func fetch(_ endpoint: String, _ query: [URLQueryItem]) async -> Fetch {
+        var components = URLComponents(string: "https://lrclib.net/api/\(endpoint)")!
+        components.queryItems = query
+        guard let url = components.url else { return .failure }
+        var request = URLRequest(url: url, timeoutInterval: 12)
+        request.setValue("Chirkut/0.1", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await session.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return .failure }
+        if status == 404 { return .success(nil) }
+        guard status == 200 else { return .failure }
+        return .success(try? JSONSerialization.jsonObject(with: data))
+    }
+}

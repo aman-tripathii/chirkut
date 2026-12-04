@@ -95,6 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let systemStats = SystemStats()
     private let focusTimer = FocusTimer()
     private let todos = TodoStore()
+    private let lyricsClient = LyricsClient()
+    private var lyricsKey: String?
     private var nowPlaying: NowPlaying?
 
     /// Every event updates the session list and clears approval cards the session has moved past.
@@ -290,6 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         _ = appearance
+        systemStats.start() // graphs already full when Home opens; one cheap sample every 1.5 s
         meetings.start()
         power.onPluggedIn = { [notch] percent in notch.showActivity(.charging(percent: percent)) }
         power.start()
@@ -558,6 +561,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func refreshMedia() {
         nowPlaying = media.current()
         mediaReadAt = Date()
+        refreshLyrics()
         if let track = nowPlaying, track.trackKey != artworkKey {
             artworkKey = track.trackKey
             artworkData = nil
@@ -570,6 +574,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         publishMedia()
+    }
+
+    /// Looks up the new track's lyrics once (Settings › Appearance › Lyrics). The island shows
+    /// "Waiting for lyrics" until the answer comes, and ignores an answer for an older track.
+    private func refreshLyrics() {
+        guard appearance.value.lyrics, let track = nowPlaying else {
+            lyricsKey = nil
+            return
+        }
+        guard track.trackKey != lyricsKey else { return }
+        lyricsKey = track.trackKey
+        publishMedia()
+        notch.setLyrics(IslandLyrics(title: track.title, status: .loading))
+        Task { [weak self] in
+            guard let self else { return }
+            let result = await self.lyricsClient.lyrics(for: track)
+            guard self.lyricsKey == track.trackKey else { return }
+            switch result {
+            case .synced(let lyrics):
+                self.notch.setLyrics(IslandLyrics(title: track.title, status: .found, lines: lyrics.lines.map { line in
+                    IslandLyrics.Line(text: line.text, start: line.start, end: line.end,
+                                      words: line.words.map { IslandLyrics.Word(text: $0.text, start: $0.start, end: $0.end) })
+                }))
+            case .unavailable:
+                self.notch.setLyrics(IslandLyrics(title: track.title, status: .notFound))
+            case nil:
+                // Offline or the service failed: try again on the next track change or refresh.
+                self.lyricsKey = nil
+                self.notch.setLyrics(IslandLyrics(title: track.title, status: .notFound))
+            }
+        }
     }
 
     private func publishMedia() {

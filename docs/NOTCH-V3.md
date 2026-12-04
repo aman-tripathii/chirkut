@@ -54,6 +54,8 @@ a notched Mac's is 37 pt).
    Settings › Appearance: theme (glass, black, tinted), glass clarity, accent, text size (default
    one point smaller), island width, corners, tab names, usage meters, animations, hover delay.
    The widget editor moves to 3b.
-4. Lyrics.
+4. Lyrics from LRCLIB (word-timed when it has them, else line-timed): three lines with a sweep
+   in the Music tab, the current line under the resting notch while music plays, and the
+   Waiting and No lyrics states. Done. Two switches in Settings › Appearance › Music.
 5. Prompter.
 6. No-notch floating island, message reply (needs a notification source; to be researched).

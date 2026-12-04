@@ -25,10 +25,10 @@ struct HomeTab: View {
             }
             divider
             HomeTimer(timer: timer)
-                .frame(width: 258)
+                .frame(width: 292)
             divider
             HomeTodos(store: todos, onTyping: onTyping)
-                .frame(maxWidth: .infinity)
+                .frame(minWidth: 190, maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onAppear { stats.start() }
@@ -159,6 +159,7 @@ private struct HomeTimer: View {
                 Button { timer.startOrPause() } label: {
                     Text(timer.isRunning ? "Pause" : timer.isPaused ? "Resume" : "Start Timer")
                         .font(.island(14, weight: .semibold)).foregroundStyle(Color.agentAccent)
+                        .lineLimit(1).fixedSize()
                         .padding(.horizontal, 14).frame(height: 32)
                         .background(Capsule().fill(Color.agentAccent.opacity(0.18)))
                         .contentShape(Capsule())
@@ -173,6 +174,7 @@ private struct HomeTimer: View {
                     Text(FocusTimer.clock(timer.left(at: context.date)))
                         .font(.island(24, weight: .semibold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(Color.agentAccent)
+                        .lineLimit(1).fixedSize()
                         .contentTransition(.numericText(countsDown: true))
                 }
             }
@@ -268,7 +270,7 @@ private struct HomeTodos: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("To-dos").font(.island(13, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                Text("To-dos").font(.island(13, weight: .medium)).foregroundStyle(.white.opacity(0.5)).lineLimit(1).fixedSize()
                 Spacer()
                 Text("\(store.openCount)").font(.island(13, weight: .medium)).monospacedDigit().foregroundStyle(.white.opacity(0.5))
             }
@@ -304,6 +306,7 @@ private struct HomeTodos: View {
                 Button { store.draft = ""; onTyping(true) } label: {
                     Label("Add a task", systemImage: "plus")
                         .font(.island(13, weight: .semibold)).foregroundStyle(Color.agentAccent)
+                        .lineLimit(1).fixedSize()
                         .padding(.horizontal, 12).frame(height: 28)
                         .background(Capsule().fill(Color.agentAccent.opacity(0.16)))
                         .contentShape(Capsule())

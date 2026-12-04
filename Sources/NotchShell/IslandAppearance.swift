@@ -75,6 +75,10 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     public var motion: Motion = .lively
     /// Delay before hovering opens the island, in milliseconds.
     public var hoverDelay: Double = 250
+    /// Look up lyrics for the playing song (on lrclib.net) and show them in the Music tab.
+    public var lyrics = true
+    /// Show the current lyric line under the notch while music plays and no agent needs the space.
+    public var lyricsUnderNotch = true
 
     public init() {}
 
@@ -94,6 +98,8 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         showMeters = try c.decodeIfPresent(Bool.self, forKey: .showMeters) ?? d.showMeters
         motion = (try? c.decodeIfPresent(Motion.self, forKey: .motion)) ?? d.motion
         hoverDelay = try c.decodeIfPresent(Double.self, forKey: .hoverDelay) ?? d.hoverDelay
+        lyrics = try c.decodeIfPresent(Bool.self, forKey: .lyrics) ?? d.lyrics
+        lyricsUnderNotch = try c.decodeIfPresent(Bool.self, forKey: .lyricsUnderNotch) ?? d.lyricsUnderNotch
     }
 
     static let key = "island.appearance"

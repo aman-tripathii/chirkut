@@ -111,6 +111,18 @@ struct AppearancePane: View {
                 }
                 .padding(6)
             }
+            GroupBox {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Show lyrics in the Music tab", isOn: settings.binding(\.lyrics))
+                    Toggle("Show the current line under the notch while music plays", isOn: settings.binding(\.lyricsUnderNotch))
+                        .disabled(!settings.value.lyrics)
+                    Text("Lyrics come from LRCLIB (lrclib.net), a free lyrics database. Chirkut sends it only the song's title, artist, album and length.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             HStack {
                 Spacer()
                 Button("Reset to defaults") { settings.value = IslandAppearance() }
