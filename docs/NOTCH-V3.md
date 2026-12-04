@@ -46,9 +46,10 @@ a notched Mac's is 37 pt).
 
 ## Phases
 
-1. Shell, Music tab, Agents tab (request card and done card), empty states. (this change)
-2. Collapsed live activities and banners: agent running, finished, permission with buttons,
-   charging, AirPods, downloads.
+1. Shell, Music tab, Agents request card, empty states. Done (db69cb9).
+2. Done card; collapsed glyphs (spinner, hand, check); banner-only peeks for a finish and a quick
+   permission request; Charging. Done. Left for 2b: AirPods (needs Bluetooth permission; battery
+   level has no public API) and browser downloads.
 3. Home tab: system graphs, Focus timer, to-dos, then the widget editor.
 4. Lyrics.
 5. Prompter.

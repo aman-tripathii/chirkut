@@ -21,6 +21,8 @@ enum NotchLayout {
         enum Agents: Equatable {
             /// A request waits: the session column (`columnHeight`) beside its card (`cardHeight`).
             case prompt(cardHeight: CGFloat, wide: Bool, columnHeight: CGFloat)
+            /// A session just finished: the Progress column ending in "Done" beside its answer card.
+            case done(cardHeight: CGFloat, columnHeight: CGFloat)
             case launcher
             case diff(rows: Int)
             case empty
@@ -45,6 +47,8 @@ enum NotchLayout {
             case .prompt(let card, let wide, let column):
                 width = wide ? 720 : 680
                 body = max(card, column)
+            case .done(let card, let column):
+                width = 680; body = max(card, column)
             case .launcher:
                 width = 600; body = 222
             case .diff(let rows):
@@ -88,6 +92,19 @@ enum NotchLayout {
             .reduce(0) { $0 + max(1, ($1.count + perLine - 1) / perLine) }
     }
 
+    /// The banner alone (the Claude finished, AirPods and permission images): one row, no tabs.
+    static func bannerSize(restingHeight: CGFloat) -> CGSize {
+        CGSize(width: 540 + 2 * openShoulder, height: restingHeight + contentTop + 58 + contentBottom)
+    }
+
+    /// Each side of a sideways live activity (the Charging image).
+    static let activityWing: CGFloat = 150
+
+    /// The finished card: up to three lines of the answer, then the reply row.
+    static func doneCardHeight(answerLines: Int) -> CGFloat {
+        24 + CGFloat(min(max(answerLines, 1), 3)) * 18 + 10 + 32
+    }
+
     /// The Progress column: its label, the session's title row, the step rows, the other sessions.
     static func columnHeight(stepRows: Int, otherRows: Int) -> CGFloat {
         17 + 8 + 24 + 8 + CGFloat(stepRows) * 24 + CGFloat(otherRows) * 22
@@ -100,7 +117,13 @@ extension NotchState {
         var content = NotchLayout.Content(tab: selectedTab, hasMedia: media != nil,
                                           hasBanner: banner != nil, hasNote: note != nil)
         guard selectedTab == .agents else { return content }
-        if let prompt = prompts.first {
+        if let done = doneFocus {
+            let others = items.filter { $0.id != done.id }.count
+            content.agents = .done(
+                cardHeight: NotchLayout.doneCardHeight(answerLines: NotchLayout.bodyLines(done.answer ?? "", perLine: 44)),
+                columnHeight: NotchLayout.columnHeight(stepRows: min(done.steps.count, 4) + 1,
+                                                       otherRows: min(others, NotchController.maxRowsBesidePrompt)))
+        } else if let prompt = prompts.first {
             let card = NotchLayout.cardHeight(layout: prompt.layout, choiceGroups: prompt.choices.count,
                                               shownInFull: isShownInFull(prompt), gated: prompt.gatedUntilShown,
                                               bodyLines: NotchLayout.bodyLines(prompt.body))
@@ -132,16 +155,38 @@ extension NotchState {
     }
 
     /// True while the open island shows its floating tab bar.
-    var showsTabBar: Bool { mode == .expanded && visibleTabs.count > 1 }
+    var showsTabBar: Bool { mode == .expanded && presentation == .panel && visibleTabs.count > 1 }
+
+    /// The session the Agents tab centres on once it finished (the reference's "Done" view): the
+    /// latest finish, while nothing else is working or waiting and no other view is open.
+    public var doneFocus: IslandItem? {
+        guard prompts.isEmpty, !launcherOpen, diffItemID == nil,
+              !items.contains(where: { $0.status == .working || $0.status == .needsYou }) else { return nil }
+        return latestDone
+    }
+
+    /// A request simple enough to answer from the banner (the permission image): a short command
+    /// with a primary answer, nothing to pick, nothing cut off.
+    public var quickPrompt: IslandPrompt? {
+        guard let prompt = prompts.first, prompt.layout == .standard, !prompt.gatedUntilShown,
+              prompt.choices.isEmpty, prompt.actions.contains(where: { $0.role == .primary }) else { return nil }
+        return prompt
+    }
 
     /// The island's shape size right now, shoulders included.
     var islandSize: CGSize {
         let resting = geometry?.restingFrame.size ?? NotchGeometry.pillSize
         switch mode {
         case .expanded:
+            if presentation == .banner { return NotchLayout.bannerSize(restingHeight: resting.height) }
             return NotchLayout.openSize(openContent, restingHeight: resting.height)
         case .resting:
-            if fullscreen || (items.isEmpty && media == nil) { return resting }
+            if fullscreen { return resting }
+            if activity != nil {
+                return CGSize(width: resting.width + 2 * NotchLayout.activityWing + 2 * NotchLayout.restingShoulder,
+                              height: resting.height)
+            }
+            if items.isEmpty && media == nil { return resting }
             return CGSize(width: resting.width + 2 * NotchController.sideSlotWidth + 2 * NotchLayout.restingShoulder,
                           height: resting.height)
         }
@@ -151,7 +196,7 @@ extension NotchState {
     var islandShoulder: CGFloat {
         switch mode {
         case .expanded: NotchLayout.openShoulder
-        case .resting: (fullscreen || (items.isEmpty && media == nil)) ? 0 : NotchLayout.restingShoulder
+        case .resting: (fullscreen || (items.isEmpty && media == nil && activity == nil)) ? 0 : NotchLayout.restingShoulder
         }
     }
 }

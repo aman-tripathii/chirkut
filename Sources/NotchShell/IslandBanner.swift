@@ -35,11 +35,13 @@ public struct IslandBanner: Identifiable, Equatable, Sendable {
     public let actions: [Action]
     /// When it leaves the island even if nobody acted on it.
     public let until: Date
+    /// The app it is about (a session's terminal or editor), shown with its real icon.
+    public let iconBundleID: String?
 
     public init(id: String, symbol: String, title: String, subtitle: String, tint: Tint = .neutral,
-                actions: [Action] = [], until: Date) {
+                actions: [Action] = [], until: Date, iconBundleID: String? = nil) {
         self.id = id; self.symbol = symbol; self.title = title; self.subtitle = subtitle
-        self.tint = tint; self.actions = actions; self.until = until
+        self.tint = tint; self.actions = actions; self.until = until; self.iconBundleID = iconBundleID
     }
 }
 
@@ -68,7 +70,7 @@ extension IslandBanner {
             id: finishedPrefix + first.id, symbol: "checkmark.circle.fill",
             title: "\(first.title) finished",
             subtitle: first.answer ?? "Ready for your next prompt",
-            tint: .done, actions: actions, until: until
+            tint: .done, actions: actions, until: until, iconBundleID: first.iconBundleID
         )
     }
 

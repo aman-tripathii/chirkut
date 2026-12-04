@@ -11,7 +11,17 @@ public final class NotchState {
         case expanded
     }
 
+    /// How the open island presents itself: the full panel with tabs, or only a banner (a finish,
+    /// a quick permission request, a meeting) while it peeks open on its own.
+    public enum Presentation: Equatable, Sendable {
+        case panel
+        case banner
+    }
+
     public internal(set) var mode: Mode = .resting
+    public internal(set) var presentation: Presentation = .panel
+    /// A sideways live activity on the resting island (charging), for a few seconds.
+    public internal(set) var activity: IslandActivity?
     public internal(set) var geometry: NotchGeometry?
     public internal(set) var items: [IslandItem] = []
     /// Questions waiting for the user. While any exist the island stays open.
@@ -253,6 +263,7 @@ public final class NotchController {
     public func dismissBanner() {
         bannerTask?.cancel()
         state.banner = nil
+        refreshMode()
     }
 
     func pressBanner(_ actionID: String) {
@@ -278,7 +289,7 @@ public final class NotchController {
     // MARK: Keyboard (global shortcuts)
 
     /// Opens the island on whatever waits, or the session list.
-    public func revealWaiting() { peek(for: .seconds(10)) }
+    public func revealWaiting() { peek(for: .seconds(10), panel: true) }
 
     /// Opens the island if it is resting, closes it if it is open.
     public func toggleOpen() {
@@ -290,7 +301,7 @@ public final class NotchController {
             state.diffItemID = nil
             refreshMode()
         } else {
-            peek(for: .seconds(15))
+            peek(for: .seconds(15), panel: true)
         }
     }
 
@@ -612,18 +623,24 @@ public final class NotchController {
 
     /// Opens the island briefly (for example when a session finishes), then lets it rest again.
     /// A newer peek extends the current one.
-    public func peek(for duration: Duration = .seconds(3)) {
+    /// `panel`: the user asked for it (a shortcut), so it opens as the full panel, never a banner.
+    public func peek(for duration: Duration = .seconds(3), panel: Bool = false) {
         let seconds = Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
         peekUntil = Date().addingTimeInterval(seconds)
+        peekShowsPanel = panel || (peekShowsPanel && state.mode == .expanded)
         refreshMode()
         peekTask?.cancel()
         peekTask = Task { [weak self] in
             try? await Task.sleep(for: duration)
             guard !Task.isCancelled else { return }
             self?.peekUntil = nil
+            self?.peekShowsPanel = false
             self?.refreshMode()
         }
     }
+
+    /// The current peek was asked for by the user and shows the full panel.
+    private var peekShowsPanel = false
 
     /// Hover timing from the reference research (OpenNotch, boring.notch): a short dwell before
     /// opening, so passing through the menu bar does not pop the island, and a grace period
@@ -633,7 +650,11 @@ public final class NotchController {
     private var hoverTask: Task<Void, Never>?
     private var pointerInside = false
 
+    /// Development screenshots only (CHIRKUT_OPEN_TAB): the pointer never opens the panel.
+    public static var ignoresHover = false
+
     func setHovering(_ hovering: Bool) {
+        guard !Self.ignoresHover else { return }
         pointerInside = hovering
         hoverTask?.cancel()
         if hovering {
@@ -667,12 +688,31 @@ public final class NotchController {
     }
 
     /// Open while hovered or peeking; resting otherwise. A waiting prompt does not hold it open.
+    /// Opened only by a peek, with a banner or a quick request to show, it is that banner alone;
+    /// the pointer arriving turns it into the full panel.
     private func refreshMode() {
         let peeking = peekUntil.map { $0 > Date() } ?? false
-        let open = isHovering || peeking || state.pinnedOpen || state.isKey
+        let held = isHovering || state.pinnedOpen || state.isKey
             || state.replyingItemID != nil || state.diffItemID != nil
+        let open = held || peeking
+        if !open { peekShowsPanel = false }
         state.mode = open ? .expanded : .resting
+        state.presentation = open && !held && !peekShowsPanel && (state.banner != nil || state.quickPrompt != nil)
+            ? .banner : .panel
         applyFrame()
+    }
+
+    private var activityTask: Task<Void, Never>?
+
+    /// Shows a sideways live activity on the resting island for `duration`.
+    public func showActivity(_ activity: IslandActivity, for duration: Duration = .seconds(4)) {
+        state.activity = activity
+        activityTask?.cancel()
+        activityTask = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled, self?.state.activity?.id == activity.id else { return }
+            self?.state.activity = nil
+        }
     }
 
     private func layout() {

@@ -94,7 +94,13 @@ struct NotchView: View {
                 shape.fill(.black)
             }
 
-            if isExpanded {
+            if isExpanded && state.presentation == .banner {
+                peekBanner
+                    .padding(.top, restingHeight + NotchLayout.contentTop)
+                    .padding(.horizontal, 20 + NotchLayout.openShoulder)
+                    .padding(.bottom, NotchLayout.contentBottom)
+                    .transition(contentTransition)
+            } else if isExpanded {
                 // The band beside the cutout: status that would otherwise leave it empty.
                 NotchStrip(gauges: state.gauges, cutoutWidth: state.geometry?.restingFrame.width ?? 200,
                            canStartSession: state.launcher.map { !$0.agents.isEmpty } ?? false,
@@ -127,6 +133,12 @@ struct NotchView: View {
                 .id(state.selectedTab)
             } else if state.fullscreen {
                 EmptyView()
+            } else if let activity = state.activity {
+                ActivityRow(activity: activity, cutoutWidth: state.geometry?.restingFrame.width ?? 200)
+                    .padding(.horizontal, NotchLayout.restingShoulder + 12)
+                    .frame(height: restingHeight)
+                    .transition(.opacity.animation(.easeOut(duration: 0.2).delay(0.12)))
+                    .id(activity.id)
             } else if let headline = state.items.headlineStatus {
                 compactContent(headline)
                     .padding(.horizontal, NotchLayout.restingShoulder)
@@ -142,6 +154,43 @@ struct NotchView: View {
         .clipShape(shape)
     }
 
+    /// The banner alone while the island peeks open on its own: a quick request first, then the
+    /// current banner (finished, meeting).
+    @ViewBuilder
+    private var peekBanner: some View {
+        if let prompt = state.quickPrompt {
+            let session = state.items.first { $0.id == prompt.itemID }
+            PeekRow(iconBundleID: session?.iconBundleID, symbol: "terminal.fill", badge: .needsYou,
+                    title: "\(session?.title ?? prompt.title) needs your permission",
+                    subtitle: prompt.body.split(separator: "\n").first.map(String.init) ?? prompt.headline,
+                    monospacedSubtitle: true) {
+                ForEach(prompt.actions.filter { $0.role == .destructive || $0.role == .normal }
+                        + prompt.actions.filter { $0.role == .primary }) { action in
+                    PeekButton(label: action.label, primary: action.role == .primary) { onAction(prompt.id, action.id) }
+                        .accessibilityIdentifier("peek-\(action.id)")
+                }
+            }
+        } else if let banner = state.banner {
+            PeekRow(iconBundleID: banner.iconBundleID, symbol: banner.symbol,
+                    badge: banner.finishedItemID != nil ? .done : nil,
+                    title: banner.title, subtitle: banner.subtitle, monospacedSubtitle: false) {
+                if banner.finishedItemID != nil {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.green)
+                        .frame(width: 36, height: 36)
+                        .overlay(Circle().strokeBorder(.green, lineWidth: 2.5))
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                } else {
+                    ForEach(banner.actions, id: \.id) { action in
+                        PeekButton(label: action.label, primary: action.isPrimary) { onBannerAction(action.id) }
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { if banner.finishedItemID != nil { onBannerAction(IslandBanner.openAction) } }
+        }
+    }
+
     // MARK: - Compact
 
     private func compactContent(_ headline: IslandItem.Status) -> some View {
@@ -150,12 +199,17 @@ struct NotchView: View {
                 .frame(width: NotchController.sideSlotWidth)
                 .accessibilityIdentifier("notch-compact-status")
             Spacer(minLength: 0)
-            Text("\(state.items.count)")
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white.opacity(0.85))
-                .frame(width: NotchController.sideSlotWidth)
-                .accessibilityIdentifier("notch-compact-count")
+            HStack(spacing: 4) {
+                if state.items.count > 1 {
+                    Text("\(state.items.count)")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.6))
+                        .accessibilityIdentifier("notch-compact-count")
+                }
+                CompactGlyph(status: headline)
+            }
+            .frame(width: NotchController.sideSlotWidth)
         }
     }
 
@@ -233,6 +287,8 @@ struct NotchView: View {
                     promptLayout(prompt)
                 } else if state.launcherOpen, let launcher = state.launcher {
                     launcherCard(launcher)
+                } else if let done = state.doneFocus {
+                    doneLayout(done)
                 } else {
                     ScrollView { expandedContent }
                         .scrollIndicators(.never)
@@ -381,6 +437,46 @@ struct NotchView: View {
         .padding(.bottom, 4)
     }
 
+    /// The reference's "Done" view: the session's steps ending in Done, beside a card with the
+    /// first lines of its answer and a reply row.
+    private func doneLayout(_ item: IslandItem) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Progress", systemImage: "list.bullet.indent")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
+                HStack(spacing: 8) {
+                    AppIconWithStatus(bundleID: item.iconBundleID, status: .done)
+                    Text(item.title).font(.system(size: 17, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                    if let detail = item.detail {
+                        Circle().fill(Color.agentAccent).frame(width: 5, height: 5)
+                        Text(detail).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.agentAccent).lineLimit(1)
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { onItemTap(item.id) }
+                StepChecklist(steps: Array(item.steps.suffix(4)), ending: .done, leading: 2, large: true)
+                ForEach(state.items.filter { $0.id != item.id }.prefix(NotchController.maxRowsBesidePrompt)) { other in
+                    HStack(spacing: 6) {
+                        StatusDot(status: other.status, size: 6)
+                        Text(other.title).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { onItemTap(other.id) }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            DoneCard(item: item, replying: state.replyingItemID == item.id, replyText: state.replyText,
+                     replyError: state.replyError, onReply: { onItemReply(item.id) }, onReplyText: onReplyText,
+                     onSend: onReplySend, onCancel: onReplyCancel, onOpen: { onItemTap(item.id) })
+                .frame(width: 330)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxHeight: .infinity, alignment: .top)
+        }
+        .padding(.top, 2)
+        .accessibilityIdentifier("done-layout")
+    }
+
     /// Two columns while something waits: who is asking and what it did, then the card itself.
     private func promptLayout(_ prompt: IslandPrompt) -> some View {
         let focus = state.sessionFocus(for: prompt)
@@ -426,6 +522,76 @@ struct NotchView: View {
             onOtherText: onOtherText,
             onOtherSubmit: onOtherSubmit
         )
+    }
+}
+
+/// The finished session's answer and a reply row (the reference's "Done" card): the field is a
+/// button until pressed, so the island takes the keyboard only when the user means to type.
+private struct DoneCard: View {
+    let item: IslandItem
+    let replying: Bool
+    let replyText: String
+    let replyError: String?
+    let onReply: () -> Void
+    let onReplyText: (String) -> Void
+    let onSend: () -> Void
+    let onCancel: () -> Void
+    let onOpen: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(item.answer ?? "Done. Ready for your next prompt.")
+                .font(.system(size: 13))
+                .foregroundStyle(.white.opacity(0.85))
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+            HStack(spacing: 8) {
+                if item.canReply {
+                    Group {
+                        if replying {
+                            IslandTextField(placeholder: "Reply…", text: replyText, onChange: onReplyText,
+                                            onSubmit: onSend, onCancel: onCancel)
+                        } else {
+                            Button(action: onReply) {
+                                Text("Reply…").font(.system(size: 13)).foregroundStyle(.white.opacity(0.4))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("done-reply-\(item.id)")
+                        }
+                    }
+                    .frame(height: 20)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Capsule().fill(.white.opacity(0.08)))
+                    circle("arrow.up", label: "Send", enabled: replying && !replyText.isEmpty, action: onSend)
+                } else {
+                    Spacer(minLength: 0)
+                }
+                circle("arrow.up.forward.app", label: "Open the session", enabled: true, action: onOpen)
+            }
+            if let replyError {
+                Text(replyError).font(.system(size: 10)).foregroundStyle(.orange).lineLimit(2)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white.opacity(0.06)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.1), lineWidth: 1))
+        .accessibilityIdentifier("done-card")
+    }
+
+    private func circle(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.white.opacity(enabled ? 1 : 0.6))
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(.white.opacity(enabled ? 0.22 : 0.1)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .help(label)
+        .accessibilityLabel(label)
     }
 }
 
@@ -1661,4 +1827,155 @@ struct StatusDot: View {
 extension Color {
     /// The agent's warm orange from the reference set (Allow, ticks, the session's title).
     static let agentAccent = Color(red: 0.93, green: 0.58, blue: 0.36)
+}
+
+/// The right slot of the resting island: a turning arc while working, a hand while waiting, a
+/// check once done (the collapsed agent image).
+private struct CompactGlyph: View {
+    let status: IslandItem.Status
+
+    var body: some View {
+        switch status {
+        case .working:
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                Circle()
+                    .trim(from: 0, to: 0.72)
+                    .stroke(Color.agentAccent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .frame(width: 13, height: 13)
+                    .rotationEffect(.degrees(context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1) * 360))
+            }
+            .accessibilityLabel("Working")
+        case .needsYou:
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                Image(systemName: "hand.raised.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.orange)
+                    .opacity(StatusDot.pulseOpacity(at: context.date))
+            }
+            .accessibilityLabel("Needs you")
+        case .done:
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.green)
+                .accessibilityLabel("Done")
+        case .idle:
+            Circle().fill(.gray).frame(width: 7, height: 7).accessibilityLabel("Idle")
+        }
+    }
+}
+
+/// A sideways live activity: its label left of the cutout, its value right of it.
+private struct ActivityRow: View {
+    let activity: IslandActivity
+    let cutoutWidth: CGFloat
+
+    private var color: Color {
+        switch activity.tint {
+        case .neutral: .white
+        case .green: .green
+        case .orange: .orange
+        case .blue: .blue
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 6) {
+                if let symbol = activity.leadingSymbol {
+                    Image(systemName: symbol).font(.system(size: 12, weight: .bold)).foregroundStyle(color)
+                }
+                if let text = activity.leadingText {
+                    Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Color.clear.frame(width: cutoutWidth)
+            HStack(spacing: 6) {
+                if let text = activity.trailingText {
+                    Text(text).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(color)
+                }
+                if let symbol = activity.trailingSymbol {
+                    Image(systemName: symbol).font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(color, .white.opacity(0.4))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("notch-activity-\(activity.id)")
+    }
+}
+
+/// One banner row (the Claude finished, AirPods and permission images): a 46 pt icon with a
+/// status badge, a bold title and one grey line, then its trailing part.
+private struct PeekRow<Trailing: View>: View {
+    let iconBundleID: String?
+    let symbol: String
+    let badge: IslandItem.Status?
+    let title: String
+    let subtitle: String
+    let monospacedSubtitle: Bool
+    @ViewBuilder let trailing: () -> Trailing
+
+    private var appIcon: NSImage? {
+        guard let id = iconBundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+        return NSWorkspace.shared.icon(forFile: url.path)
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Group {
+                if let icon = appIcon {
+                    Image(nsImage: icon).resizable().frame(width: 46, height: 46)
+                } else {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.agentAccent.gradient)
+                        .frame(width: 44, height: 44)
+                        .overlay(Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(.white))
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if let badge {
+                    Image(systemName: badge == .done ? "checkmark" : "hand.raised.fill")
+                        .font(.system(size: 8, weight: .heavy)).foregroundStyle(badge == .done ? .white : .orange)
+                        .frame(width: 17, height: 17)
+                        .background(Circle().fill(badge == .done ? Color.green : Color.black))
+                        .overlay(Circle().strokeBorder(.black, lineWidth: 2))
+                        .offset(x: 4, y: 4)
+                }
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Text(subtitle)
+                    .font(.system(size: monospacedSubtitle ? 13 : 13, design: monospacedSubtitle ? .monospaced : .default))
+                    .foregroundStyle(monospacedSubtitle ? Color.agentAccent : .white.opacity(0.55))
+                    .lineLimit(1).truncationMode(.tail)
+            }
+            Spacer(minLength: 8)
+            HStack(spacing: 8) { trailing() }
+        }
+        .frame(maxHeight: .infinity)
+        .accessibilityIdentifier("peek-row")
+    }
+}
+
+/// A capsule answer in a banner: grey, or filled with the agent's orange when primary.
+private struct PeekButton: View {
+    let label: String
+    let primary: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(primary ? Color.black.opacity(0.85) : .white)
+                .padding(.horizontal, 18).frame(height: 34)
+                .background(Capsule().fill(primary ? Color.agentAccent : .white.opacity(0.12)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle())
+    }
 }

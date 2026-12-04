@@ -90,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mediaTask: Task<Void, Never>?
     private var usageTask: Task<Void, Never>?
     private lazy var meetings = MeetingPresenter(calendar: calendar, notch: notch, attention: attention)
+    private let power = PowerMonitor()
     private var nowPlaying: NowPlaying?
 
     /// Every event updates the session list and clears approval cards the session has moved past.
@@ -272,17 +273,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         meetings.start()
+        power.onPluggedIn = { [notch] percent in notch.showActivity(.charging(percent: percent)) }
+        power.start()
         UserDefaults.standard.register(defaults: [Self.shortcutsKey: true])
         applyShortcuts()
         TargetApp.start()
         // Development: `open dist/Chirkut.app --env CHIRKUT_OPEN_TAB=music` opens the island on a tab,
         // for screenshots without driving the pointer or the keyboard.
         if let name = ProcessInfo.processInfo.environment["CHIRKUT_OPEN_TAB"] {
+            NotchController.ignoresHover = ProcessInfo.processInfo.environment["CHIRKUT_NO_HOVER"] == "1"
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(2))
                 guard let self else { return }
-                if name == "sample" { self.showOnboardingSample() }
-                else if let tab = IslandTab(rawValue: name) { self.notch.selectTab(tab); self.notch.toggleOpen() }
+                let demo = IslandItem(id: "demo", title: "Claude", detail: "Battery live activity", status: .done,
+                                      since: Date(), iconBundleID: "com.apple.Terminal", canReply: true,
+                                      steps: ["Read LiveActivityView.swift", "Edit BatteryLiveActivityView.swift", "Run npm run build"],
+                                      answer: "Done. The battery activity now shows the charging ring and the percent in the compact wings.")
+                switch name {
+                case "sample": self.showOnboardingSample()
+                case "charging": self.notch.showActivity(.charging(percent: PowerMonitor.read().percent ?? 81), for: .seconds(8))
+                case "finished":
+                    if let banner = IslandBanner.finished([demo], until: Date().addingTimeInterval(20)) {
+                        self.notch.showBanner(banner, peek: .seconds(8))
+                    }
+                case "done": self.notch.setItems([demo]); self.notch.selectTab(.agents); self.notch.toggleOpen()
+                default:
+                    if let tab = IslandTab(rawValue: name) { self.notch.selectTab(tab); self.notch.toggleOpen() }
+                }
             }
         }
         providers.tools = ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
@@ -571,6 +588,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usageTask?.cancel()
         LlamaServer.shared.stop()
         browserLink.stop()
+        power.stop()
         meetings.stop()
         registryTask?.cancel()
         pruneTask?.cancel()

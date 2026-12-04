@@ -1,0 +1,94 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import NotchShell
+
+/// docs/NOTCH-V3.md phase 2: banners alone while peeking, the Done view, collapsed activities.
+@Suite("Presentation")
+@MainActor
+struct PresentationTests {
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func item(_ id: String, _ status: IslandItem.Status, since: TimeInterval = 0, steps: [String] = []) -> IslandItem {
+        IslandItem(id: id, title: id, detail: nil, status: status, since: t0.addingTimeInterval(since), steps: steps)
+    }
+
+    private func command(_ id: String = "p") -> IslandPrompt {
+        IslandPrompt(id: id, title: "proj", headline: "Run command", body: "npm run build",
+                     actions: [.init(id: "deny", label: "Deny", role: .destructive),
+                               .init(id: "allow", label: "Allow", role: .primary)])
+    }
+
+    @Test("A peek with a banner shows the banner alone, without tabs; hovering turns it into the panel")
+    func bannerThenPanel() async {
+        NotchController.hoverOpenDelay = .milliseconds(20)
+        let controller = NotchController()
+        controller.showBanner(IslandBanner(id: "b", symbol: "checkmark", title: "proj finished", subtitle: "ok",
+                                           until: Date().addingTimeInterval(30)))
+        #expect(controller.state.mode == .expanded)
+        #expect(controller.state.presentation == .banner)
+        #expect(!controller.state.showsTabBar)
+        controller.setHovering(true)
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(controller.state.presentation == .panel)
+        #expect(controller.state.showsTabBar)
+    }
+
+    @Test("A short command arriving peeks as a banner with its answers; the shortcut opens the panel")
+    func quickPrompt() {
+        let controller = NotchController()
+        controller.setPrompts([command()])
+        #expect(controller.state.quickPrompt?.id == "p")
+        #expect(controller.state.presentation == .banner)
+        controller.toggleOpen() // close
+        controller.toggleOpen() // open from the shortcut
+        #expect(controller.state.presentation == .panel)
+    }
+
+    @Test("Prompts with choices, cut-off bodies or no primary answer are never quick")
+    func notQuick() {
+        let state = NotchState()
+        state.prompts = [IslandPrompt(id: "g", title: "t", headline: "h", body: "long",
+                                      actions: [.init(id: "allow", label: "Allow", role: .primary)], gatedUntilShown: true)]
+        #expect(state.quickPrompt == nil)
+        state.prompts = [IslandPrompt(id: "q", title: "t", headline: "h", body: "x",
+                                      actions: [.init(id: "terminal", label: "Use terminal", role: .secondary)])]
+        #expect(state.quickPrompt == nil)
+    }
+
+    @Test("The Done view centres on the latest finish only while nothing works or waits")
+    func doneFocus() {
+        let controller = NotchController()
+        controller.setItems([item("old", .done, since: 0), item("new", .done, since: 60, steps: ["Edit a"])])
+        #expect(controller.state.doneFocus?.id == "new")
+        if case .done = controller.state.openContent.agents {} else { Issue.record("expected the Done layout") }
+        controller.setItems([item("new", .done, since: 60), item("w", .working)])
+        #expect(controller.state.doneFocus == nil)
+    }
+
+    @Test("An activity widens the resting island on both sides and goes away on its own")
+    func activity() async {
+        let controller = NotchController()
+        let before = controller.state.islandSize
+        controller.showActivity(.charging(percent: 81), for: .milliseconds(60))
+        #expect(controller.state.islandSize.width == before.width + 2 * NotchLayout.activityWing + 2 * NotchLayout.restingShoulder)
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(controller.state.activity == nil)
+        #expect(controller.state.islandSize == before)
+    }
+
+    @Test("Charging shows the level and a battery that matches it")
+    func charging() {
+        let activity = IslandActivity.charging(percent: 81)
+        #expect(activity.leadingText == "Charging")
+        #expect(activity.trailingText == "81%")
+        #expect(activity.trailingSymbol == "battery.75percent")
+        #expect(IslandActivity.charging(percent: 140).trailingText == "100%")
+    }
+
+    @Test("A banner is one row: wide and short")
+    func bannerSize() {
+        let size = NotchLayout.bannerSize(restingHeight: 37)
+        #expect(size.width > 500 && size.height < 130)
+    }
+}
