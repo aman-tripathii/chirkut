@@ -27,7 +27,7 @@ struct HomeWidgetsTests {
         #expect(order.homeWidgets == [.todos, .music, .weather])
         let empty = try JSONDecoder().decode(IslandAppearance.self, from: Data(#"{"homeWidgets":[]}"#.utf8))
         #expect(empty.homeWidgets == IslandAppearance.HomeWidget.defaults)
-        let many = try JSONDecoder().decode(IslandAppearance.self, from: Data(#"{"homeWidgets":["music","system","memory","timer","weather"]}"#.utf8))
+        let many = try JSONDecoder().decode(IslandAppearance.self, from: Data(#"{"homeWidgets":["music","system","agent","timer","weather"]}"#.utf8))
         #expect(many.homeWidgets.count == IslandAppearance.HomeWidget.maxShown)
     }
 

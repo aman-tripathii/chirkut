@@ -75,15 +75,16 @@ struct HomeTab: View {
         case .system:
             HStack(spacing: 10) {
                 GraphCard(symbol: "cpu", value: "\(Int((stats.cpuNow * 100).rounded()))%", values: stats.cpu, color: .green)
-                GraphCard(symbol: stats.onAdapter ? "battery.100percent.bolt" : "battery.75percent",
-                          value: stats.batteryPercent.map { "\($0)%" } ?? "–", values: stats.battery,
-                          color: Color(red: 0.95, green: 0.76, blue: 0.36), filled: true)
+                    .help("CPU load")
+                GraphCard(symbol: "thermometer.medium", value: stats.temperatureNow.map { "\(Int($0.rounded()))°" } ?? "–",
+                          values: stats.temperature.map { GraphCard.scale($0, from: 20, to: 100) },
+                          color: GraphCard.heat(stats.temperatureNow), filled: true)
+                    .help("CPU temperature (average of the chip's die sensors)")
+                GraphCard(symbol: "memorychip", value: "\(Int((stats.memoryNow * 100).rounded()))%", values: stats.memory,
+                          color: Color(red: 0.45, green: 0.85, blue: 0.75), filled: true)
+                    .help("Memory in use, as Activity Monitor counts it")
             }
             .frame(width: widget.width)
-        case .memory:
-            GraphCard(symbol: "memorychip", value: "\(Int((stats.memoryNow * 100).rounded()))%", values: stats.memory,
-                      color: Color(red: 0.45, green: 0.85, blue: 0.75), filled: true)
-                .frame(width: widget.width)
         case .timer:
             HomeTimer(timer: timer).frame(width: widget.width)
         case .weather:
@@ -257,6 +258,19 @@ private struct GraphCard: View {
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white.opacity(0.05)))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.08), lineWidth: 1))
         .animation(.easeOut(duration: 0.4), value: values)
+    }
+
+    /// A reading mapped onto the graph's 0…1 height.
+    static func scale(_ value: Double, from low: Double, to high: Double) -> Double {
+        min(max((value - low) / (high - low), 0), 1)
+    }
+
+    /// Cool blue under 50 °C, amber to 75 °C, red above.
+    static func heat(_ celsius: Double?) -> Color {
+        guard let celsius else { return .white.opacity(0.6) }
+        if celsius < 50 { return Color(red: 0.45, green: 0.7, blue: 1) }
+        if celsius < 75 { return Color(red: 0.95, green: 0.76, blue: 0.36) }
+        return Color(red: 1, green: 0.42, blue: 0.38)
     }
 
     /// The samples across the width, newest on the right, 0 at the bottom and 1 at the top.

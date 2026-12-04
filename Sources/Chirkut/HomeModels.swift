@@ -4,8 +4,8 @@ import Foundation
 import NotchShell
 import Observation
 
-/// CPU load and battery level for the Home tab's two graphs, sampled every 1.5 s only while the
-/// tab is on screen (Mach's host CPU counters and IOKit's power sources, both public).
+/// CPU load, CPU temperature and memory for the Home tab's graphs, sampled every 1.5 s (Mach's
+/// host counters; the temperature through `Thermals`). Battery is still read for other uses.
 @MainActor
 @Observable
 final class SystemStats {
@@ -14,6 +14,8 @@ final class SystemStats {
     private(set) var cpu: [Double] = []
     private(set) var battery: [Double] = []
     private(set) var batteryPercent: Int?
+    /// CPU temperature in °C, newest last.
+    private(set) var temperature: [Double] = []
     /// Memory in use (app memory, wired, compressed) as a share of physical memory, 0…1.
     private(set) var memory: [Double] = []
     private(set) var onAdapter = false
@@ -24,6 +26,8 @@ final class SystemStats {
 
     var cpuNow: Double { cpu.last ?? 0 }
     var memoryNow: Double { memory.last ?? 0 }
+    var temperatureNow: Double? { temperature.last }
+    @ObservationIgnored private lazy var thermals = Thermals()
 
     func start() {
         viewers += 1
@@ -50,6 +54,10 @@ final class SystemStats {
                 if cpu.count > Self.samples { cpu.removeFirst(cpu.count - Self.samples) }
             }
             previous = now
+        }
+        if let celsius = thermals.cpuTemperature() {
+            temperature.append(celsius)
+            if temperature.count > Self.samples { temperature.removeFirst(temperature.count - Self.samples) }
         }
         if let used = Self.memoryUsed() {
             memory.append(used)

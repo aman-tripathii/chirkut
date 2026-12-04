@@ -71,8 +71,10 @@ a notched Mac's is 37 pt).
    Off by default, in the notch's Settings tab. Read through Accessibility once a second while
    on. Done. Still to check: a real WhatsApp and Messages banner's actions; typing a reply from
    the island itself waits on that.
-8. Dense home widgets (the dense home image): Memory (in use, like Activity Monitor, with a
-   graph), Weather (a city the user types; temperature, condition, high and low, next four days),
+8. Dense home widgets (the dense home image): CPU, Temp & RAM (replaces CPU & Battery, since
+   the battery already shows in the menu bar: CPU load, CPU temperature as the average of the
+   die sensors through IOKit's private HID event API, fails soft to a dash, and memory in use
+   like Activity Monitor), Weather (a city the user types; temperature, condition, high and low, next four days),
    and Coding Agent (the session most in need of you, its state and current step). Home shows up
    to four widgets; the picker dims the rest when four are on. Done.
    Weather comes from Open-Meteo: free only for non-commercial apps (no ads, no subscriptions);
