@@ -50,6 +50,20 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         }
     }
 
+    public enum Display: String, Codable, CaseIterable, Identifiable, Sendable {
+        /// The built-in notched display when there is one, otherwise the one with the menu bar.
+        case automatic
+        /// Always the display with the menu bar (set in System Settings › Displays).
+        case menuBar
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .automatic: "Automatic"
+            case .menuBar: "Menu bar display"
+            }
+        }
+    }
+
     public enum Motion: String, Codable, CaseIterable, Identifiable, Sendable {
         /// Springs with a little overshoot (Stageshow's island timing).
         case lively
@@ -79,6 +93,8 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     public var lyrics = true
     /// Show the current lyric line under the notch while music plays and no agent needs the space.
     public var lyricsUnderNotch = true
+    /// Which display the island lives on.
+    public var display: Display = .automatic
 
     public init() {}
 
@@ -100,6 +116,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         hoverDelay = try c.decodeIfPresent(Double.self, forKey: .hoverDelay) ?? d.hoverDelay
         lyrics = try c.decodeIfPresent(Bool.self, forKey: .lyrics) ?? d.lyrics
         lyricsUnderNotch = try c.decodeIfPresent(Bool.self, forKey: .lyricsUnderNotch) ?? d.lyricsUnderNotch
+        display = (try? c.decodeIfPresent(Display.self, forKey: .display)) ?? d.display
     }
 
     static let key = "island.appearance"

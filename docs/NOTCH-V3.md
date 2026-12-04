@@ -61,4 +61,7 @@ a notched Mac's is 37 pt).
    on-device speech recognition), lock, 3-second countdown, moving lines with the current one
    bright, restart, speed and size steppers, progress line. Scripts edited in Settings ›
    Prompter. The island stays open while it reads. Done.
-6. No-notch floating island, message reply (needs a notification source; to be researched).
+6. No-notch floating island: a glass card below the top edge with every corner round, a capsule
+   at rest, an even wash and a rim all round; Settings › Appearance › Display (Automatic or
+   the menu bar display). Done. Message reply: researched (docs/research/message-reply.md);
+   needs a live Accessibility spike before building.

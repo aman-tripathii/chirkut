@@ -310,6 +310,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // for screenshots without driving the pointer or the keyboard.
         if let name = ProcessInfo.processInfo.environment["CHIRKUT_OPEN_TAB"] {
             NotchController.ignoresHover = ProcessInfo.processInfo.environment["CHIRKUT_NO_HOVER"] == "1"
+            NotchController.forceFloating = ProcessInfo.processInfo.environment["CHIRKUT_FLOATING"] == "1"
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(2))
                 guard let self else { return }

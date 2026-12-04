@@ -16,10 +16,13 @@ extension NSScreen {
         )
     }
 
-    /// The screen the island lives on: the built-in notched display when there is one, otherwise
-    /// the main screen. A display picker in Settings replaces this rule later.
+    /// The screen the island lives on (Settings › Appearance › Display): the built-in notched
+    /// display when there is one, otherwise the one with the menu bar; or always the menu bar's.
     @MainActor
     public static var islandScreen: NSScreen? {
-        screens.first(where: \.hasHardwareNotch) ?? main ?? screens.first
+        switch IslandStyle.current.display {
+        case .automatic: screens.first(where: \.hasHardwareNotch) ?? screens.first ?? main
+        case .menuBar: screens.first ?? main
+        }
     }
 }

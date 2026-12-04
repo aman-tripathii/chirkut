@@ -7,13 +7,22 @@ struct IslandShape: Shape {
     var bottomRadius: CGFloat
     /// Width of each concave shoulder; the body is `rect.width - 2 * shoulder` wide.
     var shoulder: CGFloat
+    /// Rounds the top corners too: the floating card on a screen without a notch. Shoulders are
+    /// ignored then.
+    var topRadius: CGFloat = 0
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(bottomRadius, shoulder) }
-        set { bottomRadius = newValue.first; shoulder = newValue.second }
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
+        get { AnimatablePair(AnimatablePair(bottomRadius, shoulder), topRadius) }
+        set { bottomRadius = newValue.first.first; shoulder = newValue.first.second; topRadius = newValue.second }
     }
 
     func path(in rect: CGRect) -> Path {
+        if topRadius > 0 {
+            let top = min(topRadius, rect.height / 2, rect.width / 2)
+            let bottom = min(bottomRadius, rect.height / 2, rect.width / 2)
+            return Path(roundedRect: rect, cornerRadii: RectangleCornerRadii(
+                topLeading: top, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: top), style: .continuous)
+        }
         let s = min(shoulder, rect.width / 4, rect.height / 2)
         let bodyWidth = rect.width - 2 * s
         let r = max(0, min(bottomRadius, bodyWidth / 2, rect.height - s))
@@ -37,6 +46,8 @@ struct IslandShape: Shape {
 /// wallpaper shows through; a thin light rim on the lower edge.
 struct IslandGlass: View {
     let shape: IslandShape
+    /// The floating card: no camera to hide, so the wash is even and the rim goes all round.
+    var floating = false
 
     /// Settings › Appearance: the theme, and how much wallpaper the lower half lets through.
     private var appearance: IslandAppearance { IslandStyle.current }
@@ -50,7 +61,10 @@ struct IslandGlass: View {
                 let tint: Color = appearance.theme == .tinted ? appearance.accent.color.opacity(0.35) : .black.opacity(0.35)
                 Color.clear.glassEffect(.regular.tint(tint), in: shape)
                 shape.fill(LinearGradient(
-                    stops: [
+                    stops: floating ? [
+                        .init(color: .black.opacity(1 - 0.45 * clarity), location: 0),
+                        .init(color: .black.opacity(1 - 0.75 * clarity), location: 1),
+                    ] : [
                         .init(color: .black, location: 0),
                         .init(color: .black, location: 0.28),
                         .init(color: .black.opacity(1 - 0.5 * clarity), location: 0.7),
@@ -59,7 +73,11 @@ struct IslandGlass: View {
                     startPoint: .top, endPoint: .bottom))
             }
             shape.stroke(LinearGradient(
-                stops: [
+                stops: floating ? [
+                    .init(color: .white.opacity(0.22), location: 0),
+                    .init(color: .white.opacity(0.1), location: 0.5),
+                    .init(color: .white.opacity(0.2), location: 1),
+                ] : [
                     .init(color: .white.opacity(0), location: 0),
                     .init(color: .white.opacity(0), location: 0.45),
                     .init(color: .white.opacity(0.22), location: 1),

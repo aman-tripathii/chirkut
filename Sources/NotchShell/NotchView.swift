@@ -43,9 +43,13 @@ struct NotchView: View {
     private var restingHeight: CGFloat { state.geometry?.restingFrame.height ?? 32 }
 
     private var shape: IslandShape {
-        IslandShape(bottomRadius: isExpanded ? CGFloat(IslandStyle.current.cornerRadius)
-                        : state.showsLyricStrip ? 16 : NotchLayout.restingRadius,
-                    shoulder: state.islandShoulder)
+        let bottom = isExpanded ? CGFloat(IslandStyle.current.cornerRadius)
+            : state.showsLyricStrip ? 16 : NotchLayout.restingRadius
+        guard state.floating else { return IslandShape(bottomRadius: bottom, shoulder: state.islandShoulder) }
+        // The floating card: a capsule at rest, every corner round when open.
+        let radius = isExpanded ? CGFloat(IslandStyle.current.cornerRadius) : restingHeight / 2
+        return IslandShape(bottomRadius: state.showsLyricStrip && !isExpanded ? 16 : radius, shoulder: 0,
+                           topRadius: radius)
     }
 
     /// Stageshow's island timing: grow 0.5 s with a slight overshoot; shrink 0.38 s, 0.12 s late,
@@ -83,6 +87,7 @@ struct NotchView: View {
                         removal: .opacity.animation(.easeOut(duration: 0.12))))
             }
         }
+        .padding(.top, state.floating ? NotchLayout.floatGap : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(islandAnimation, value: state.islandSize)
         .animation(islandAnimation, value: isExpanded)
@@ -94,7 +99,7 @@ struct NotchView: View {
     private var island: some View {
         ZStack(alignment: .top) {
             if isExpanded {
-                IslandGlass(shape: shape)
+                IslandGlass(shape: shape, floating: state.floating)
                     .transition(.opacity.animation(.easeOut(duration: 0.2)))
             } else {
                 shape.fill(.black)

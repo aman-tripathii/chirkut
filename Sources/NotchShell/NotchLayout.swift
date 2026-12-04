@@ -10,6 +10,9 @@ enum NotchLayout {
     static let openShoulder: CGFloat = 10
     static let openRadius: CGFloat = 32
     static let restingRadius: CGFloat = 10
+    /// The floating card's distance from the top of a screen without a notch.
+    static let floatGap: CGFloat = 6
+
     /// The floating tab bar under the open island.
     static let tabBarGap: CGFloat = 12
     static let tabBarHeight: CGFloat = 34
@@ -225,9 +228,10 @@ extension NotchState {
         }
     }
 
-    /// The shoulder and bottom radius for the current mode.
+    /// The shoulder and bottom radius for the current mode. The floating card has none.
     var islandShoulder: CGFloat {
-        switch mode {
+        if floating { return 0 }
+        return switch mode {
         case .expanded: NotchLayout.openShoulder
         case .resting: (fullscreen || (items.isEmpty && media == nil && activity == nil)) ? 0 : NotchLayout.restingShoulder
         }

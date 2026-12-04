@@ -20,6 +20,8 @@ public final class NotchState {
 
     public internal(set) var mode: Mode = .resting
     public internal(set) var presentation: Presentation = .panel
+    /// The screen has no notch: the island floats as a glass card below the top edge.
+    public internal(set) var floating = false
     /// Settings › Appearance; the island re-renders when it changes.
     public internal(set) var appearance = IslandAppearance()
     /// A sideways live activity on the resting island (charging), for a few seconds.
@@ -661,6 +663,9 @@ public final class NotchController {
     private var hoverTask: Task<Void, Never>?
     private var pointerInside = false
 
+    /// Development screenshots only: draw the floating card even on a notched screen.
+    public static var forceFloating = false
+
     /// Development screenshots only (CHIRKUT_OPEN_TAB): the pointer never opens the panel.
     public static var ignoresHover = false
 
@@ -727,7 +732,9 @@ public final class NotchController {
 
     /// Applies Settings › Appearance: type, colour, theme, size, motion and hover delay.
     public func setAppearance(_ appearance: IslandAppearance) {
+        let displayChanged = appearance.display != IslandStyle.current.display
         IslandStyle.current = appearance
+        if displayChanged && panel != nil { layout() }
         Self.hoverOpenDelay = appearance.hoverDuration
         state.appearance = appearance
     }
@@ -746,6 +753,7 @@ public final class NotchController {
     private func layout() {
         guard let screen = NSScreen.islandScreen else { return }
         state.geometry = screen.notchGeometry
+        state.floating = Self.forceFloating || state.geometry?.kind == .floatingPill
 
         if panel == nil {
             let panel = NotchPanel(contentRect: currentFrame() ?? .zero)
@@ -832,6 +840,7 @@ public final class NotchController {
         let size = CGSize(
             width: max(island.width, tabBar ? 440 : 0),
             height: island.height + (tabBar ? NotchLayout.tabBarGap + NotchLayout.tabBarHeight + 6 : 0)
+                + (state.floating ? NotchLayout.floatGap : 0)
         )
         return geometry.expandedFrame(size: size)
     }
