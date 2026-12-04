@@ -326,6 +326,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         TargetApp.start()
         // Development: `open dist/Chirkut.app --env CHIRKUT_OPEN_TAB=music` opens the island on a tab,
         // for screenshots without driving the pointer or the keyboard.
+        if ProcessInfo.processInfo.environment["CHIRKUT_AX_PROBE"] == "1" {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(5))
+                NotificationProbe.run()
+            }
+        }
         if let name = ProcessInfo.processInfo.environment["CHIRKUT_OPEN_TAB"] {
             NotchController.ignoresHover = ProcessInfo.processInfo.environment["CHIRKUT_NO_HOVER"] == "1"
             NotchController.forceFloating = ProcessInfo.processInfo.environment["CHIRKUT_FLOATING"] == "1"
