@@ -66,6 +66,8 @@ public final class VoiceInput {
     private var limitTask: Task<Void, Never>?
     /// Called when the time limit ends a session on its own.
     public var onTimeLimit: (() -> Void)?
+    /// This session's limit; the prompter listens for much longer than a dictation.
+    public var maxDuration: Duration = VoiceInput.maxDuration
 
     public init() {}
 
@@ -155,7 +157,7 @@ public final class VoiceInput {
                 return transcript.text
             }
             limitTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: Self.maxDuration)
+                try? await Task.sleep(for: self?.maxDuration ?? Self.maxDuration)
                 guard !Task.isCancelled, let self, self.isListening else { return }
                 self.onTimeLimit?()
             }

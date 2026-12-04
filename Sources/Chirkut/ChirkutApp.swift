@@ -96,6 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let focusTimer = FocusTimer()
     private let todos = TodoStore()
     private let lyricsClient = LyricsClient()
+    let prompterStore = PrompterStore()
+    private let prompter = PrompterSession()
     private var lyricsKey: String?
     private var nowPlaying: NowPlaying?
 
@@ -266,6 +268,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onMedia: { [weak self] action in self?.handleMedia(action) },
             onTyping: { [notch] typing in if !typing { notch.releaseKeyboard() } }
         )))
+        prompter.onHold = { [notch] hold in notch.setHoldOpen(hold) }
+        notch.setTabContent(.prompter, AnyView(PrompterTab(
+            store: prompterStore, session: prompter,
+            onEditScripts: { [weak self] in self?.openSettingsWindow(.prompter) }
+        )))
         focusTimer.onFinish = { [notch] finished in
             notch.showBanner(IslandBanner(
                 id: "focus-\(UUID().uuidString)", symbol: "timer",
@@ -318,6 +325,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.notch.showBanner(banner, peek: .seconds(8))
                     }
                 case "done": self.notch.setItems([demo]); self.notch.selectTab(.agents); self.notch.toggleOpen()
+                case "prompter-run":
+                    self.notch.selectTab(.prompter); self.notch.toggleOpen()
+                    self.prompter.toggle(script: self.prompterStore.selected?.text ?? "")
                 default:
                     if let tab = IslandTab(rawValue: name) { self.notch.selectTab(tab); self.notch.toggleOpen() }
                 }

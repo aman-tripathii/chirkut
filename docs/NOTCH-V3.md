@@ -57,5 +57,8 @@ a notched Mac's is 37 pt).
 4. Lyrics from LRCLIB (word-timed when it has them, else line-timed): three lines with a sweep
    in the Music tab, the current line under the resting notch while music plays, and the
    Waiting and No lyrics states. Done. Two switches in Settings › Appearance › Music.
-5. Prompter.
+5. Prompter tab: script picker, Scroll (speed 0.5× to 3×) or Voice (follows the reader with
+   on-device speech recognition), lock, 3-second countdown, moving lines with the current one
+   bright, restart, speed and size steppers, progress line. Scripts edited in Settings ›
+   Prompter. The island stays open while it reads. Done.
 6. No-notch floating island, message reply (needs a notification source; to be researched).

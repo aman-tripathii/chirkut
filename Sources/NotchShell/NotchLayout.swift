@@ -74,6 +74,8 @@ enum NotchLayout {
             if content.hasMedia && content.hasLyrics { body += content.lyricsNoteOnly ? 30 : 82 }
         case .home:
             width = 1080; body = 138
+        case .prompter:
+            width = 740; body = 238
         case .chat, .calendar, .settings:
             width = 640; body = 300
         }

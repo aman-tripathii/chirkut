@@ -703,7 +703,7 @@ public final class NotchController {
     /// the pointer arriving turns it into the full panel.
     private func refreshMode() {
         let peeking = peekUntil.map { $0 > Date() } ?? false
-        let held = isHovering || state.pinnedOpen || state.isKey
+        let held = isHovering || holdOpen || state.pinnedOpen || state.isKey
             || state.replyingItemID != nil || state.diffItemID != nil
         let open = held || peeking
         if !open { peekShowsPanel = false }
@@ -714,6 +714,16 @@ public final class NotchController {
     }
 
     private var activityTask: Task<Void, Never>?
+
+    /// Something the user is in the middle of keeps the island open: the prompter while it runs
+    /// or is locked. The pointer leaving does not close it.
+    private var holdOpen = false
+
+    public func setHoldOpen(_ hold: Bool) {
+        guard hold != holdOpen else { return }
+        holdOpen = hold
+        refreshMode()
+    }
 
     /// Applies Settings › Appearance: type, colour, theme, size, motion and hover delay.
     public func setAppearance(_ appearance: IslandAppearance) {
