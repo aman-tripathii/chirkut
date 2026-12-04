@@ -20,6 +20,9 @@ final class Thermals {
     private var copyEvent: CopyEvent?
     private var getFloat: GetFloat?
     private var sensors: [AnyObject] = []
+    /// The event system client must outlive its sensors: releasing it tears their ports down and
+    /// the next read crashes inside IOKit (seen on macOS 27.3).
+    private var client: AnyObject?
 
     init() {
         guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW),
@@ -34,6 +37,7 @@ final class Thermals {
         let copyServices = unsafeBitCast(servicesPtr, to: CopyServices.self)
         let copyProperty = unsafeBitCast(propertyPtr, to: CopyProperty.self)
         guard let client = create(kCFAllocatorDefault)?.takeRetainedValue() else { return }
+        self.client = client
         // Apple's vendor page 0xff00, usage 5: the temperature sensors.
         setMatching(client, ["PrimaryUsagePage": 0xff00, "PrimaryUsage": 5] as CFDictionary)
         let all = (copyServices(client)?.takeRetainedValue() as? [AnyObject]) ?? []
