@@ -156,6 +156,9 @@ struct QuickToggles: View {
             if app.appearance.value.resting != .agents {
                 Toggle("Lyrics under the notch while music plays", isOn: app.appearance.binding(\.lyricsUnderNotch))
                     .accessibilityIdentifier("quick-lyrics")
+                Toggle("Lyrics in English letters", isOn: app.appearance.binding(\.romanizeLyrics))
+                    .accessibilityIdentifier("quick-romanize")
+                    .help("Hindi, Punjabi and other scripts in Latin letters, converted on this Mac")
             }
             HStack(spacing: 10) {
                 Text("Message banners")

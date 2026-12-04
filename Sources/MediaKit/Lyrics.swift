@@ -113,6 +113,31 @@ public struct SyncedLyrics: Equatable, Sendable {
     }
 }
 
+extension SyncedLyrics {
+    /// The same lyrics with other scripts (Devanagari, Gurmukhi, Arabic...) in Latin letters, using
+    /// macOS's own transliteration (ICU "Any-Latin"), without accents. Timings are unchanged.
+    public func romanized() -> SyncedLyrics {
+        SyncedLyrics(lines: lines.map { line in
+            Line(text: Self.romanize(line.text), start: line.start, end: line.end,
+                 words: line.words.map { Word(text: Self.romanize($0.text), start: $0.start, end: $0.end) })
+        })
+    }
+
+    /// Latin text comes back unchanged; anything else is transliterated and stripped of accents
+    /// ("जिंदगी" becomes "jindagi").
+    public static func romanize(_ text: String) -> String {
+        guard text.unicodeScalars.contains(where: { $0.properties.isAlphabetic && !$0.isASCII && !Self.isLatin($0) }) else { return text }
+        let latin = text.applyingTransform(.toLatin, reverse: false) ?? text
+        let plain = latin.applyingTransform(.stripDiacritics, reverse: false) ?? latin
+        // ICU marks some syllable breaks with an apostrophe ("rahi'e"); drop it between letters.
+        return plain.replacingOccurrences(of: #"(?<=\p{L})'(?=\p{L})"#, with: "", options: .regularExpression)
+    }
+
+    private static func isLatin(_ scalar: Unicode.Scalar) -> Bool {
+        (0x00C0...0x024F).contains(scalar.value) || (0x1E00...0x1EFF).contains(scalar.value)
+    }
+}
+
 /// Looks lyrics up on LRCLIB (lrclib.net), a free public lyrics database. Sends only the track's
 /// title, artist, album and length; no account, no key. Results are kept in memory per track.
 public actor LyricsClient {

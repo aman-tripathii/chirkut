@@ -103,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let prompterStore = PrompterStore()
     private let prompter = PrompterSession()
     private var lyricsKey: String?
+    private lazy var shownRomanized = appearance.value.romanizeLyrics
     private var nowPlaying: NowPlaying?
 
     /// Every event updates the session list and clears approval cards the session has moved past.
@@ -308,6 +309,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             if value.downloads && !self.downloads.isRunning { self.downloads.start() }
             if !value.downloads && self.downloads.isRunning { self.downloads.stop() }
+            if value.romanizeLyrics != self.shownRomanized {
+                self.shownRomanized = value.romanizeLyrics
+                self.lyricsKey = nil // the answer is cached, so this only redraws
+                self.refreshLyrics()
+            }
         }
         systemStats.start() // graphs already full when Home opens; one cheap sample every 1.5 s
         meetings.start()
@@ -643,7 +649,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard self.lyricsKey == track.trackKey else { return }
             switch result {
             case .synced(let lyrics):
-                self.notch.setLyrics(IslandLyrics(title: track.title, status: .found, lines: lyrics.lines.map { line in
+                let shown = self.appearance.value.romanizeLyrics ? lyrics.romanized() : lyrics
+                self.notch.setLyrics(IslandLyrics(title: track.title, status: .found, lines: shown.lines.map { line in
                     IslandLyrics.Line(text: line.text, start: line.start, end: line.end,
                                       words: line.words.map { IslandLyrics.Word(text: $0.text, start: $0.start, end: $0.end) })
                 }))

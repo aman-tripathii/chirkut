@@ -143,6 +143,8 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     public var lyrics = true
     /// Show the current lyric line under the notch while music plays and no agent needs the space.
     public var lyricsUnderNotch = true
+    /// Show lyrics in other scripts (Devanagari, Gurmukhi...) in Latin letters, converted on this Mac.
+    public var romanizeLyrics = false
     /// Which display the island lives on.
     public var display: Display = .automatic
     /// A banner when headphones or a speaker connect, with the battery.
@@ -172,6 +174,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         hoverDelay = try c.decodeIfPresent(Double.self, forKey: .hoverDelay) ?? d.hoverDelay
         lyrics = try c.decodeIfPresent(Bool.self, forKey: .lyrics) ?? d.lyrics
         lyricsUnderNotch = try c.decodeIfPresent(Bool.self, forKey: .lyricsUnderNotch) ?? d.lyricsUnderNotch
+        romanizeLyrics = try c.decodeIfPresent(Bool.self, forKey: .romanizeLyrics) ?? d.romanizeLyrics
         display = (try? c.decodeIfPresent(Display.self, forKey: .display)) ?? d.display
         deviceBanners = try c.decodeIfPresent(Bool.self, forKey: .deviceBanners) ?? d.deviceBanners
         downloads = try c.decodeIfPresent(Bool.self, forKey: .downloads) ?? d.downloads
