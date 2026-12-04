@@ -43,3 +43,29 @@ THIRD_PARTY.md           every piece of code copied or adapted from elsewhere
 ```
 
 Read [CLAUDE.md](CLAUDE.md) before contributing.
+
+## Local signing
+
+Ad-hoc builds lose macOS permissions (Accessibility, Calendar, Microphone) on every rebuild.
+A self-signed certificate keeps them:
+
+1. Keychain Access, Certificate Assistant, Create a Certificate: name it
+   `Chirkut Local Signing`, type Code Signing.
+2. Trust it for code signing only, so macOS's permission service accepts it:
+   `sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain <exported .pem>`
+3. `scripts/package.sh` finds and uses it. If a permission switch shows on but Chirkut is not
+   trusted, run `tccutil reset Accessibility app.chirkut.Chirkut` and grant it again.
+
+## Contributing
+
+Issues and pull requests are welcome, including your first open-source contribution.
+[CONTRIBUTING.md](CONTRIBUTING.md) walks you through setting up your Mac, making a change and
+opening a pull request.
+
+- [Report a bug](../../issues/new?template=bug_report.yml)
+- [Suggest a feature](../../issues/new?template=feature_request.yml)
+- [Report a security problem privately](SECURITY.md)
+
+In short: keep it native and lean, prefer system events to timers, look at your change with
+`CHIRKUT_OPEN_TAB`, and measure anything that runs in the background. Everyone follows the
+[Code of Conduct](CODE_OF_CONDUCT.md).
