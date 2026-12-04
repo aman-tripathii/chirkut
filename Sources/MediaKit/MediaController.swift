@@ -1,28 +1,43 @@
 import AppKit
 import Foundation
 
-/// Reads and controls Music and Spotify through their public AppleScript dictionaries.
+/// Reads and controls what is playing: any app through macOS's Now Playing record (the
+/// `SystemMediaStream`, when bundled), and Music and Spotify through their public AppleScript
+/// dictionaries, which also give shuffle and the Spotify artwork URL.
 ///
-/// Never launches an app: a player is only asked anything while it is already running (an
+/// AppleScript never launches an app: a player is only asked anything while it is already running (an
 /// AppleScript `tell` would otherwise open it). macOS asks the user once per player for
 /// Automation permission; a refusal simply means that player is never shown.
 @MainActor
 public final class MediaController {
-    public init() {}
+    public let system: SystemMediaStream?
 
-    /// The track to show, or nil when no supported player is running or nothing is loaded.
+    public init(system: SystemMediaStream? = nil) { self.system = system }
+
+    /// The track to show, or nil when nothing is playing or loaded anywhere.
     public func current() -> NowPlaying? {
-        let candidates = runningPlayers().compactMap { player -> NowPlaying? in
+        let scripted = runningPlayers().compactMap { player -> NowPlaying? in
             guard let output = run(player.stateScript) else { return nil }
             return NowPlaying.parse(output, player: player)
         }
-        return NowPlaying.choose(candidates)
+        guard let system, system.isAvailable else { return NowPlaying.choose(scripted) }
+        return Self.merge(system: system.current(), scripted: scripted)
+    }
+
+    /// Which track to show: the system's Now Playing app, read through AppleScript instead when it
+    /// is Music or Spotify (richer: shuffle, artwork URL); a playing player beats a paused one.
+    nonisolated static func merge(system: NowPlaying?, scripted: [NowPlaying]) -> NowPlaying? {
+        guard let system else { return NowPlaying.choose(scripted) }
+        if let same = scripted.first(where: { $0.bundleID == system.bundleID }) { return same }
+        if !system.isPlaying, let playing = scripted.first(where: \.isPlaying) { return playing }
+        return system
     }
 
     /// The track's artwork as image data: Music's via AppleScript, Spotify's from its https URL.
     /// Call once per track (`trackKey`); the Spotify download runs off the main thread.
     public func artwork(for track: NowPlaying) async -> Data? {
-        if let script = track.player.artworkScript, isRunning(track.player) {
+        guard let player = track.player else { return await system?.artwork() }
+        if let script = player.artworkScript, isRunning(player) {
             var error: NSDictionary?
             guard let result = NSAppleScript(source: script)?.executeAndReturnError(&error), error == nil else { return nil }
             let data = result.data
@@ -37,9 +52,21 @@ public final class MediaController {
         return data
     }
 
-    public func send(_ command: MediaCommand, to player: MediaPlayer) {
-        guard isRunning(player) else { return }
-        _ = run(player.commandScript(command))
+    /// Sends a command to the app playing `track`: AppleScript for Music and Spotify, the system
+    /// Now Playing record for everything else.
+    public func send(_ command: MediaCommand, for track: NowPlaying) {
+        if let player = track.player, isRunning(player) {
+            _ = run(player.commandScript(command))
+            return
+        }
+        switch command {
+        case .playPause: system?.send(.togglePlayPause)
+        case .next: system?.send(.next)
+        case .previous: system?.send(.previous)
+        case .toggleShuffle: break
+        case .open:
+            NSRunningApplication.runningApplications(withBundleIdentifier: track.bundleID).first?.activate()
+        }
     }
 
     private func runningPlayers() -> [MediaPlayer] {

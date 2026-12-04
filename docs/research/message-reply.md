@@ -39,3 +39,29 @@ note records what is possible on macOS and what needs checking before building i
 A 30-minute spike once Accessibility is granted to Chirkut: dump the NotificationCenter tree
 while a test notification shows (`osascript -e 'display notification "hi" with title "Test"'`),
 then a Messages banner, then a WhatsApp one.
+
+## Probe result, macOS 27.3 (2026-12-04, Accessibility granted)
+
+A test banner (`display notification` from Script Editor) appears in the tree of
+`com.apple.notificationcenterui` as:
+
+```
+AXApplication
+  AXWindow (subrole AXSystemDialog)
+    AXGroup (AXHostingView) > AXGroup > AXScrollArea
+      AXGroup subrole=AXNotificationCenterBanner id=<UUID per banner>
+              desc="<App>, <title>, <subtitle>, <body>"
+              actions: AXPress, "Show Details", "Show", "Close"
+        AXStaticText id=title    value=<title>
+        AXStaticText id=subtitle value=<subtitle>
+        AXStaticText id=body     value=<body>
+```
+
+- The child identifiers `title`, `subtitle`, `body` give clean fields; the app name is the first
+  item of the banner's description.
+- The test banner has no Reply action. Still to check: a Messages and a WhatsApp banner
+  (whether "Show Details" or a Reply action exposes a text field).
+- Granting Accessibility to a build signed with a self-signed certificate needed two things:
+  trusting the certificate for code signing (admin trust settings), then `tccutil reset
+  Accessibility app.chirkut.Chirkut` and granting again. Before that, tccd logged
+  "Failed to match existing code requirement" (-67050) while the switch showed on.

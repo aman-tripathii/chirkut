@@ -129,8 +129,9 @@ public actor LyricsClient {
 
     public func lyrics(for track: NowPlaying) async -> Result? {
         if let cached = cache[track.trackKey] { return cached }
-        var query = [URLQueryItem(name: "track_name", value: track.title), URLQueryItem(name: "artist_name", value: track.artist)]
-        if !track.album.isEmpty { query.append(URLQueryItem(name: "album_name", value: track.album)) }
+        let terms = LyricsQuery.terms(for: track)
+        var query = [URLQueryItem(name: "track_name", value: terms.title), URLQueryItem(name: "artist_name", value: terms.artist)]
+        if !terms.fromVideo, !track.album.isEmpty { query.append(URLQueryItem(name: "album_name", value: track.album)) }
         if let duration = track.duration, duration > 0 { query.append(URLQueryItem(name: "duration", value: String(Int(duration.rounded())))) }
 
         // An exact match first; then a search on title and artist, for titles the players decorate.
@@ -139,8 +140,13 @@ public actor LyricsClient {
         case .failure: return nil
         case .success(let object): found = object as? [String: Any]
         }
-        if found == nil, case .success(let object) = await fetch("search", Array(query.prefix(2))) {
+        if found == nil, !terms.artist.isEmpty, case .success(let object) = await fetch("search", Array(query.prefix(2))) {
             found = (object as? [[String: Any]])?.first { ($0["syncedLyrics"] as? String)?.isEmpty == false }
+        }
+        // A video's channel is often a label, not the singer: search the title alone, and only
+        // accept a song whose length is close to the video's.
+        if found == nil, terms.fromVideo, case .success(let object) = await fetch("search", [URLQueryItem(name: "q", value: terms.title)]) {
+            found = LyricsQuery.closest((object as? [[String: Any]]) ?? [], duration: track.duration)
         }
         let result = Self.result(from: found)
         cache[track.trackKey] = result
@@ -172,5 +178,71 @@ public actor LyricsClient {
         if status == 404 { return .success(nil) }
         guard status == 200 else { return .failure }
         return .success(try? JSONSerialization.jsonObject(with: data))
+    }
+}
+
+/// What to search LRCLIB with. Music and Spotify report clean titles; a browser reports a video's
+/// title and channel ("Artist - Song (Official Video)", "Song | Film | Singer", "Artist - Topic").
+public enum LyricsQuery {
+    public struct Terms: Equatable, Sendable {
+        public let title: String
+        public let artist: String
+        /// True for a browser tab, where the title is a video title.
+        public let fromVideo: Bool
+    }
+
+    static let browsers: Set<String> = [
+        "com.google.Chrome", "com.google.Chrome.canary", "com.brave.Browser", "com.brave.Browser.beta",
+        "com.apple.Safari", "com.apple.SafariTechnologyPreview", "org.mozilla.firefox", "com.microsoft.edgemac",
+        "company.thebrowser.Browser", "com.operasoftware.Opera", "com.vivaldi.Vivaldi", "app.zen-browser.zen",
+    ]
+
+    /// Bracketed parts that describe the upload, not the song.
+    private static let noise = try! NSRegularExpression(
+        pattern: #"\s*[\(\[][^\)\]]*\b(official|video|audio|lyrics?|visuali[sz]er|full song|hd|4k|remaster(ed)?|mv|m/v)\b[^\)\]]*[\)\]]"#,
+        options: [.caseInsensitive])
+
+    public static func terms(for track: NowPlaying) -> Terms {
+        terms(title: track.title, artist: track.artist, fromVideo: browsers.contains(track.bundleID))
+    }
+
+    public static func terms(title: String, artist: String, fromVideo: Bool) -> Terms {
+        var title = strip(title)
+        var artist = artist
+        for suffix in [" - Topic", "VEVO", " Official"] where artist.hasSuffix(suffix) {
+            artist = String(artist.dropLast(suffix.count))
+        }
+        if fromVideo {
+            for suffix in [" - YouTube", " - YouTube Music"] where title.hasSuffix(suffix) {
+                title = String(title.dropLast(suffix.count))
+            }
+            if let bar = title.range(of: " | ") { title = String(title[..<bar.lowerBound]) }
+            for dash in [" - ", " – ", " — "] {
+                guard let range = title.range(of: dash) else { continue }
+                artist = String(title[..<range.lowerBound])
+                title = String(title[range.upperBound...])
+                break
+            }
+            title = strip(title)
+        }
+        return Terms(title: tidy(title), artist: tidy(artist), fromVideo: fromVideo)
+    }
+
+    /// The first result with synced lyrics whose length is within 15 s of `duration` (any length
+    /// when the duration is unknown).
+    static func closest(_ records: [[String: Any]], duration: Double?) -> [String: Any]? {
+        records.first { record in
+            guard (record["syncedLyrics"] as? String)?.isEmpty == false else { return false }
+            guard let duration, let length = (record["duration"] as? NSNumber)?.doubleValue else { return duration == nil }
+            return abs(length - duration) <= 15
+        }
+    }
+
+    private static func strip(_ text: String) -> String {
+        noise.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "")
+    }
+
+    private static func tidy(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }

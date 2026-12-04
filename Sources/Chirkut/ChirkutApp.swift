@@ -86,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let codex = AgentConnection(agent: .codex)
     private var pruneTask: Task<Void, Never>?
     private var registryTask: Task<Void, Never>?
-    private let media = MediaController()
+    private let media = MediaController(system: SystemMediaStream.bundled())
     private var mediaTask: Task<Void, Never>?
     private var usageTask: Task<Void, Never>?
     private lazy var meetings = MeetingPresenter(calendar: calendar, notch: notch, attention: attention)
@@ -389,6 +389,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 MainActor.assumeIsolated { self?.refreshMedia() }
             }
         }
+        media.system?.onChange = { [weak self] in self?.refreshMedia() }
+        media.system?.start()
         mediaTask = Task { [weak self] in
             while !Task.isCancelled {
                 self?.refreshMedia()
@@ -656,9 +658,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.setMedia(nowPlaying.map { track in
             IslandMedia(
                 title: track.title,
-                subtitle: [track.artist, track.player.displayName].filter { !$0.isEmpty }.joined(separator: " · "),
+                subtitle: [track.artist, track.appName].filter { !$0.isEmpty }.joined(separator: " · "),
                 isPlaying: track.isPlaying,
-                appBundleID: track.player.bundleID,
+                appBundleID: track.bundleID,
                 position: track.position,
                 duration: track.duration,
                 artwork: artworkData,
@@ -669,7 +671,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleMedia(_ action: IslandMedia.Action) {
-        guard let player = nowPlaying?.player else { return }
+        guard let track = nowPlaying else { return }
         let command: MediaCommand = switch action {
         case .previous: .previous
         case .playPause: .playPause
@@ -677,12 +679,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .shuffle: .toggleShuffle
         case .open: .open
         }
-        media.send(command, to: player)
+        media.send(command, for: track)
         refreshMedia()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         mediaTask?.cancel()
+        media.system?.stop()
         usageTask?.cancel()
         LlamaServer.shared.stop()
         browserLink.stop()

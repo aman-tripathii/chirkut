@@ -9,6 +9,12 @@ Every file that copies or adapts code from another project gets a row here and a
 |---|---|---|---|---|
 | _none yet_ | | | | |
 
+## Vendored projects (unmodified, built and bundled)
+
+| Folder in Chirkut | Source repo @ commit | Licence | Used for |
+|---|---|---|---|
+| ThirdParty/mediaremote-adapter | github.com/ungive/mediaremote-adapter @ 9e9dcbe4f05e322a35e818c256b3e960c3a74f28 | BSD-3-Clause, (c) 2025 Jonas van den Berg and contributors | Reading macOS's Now Playing record (browsers, any app). Built by scripts/build-mediaremote.sh, bundled in Contents/Resources/MediaRemote with its LICENSE. Removed from the copy: .git, .vscode, scripts/. |
+
 ## SwiftPM dependencies
 
 | Package | Version | Licence | Used for |

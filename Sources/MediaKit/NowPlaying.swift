@@ -74,7 +74,12 @@ public enum MediaCommand: String, Sendable {
 
 /// What is playing right now.
 public struct NowPlaying: Equatable, Sendable {
-    public let player: MediaPlayer
+    /// The AppleScript player, when the track came from Music or Spotify (or is playing in one).
+    public let player: MediaPlayer?
+    /// The app that plays it: a player, a browser, or any app macOS lists as Now Playing.
+    public let bundleID: String
+    /// The app's name, for the subtitle.
+    public let appName: String
     public let title: String
     public let artist: String
     public let album: String
@@ -89,15 +94,25 @@ public struct NowPlaying: Equatable, Sendable {
     public let shuffle: Bool?
 
     /// Identifies the track, so artwork is fetched once per track, not on every poll.
-    public var trackKey: String { "\(player.rawValue)|\(title)|\(artist)|\(album)" }
+    public var trackKey: String { "\(bundleID)|\(title)|\(artist)|\(album)" }
 
     public init(
         player: MediaPlayer, title: String, artist: String, album: String,
         isPlaying: Bool, position: Double?, duration: Double?, artworkURL: URL? = nil, shuffle: Bool? = nil
     ) {
+        self.init(bundleID: player.bundleID, appName: player.displayName, title: title, artist: artist, album: album,
+                  isPlaying: isPlaying, position: position, duration: duration, artworkURL: artworkURL, shuffle: shuffle)
+    }
+
+    public init(
+        bundleID: String, appName: String, title: String, artist: String, album: String,
+        isPlaying: Bool, position: Double?, duration: Double?, artworkURL: URL? = nil, shuffle: Bool? = nil
+    ) {
+        self.player = MediaPlayer.allCases.first { $0.bundleID == bundleID }
+        self.bundleID = bundleID
+        self.appName = appName
         self.artworkURL = artworkURL
         self.shuffle = shuffle
-        self.player = player
         self.title = title
         self.artist = artist
         self.album = album

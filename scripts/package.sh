@@ -47,6 +47,13 @@ sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/" -e "s/__VERSION__/$VERSION/" -e "s/__BUILD_
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
+echo "==> MediaRemote adapter (ThirdParty/mediaremote-adapter, BSD-3-Clause)"
+scripts/build-mediaremote.sh >/dev/null
+mkdir -p "$APP/Contents/Resources/MediaRemote"
+cp -R .build/mediaremote/MediaRemoteAdapter.framework "$APP/Contents/Resources/MediaRemote/"
+cp ThirdParty/mediaremote-adapter/bin/mediaremote-adapter.pl ThirdParty/mediaremote-adapter/LICENSE \
+    "$APP/Contents/Resources/MediaRemote/"
+
 echo "==> Icon"
 swift scripts/make-icon.swift "$DIST/AppIcon.iconset"
 iconutil -c icns "$DIST/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
@@ -56,6 +63,7 @@ echo "==> Signing ($([ "$IDENTITY" = "-" ] && echo ad-hoc || echo "$IDENTITY"))"
 TIMESTAMP="--timestamp"
 [ "$IDENTITY" = "-" ] || [ "$IDENTITY" = "$LOCAL_IDENTITY" ] && TIMESTAMP=""
 # Inside out: helpers first, then the bundle (which seals them).
+codesign --force $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/Resources/MediaRemote/MediaRemoteAdapter.framework"
 for helper in chirkut-hook chirkut-cli chirkut-browser-host; do
     codesign --force --options runtime $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/MacOS/$helper"
 done
