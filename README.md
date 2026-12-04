@@ -1,53 +1,89 @@
 # Chirkut
 
-A notch companion for macOS. One island at the top of your screen for:
+A notch companion for macOS. The notch becomes an island: hover over it and it opens into tabs,
+and while it is closed it shows what needs you, what is playing and the current lyric line.
 
-- **Coding agents.** Claude Code, Codex, Gemini CLI and Antigravity sessions, their state, and
-  their permission prompts and questions. Approve, deny or answer from the notch.
-- **Media.** What is playing, with controls.
-- **An AI assistant.** Type or talk to it. It runs on models you download to your Mac, or on your
-  own API keys, and it can drive your Mac and, through the companion extension, Chrome.
+Status: **beta, in testing with friends.** Everything below works on macOS 27 today. Builds for
+testers are signed with a free Apple Development certificate, so they are not notarized yet
+(macOS asks once to Open Anyway). See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
-Status: **phase 1 feature-complete.** Agent sessions, approvals, questions, usage and now
-playing work; signing and notarization wait on an Apple Developer account.
-See [docs/ROADMAP.md](docs/ROADMAP.md).
+## What it does
 
-## Requirements
+**Coding agents**
+- Claude Code (terminal, VS Code and Cursor extensions) and Codex: sessions, their steps and
+  state, permission prompts and questions. Allow, deny or answer from the notch.
+- Kiro: Allow or Deny for every permission Kiro would ask about, plus session start and finish.
+- Cursor's own agent: sessions, when they work and when they finish. Approvals stay in Cursor.
+- Plan usage meters, a finished banner with Reply, and New session (Claude Code, Codex) with an
+  optional worktree.
 
-- macOS 26 or later, Apple Silicon.
-- Swift 6.2+ toolchain. Xcode is optional: the app builds with the Command Line Tools.
+**Music**
+- What is playing in any app macOS lists as Now Playing (Spotify, Apple Music, Chrome, Brave,
+  Safari, VLC and more), with artwork and controls.
+- Time-synced lyrics from LRCLIB, swept word by word, in the Music tab and under the closed
+  notch. Optional: lyrics in English letters for Hindi, Punjabi and other scripts.
+- A banner when headphones or a speaker connect, with the battery.
 
-## Build and run
+**Home**
+- Widgets you pick, up to four: Now Playing, CPU, temperature and RAM, a Focus timer, weather
+  for your city, the coding agent that needs you, and to-dos.
+
+**More tabs**
+- Calendar (read only): today, the week ahead, Join for video calls, and a heads-up banner
+  before each meeting.
+- Chat: an assistant on Apple Intelligence or your own API key (models that run on your Mac are
+  in progress). It can read your Mac and take actions you approve one by one on a card.
+- Prompter: a teleprompter that scrolls at your speed or follows your voice.
+
+**Notifications**
+- Message banners (off by default): WhatsApp, Messages and other notifications shown in the
+  notch with Open, and Reply where the app offers it.
+- Charging, downloads and other short live activities beside the notch.
+
+**Make it yours**
+- Settings › Appearance: glass, black or tinted theme, glass clarity, accent colour, text size,
+  island width, corners, animations, what the closed notch shows (Agents, Music or Both).
+- Works on displays without a notch as a floating glass card.
+
+## Privacy
+
+Nothing leaves your Mac unless a feature needs it and you turned it on. Lyrics send the song's
+title, artist and length to lrclib.net. Weather sends the city you type to open-meteo.com.
+Cloud chat sends your messages only to the provider whose key you added. There is no account,
+no tracking and no analytics. [THIRD_PARTY.md](THIRD_PARTY.md) lists every online service and
+what it is sent.
+
+## Install (testers)
+
+1. Open the DMG and drag Chirkut into Applications.
+2. Open it once. When macOS says it cannot check the app, open System Settings › Privacy &
+   Security and press Open Anyway.
+3. Connect your coding agents in Settings › Coding agents.
+
+Requires macOS 26 or later on Apple silicon. The DMG carries a "Read Me First" with each
+permission and why it is needed.
+
+## Build from source
+
+You need macOS 26 or later on Apple silicon and the Swift 6.2 toolchain. Xcode is optional:
+the app builds with the Command Line Tools.
 
 ```bash
-swift build          # compile
-scripts/test.sh      # unit tests (swift test, retrying the CLT macro-plugin flake)
-swift run Chirkut    # launch; quit from the bird icon in the menu bar
-scripts/package.sh   # dist/Chirkut.app and dist/Chirkut-<version>.dmg (ad-hoc signed)
+swift build                                    # compile
+scripts/test.sh                                # unit tests (retries a Command Line Tools macro flake)
+swift run Chirkut                              # launch; quit from the bird icon in the menu bar
+scripts/package.sh                             # dist/Chirkut.app and a DMG
+CHIRKUT_SIGN_IDENTITY=dev scripts/package.sh   # a DMG for testers (see below)
 ```
 
-Signed and notarized builds: set `CHIRKUT_SIGN_IDENTITY` (a Developer ID Application identity)
-and `CHIRKUT_NOTARY_PROFILE` (from `xcrun notarytool store-credentials`) before
-`scripts/package.sh`.
+`scripts/package.sh` signs with the "Chirkut Local Signing" certificate when it finds one,
+otherwise ad-hoc. Notarized builds: set `CHIRKUT_SIGN_IDENTITY` to a Developer ID Application
+identity and `CHIRKUT_NOTARY_PROFILE` to a `xcrun notarytool store-credentials` profile.
 
-## Layout
-
-```
-Package.swift            targets; one per feature area, added when its phase starts
-Sources/Chirkut/         the app: composition root only
-Sources/NotchShell/      the island: geometry, panel, expand and collapse
-Sources/AgentBridge/     coding-agent hooks: wire protocol, socket policy
-Tests/                   Swift Testing suites per module
-docs/                    product, architecture, roadmap, research
-THIRD_PARTY.md           every piece of code copied or adapted from elsewhere
-```
-
-Read [CLAUDE.md](CLAUDE.md) before contributing.
-
-## Local signing
+### Local signing
 
 Ad-hoc builds lose macOS permissions (Accessibility, Calendar, Microphone) on every rebuild.
-A self-signed certificate keeps them:
+A self-signed certificate keeps them on your own Mac:
 
 1. Keychain Access, Certificate Assistant, Create a Certificate: name it
    `Chirkut Local Signing`, type Code Signing.
@@ -56,11 +92,42 @@ A self-signed certificate keeps them:
 3. `scripts/package.sh` finds and uses it. If a permission switch shows on but Chirkut is not
    trusted, run `tccutil reset Accessibility app.chirkut.Chirkut` and grant it again.
 
+### Builds for testers
+
+```bash
+CHIRKUT_SIGN_IDENTITY=dev scripts/package.sh   # signed with your Apple Development certificate
+```
+
+A free Apple ID in Xcode (Settings, Accounts, Manage Certificates, Apple Development) is enough.
+Testers still press Open Anyway once (notarization needs the paid program), but macOS keeps
+their permissions across updates. Do not send builds signed with the local certificate: only
+your Mac trusts it, and macOS rejects it for permissions elsewhere. If the identity shows as not
+valid, Apple's "WWDR G3" intermediate is missing from the keychain
+(https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer).
+
+## Layout
+
+```
+Package.swift                 one target per feature area
+Sources/Chirkut/              the app: composition root, tabs, settings
+Sources/NotchShell/           the island: geometry, panel, layout, appearance, all island views
+Sources/AgentBridge/          coding agents: hook protocol, socket server, installers, translators
+Sources/MediaKit/             Now Playing (system and AppleScript), lyrics, audio devices
+Sources/Assistant/            chat providers, tools, voice input, message banners
+Sources/CalendarKit/          EventKit, read only
+Sources/BrowserBridge/        the channel to a companion Chrome extension (in progress)
+Sources/chirkut-hook/         the command agents run; translates Kiro and Cursor events
+Sources/chirkut-cli/          hook status, install and uninstall per agent; model downloads
+ThirdParty/                   vendored permissive code (see THIRD_PARTY.md)
+Tests/                        Swift Testing suites per module
+docs/                         product, design, roadmap, research
+```
+
 ## Contributing
 
 Issues and pull requests are welcome, including your first open-source contribution.
 [CONTRIBUTING.md](CONTRIBUTING.md) walks you through setting up your Mac, making a change and
-opening a pull request.
+opening a pull request. Changes reach `main` through pull requests only.
 
 - [Report a bug](../../issues/new?template=bug_report.yml)
 - [Suggest a feature](../../issues/new?template=feature_request.yml)

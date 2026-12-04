@@ -18,6 +18,16 @@ BUILD=$(git rev-list --count HEAD)
 BUNDLE_ID=${CHIRKUT_BUNDLE_ID:-app.chirkut.Chirkut}
 # The local self-signed certificate, when this Mac has one: macOS then keeps permissions
 # (Accessibility, Microphone, Automation) across rebuilds, which ad-hoc signing does not.
+# CHIRKUT_SIGN_IDENTITY=dev: the first valid "Apple Development" identity (free Personal Team
+# in Xcode). Use it for testers' builds: their macOS keeps permissions across updates, because
+# the designated requirement names the certificate instead of the build's hash (ad-hoc).
+if [ "${CHIRKUT_SIGN_IDENTITY:-}" = "dev" ]; then
+    CHIRKUT_SIGN_IDENTITY=$(security find-identity -v -p codesigning | awk '/"Apple Development/ {print $2; exit}')
+    if [ -z "$CHIRKUT_SIGN_IDENTITY" ]; then
+        echo "error: no valid Apple Development identity (Xcode, Settings, Accounts, Manage Certificates)" >&2
+        exit 1
+    fi
+fi
 LOCAL_IDENTITY="Chirkut Local Signing"
 if [ -z "${CHIRKUT_SIGN_IDENTITY:-}" ] && security find-certificate -c "$LOCAL_IDENTITY" >/dev/null 2>&1; then
     CHIRKUT_SIGN_IDENTITY="$LOCAL_IDENTITY"

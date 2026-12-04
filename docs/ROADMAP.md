@@ -231,6 +231,20 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
       prompt, no tokens; hooks, tools, MCP and saved settings off) every 5 min when the gauges are
       older than 4 min; verified live on 2.1.334
 
+## Phase 1D: more agents, speed and testers (set 2026-12-04)
+
+- [x] Kiro: PermissionRequest approvals in the notch, session start and finish (#2)
+- [x] Cursor's own agent: sessions, steps, finished banner; approvals stay in Cursor (#2)
+- [x] `chirkut-hook --agent` translators (AgentWire); `chirkut-cli hooks --agent` for every agent
+- [x] CPU at rest: still level meter by default, system spinner, slower hidden sampling,
+      compiled AppleScript, 60 s media poll (12-14% to about 9% with music; near zero without) (#1)
+- [x] Testers' DMG: Read Me First, quarantine dropped from helper copies (#3), signed with a free
+      Apple Development certificate so permissions survive updates
+- [ ] VS Code Copilot agent (preToolUse, preview) and Copilot CLI (permissionRequest)
+- [ ] Cursor approvals from the notch, once it can tell which commands Cursor would ask about
+- [ ] Live check: a Kiro permission prompt answered from the notch
+- [ ] Lyric line under the notch at lower CPU without changing how it looks
+
 ## Phase 2: models and the chat panel
 
 Engines (checked 2026-12-02 on this Mac, Command Line Tools only):
@@ -316,7 +330,8 @@ OpenNotch, network fetches after a screen read need approval, and no unauthentic
 
 ## Phase 6: wider reach
 
-- [ ] Codex (app-server control socket), Gemini CLI, Antigravity adapters
+- [ ] Codex app-server control socket; Antigravity (Gemini CLI was replaced by Antigravity CLI for
+      free users in June 2026, docs/research/more-agents.md)
 - [ ] Phone notifications and approvals over infrastructure we control
 
 ## Open decisions

@@ -14,6 +14,10 @@ INSTALL
 3. Open System Settings > Privacy & Security, scroll down, and press "Open Anyway"
    next to Chirkut. Confirm once more. You only do this the first time.
 
+UPDATING
+Quit Chirkut, then drag the new version into Applications and replace the old one. Your
+permissions stay; you may need to press Open Anyway once more.
+
 Chirkut lives in the notch at the top of your screen and as a bird icon in the menu bar.
 Move the pointer over the notch to open it.
 
