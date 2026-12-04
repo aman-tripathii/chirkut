@@ -19,19 +19,20 @@ public enum MediaPlayer: String, CaseIterable, Sendable {
         }
     }
 
-    /// Prints `state|||title|||artist|||album|||position|||duration|||artworkURL`, or `stopped`
+    /// Prints `state|||title|||artist|||album|||position|||duration|||artworkURL|||shuffle`, or `stopped`
     /// when nothing is loaded. Fields are joined with `|||` because titles can contain any single
     /// punctuation. Only Spotify has an artwork URL (`artwork url`); Music's artwork is raw data,
     /// read separately once per track (`artworkScript`).
     var stateScript: String {
         let app = self == .music ? "Music" : "Spotify"
         let artwork = self == .spotify ? "(artwork url of t)" : "\"\""
+        let shuffle = self == .spotify ? "(shuffling as text)" : "(shuffle enabled as text)"
         // Music reports duration in seconds, Spotify in milliseconds; normalised in the parser.
         return """
         tell application "\(app)"
             if player state is stopped then return "stopped"
             set t to current track
-            return (player state as text) & "|||" & (name of t) & "|||" & (artist of t) & "|||" & (album of t) & "|||" & (player position as text) & "|||" & (duration of t as text) & "|||" & \(artwork)
+            return (player state as text) & "|||" & (name of t) & "|||" & (artist of t) & "|||" & (album of t) & "|||" & (player position as text) & "|||" & (duration of t as text) & "|||" & \(artwork) & "|||" & \(shuffle)
         end tell
         """
     }
@@ -54,6 +55,9 @@ public enum MediaPlayer: String, CaseIterable, Sendable {
         case .playPause: verb = "playpause"
         case .next: verb = "next track"
         case .previous: verb = "previous track"
+        case .toggleShuffle:
+            verb = self == .spotify ? "set shuffling to not shuffling" : "set shuffle enabled to not shuffle enabled"
+        case .open: verb = "activate"
         }
         return "tell application \"\(app)\" to \(verb)"
     }
@@ -63,6 +67,9 @@ public enum MediaCommand: String, Sendable {
     case playPause
     case next
     case previous
+    case toggleShuffle
+    /// Brings the player to the front.
+    case open
 }
 
 /// What is playing right now.
@@ -78,15 +85,18 @@ public struct NowPlaying: Equatable, Sendable {
     public let duration: Double?
     /// Spotify's album art (https); nil for Music, whose art is read as data.
     public let artworkURL: URL?
+    /// Whether shuffle is on, when the player reports it.
+    public let shuffle: Bool?
 
     /// Identifies the track, so artwork is fetched once per track, not on every poll.
     public var trackKey: String { "\(player.rawValue)|\(title)|\(artist)|\(album)" }
 
     public init(
         player: MediaPlayer, title: String, artist: String, album: String,
-        isPlaying: Bool, position: Double?, duration: Double?, artworkURL: URL? = nil
+        isPlaying: Bool, position: Double?, duration: Double?, artworkURL: URL? = nil, shuffle: Bool? = nil
     ) {
         self.artworkURL = artworkURL
+        self.shuffle = shuffle
         self.player = player
         self.title = title
         self.artist = artist
@@ -99,7 +109,7 @@ public struct NowPlaying: Equatable, Sendable {
     /// Parses the output of `MediaPlayer.stateScript`. Nil for "stopped" or anything malformed.
     public static func parse(_ output: String, player: MediaPlayer) -> NowPlaying? {
         let fields = output.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "|||")
-        guard fields.count == 6 || fields.count == 7 else { return nil }
+        guard (6...8).contains(fields.count) else { return nil }
         let state = fields[0].lowercased()
         guard state == "playing" || state == "paused" else { return nil }
         let title = fields[1].trimmingCharacters(in: .whitespaces)
@@ -107,11 +117,13 @@ public struct NowPlaying: Equatable, Sendable {
 
         var duration = number(fields[5])
         if player == .spotify, let ms = duration { duration = ms / 1000 }
-        let artwork = fields.count == 7 ? URL(string: fields[6].trimmingCharacters(in: .whitespaces)) : nil
+        let artwork = fields.count >= 7 ? URL(string: fields[6].trimmingCharacters(in: .whitespaces)) : nil
+        let shuffleText = fields.count == 8 ? fields[7].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() : ""
+        let shuffle: Bool? = shuffleText == "true" ? true : shuffleText == "false" ? false : nil
         return NowPlaying(
             player: player, title: title, artist: fields[2], album: fields[3],
             isPlaying: state == "playing", position: number(fields[4]), duration: duration,
-            artworkURL: artwork?.scheme == "https" ? artwork : nil
+            artworkURL: artwork?.scheme == "https" ? artwork : nil, shuffle: shuffle
         )
     }
 

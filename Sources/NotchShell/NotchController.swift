@@ -97,7 +97,7 @@ public final class NotchState {
 @MainActor
 public final class NotchController {
     /// Width of each compact slot beside the cutout.
-    public static let sideSlotWidth: CGFloat = 34
+    public static let sideSlotWidth: CGFloat = 44
     static let expandedWidth: CGFloat = 520
     /// The open island below the notch strip: content plus the tab bar.
     static let openSize = CGSize(width: 640, height: 340)
@@ -725,6 +725,7 @@ public final class NotchController {
             panel.contentView = NSHostingView(rootView: root)
             panel.orderFrontRegardless()
             self.panel = panel
+            observeSize()
         }
         applyFrame()
     }
@@ -755,23 +756,49 @@ public final class NotchController {
         return CGSize(width: expandedWidth, height: height)
     }
 
+    /// The window: the island's shape, plus the floating tab bar under it when open.
     private func currentFrame() -> CGRect? {
         guard let geometry = state.geometry else { return nil }
-        switch state.mode {
-        case .resting:
-            return state.items.isEmpty && state.media == nil || state.fullscreen
-                ? geometry.restingFrame
-                : geometry.compactFrame(sideWidth: Self.sideSlotWidth)
-        case .expanded:
-            // One size for every tab; content scrolls inside (docs/ISLAND-V2.md).
-            let size = CGSize(width: Self.openSize.width, height: geometry.restingFrame.height + Self.openSize.height)
-            return geometry.expandedFrame(size: size)
+        let island = state.islandSize
+        let tabBar = state.showsTabBar
+        let size = CGSize(
+            width: max(island.width, tabBar ? 440 : 0),
+            height: island.height + (tabBar ? NotchLayout.tabBarGap + NotchLayout.tabBarHeight + 6 : 0)
+        )
+        return geometry.expandedFrame(size: size)
+    }
+
+    private var shrinkTask: Task<Void, Never>?
+
+    /// Grows the window at once and shrinks it only after the shape's animation has finished, so
+    /// the island animates inside a window that is always big enough (the shape is centred and
+    /// pinned to the top, so a union of frames keeps it in place).
+    private func applyFrame() {
+        guard let panel, let target = currentFrame() else { return }
+        shrinkTask?.cancel()
+        let current = panel.frame
+        if current.isEmpty || target.contains(current) {
+            panel.setFrame(target, display: true, animate: false)
+            return
+        }
+        panel.setFrame(current.union(target), display: true, animate: false)
+        shrinkTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(560))
+            guard !Task.isCancelled, let self, let panel = self.panel, let frame = self.currentFrame() else { return }
+            panel.setFrame(frame, display: true, animate: false)
         }
     }
 
-    private func applyFrame() {
-        guard let panel, let frame = currentFrame() else { return }
-        // The SwiftUI shape animates; the window snaps. Revisit if edges flicker.
-        panel.setFrame(frame, display: true, animate: false)
+    /// Re-applies the frame whenever what the island shows changes its size.
+    private func observeSize() {
+        withObservationTracking {
+            _ = state.islandSize
+            _ = state.showsTabBar
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.applyFrame()
+                self?.observeSize()
+            }
+        }
     }
 }

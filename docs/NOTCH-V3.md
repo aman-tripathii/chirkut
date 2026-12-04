@@ -1,0 +1,55 @@
+# Notch v3: match the reference set
+
+The reference set is the 20 images in `~/Downloads/chirkut` (NotchNook Pro's site, an Alcove-style
+player, a lyrics notch concept). We match their layouts, sizes, states and motion. We never use
+their assets: icons are SF Symbols or the real app icons the system gives us, artwork comes from the
+playing app. This file overrides docs/DESIGN.md where they disagree (accent fills, glass, rim).
+
+Pixel figures below come from the screenshots, divided by about 1.4 (their menu bar is 52 px tall,
+a notched Mac's is 37 pt).
+
+## Shell (every state)
+
+- One black shape pinned to the top edge. Its top corners flare outward into the menu bar (a
+  concave shoulder of about 10 pt open, 6 pt resting); its bottom corners are round (about 32 pt
+  open, 10 pt resting).
+- Open: dark glass. Solid black at the top so the cutout disappears, fading to translucent at the
+  bottom where the wallpaper's colour shows through, with a thin light rim on the lower edge.
+- Size follows content. Each tab has its own size; nothing shows empty black.
+- The tab bar floats 12 pt below the panel as its own glass capsule (about 34 pt tall): icons, the
+  selected one with its title in a lighter capsule.
+- Content starts on the camera line's row: the band beside the cutout holds status (gauges, +).
+- Motion (Stageshow's island rules): grow 0.5 s with a slight overshoot; shrink 0.38 s, starting
+  0.12 s late so content clears first; content fades in after the shape has grown; the shape's box
+  and radii animate together and never stretch the content.
+
+## Per image
+
+| Image | What we build |
+|---|---|
+| Lyrics sheet, lyrics photo | Lyrics in the Music tab and the compact island: current line with a word sweep, previous and next lines; states for waiting, not found, hover, pulled open. Lyrics from LRCLIB (free, public API). |
+| Nook home | A Home tab: music, CPU and battery graphs, a Focus timer with a ruler dial, to-dos. Dividers between columns, one amber accent. |
+| Music tab | 76 pt art with the app badge, title and artist, live level meter, centred control row with play/pause in a soft circle, shuffle and open-app on the ends. |
+| Prompter | A teleprompter tab: script picker, Scroll or Voice mode, Start with a 3 s countdown, speed and size steppers. |
+| Agents with a request | Left: "Progress", the session with its title in the agent's accent, steps with ticks. Right: a 260 pt card, "Run command?", the command in amber mono, Deny, Always, Allow (filled). |
+| Agents done | Same place: the card turns into the answer summary with a Reply field. Last row "Done". |
+| Collapsed agent | Agent icon left, spinner right, cutout clear. |
+| Claude finished, AirPods | A banner: icon with status badge, bold title, grey one-line summary, a ring (check or percentage). |
+| Permission, collapsed | Allow and Deny right in the banner, without opening the panel. |
+| Charging, download | Sideways live activities: label or icon left, value or icon right. |
+| Feature map | The checklist for later phases. |
+| Message reply | A message banner with avatar, app badge and a reply field. |
+| Widget editing | Edit mode for Home: pick widgets from a tile row, cancel or confirm. |
+| Dense home | The Home tab's compact variant. |
+| Lock screen player | Out of reach for a third-party app on macOS without private APIs; not planned. |
+| Liquid Glass, no notch | On a screen with no cutout the island floats as a glass card. |
+
+## Phases
+
+1. Shell, Music tab, Agents tab (request card and done card), empty states. (this change)
+2. Collapsed live activities and banners: agent running, finished, permission with buttons,
+   charging, AirPods, downloads.
+3. Home tab: system graphs, Focus timer, to-dos, then the widget editor.
+4. Lyrics.
+5. Prompter.
+6. No-notch floating island, message reply (needs a notification source; to be researched).

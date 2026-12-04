@@ -95,6 +95,8 @@ public struct IslandMedia: Equatable, Sendable {
     public let artwork: Data?
     /// When `position` was read; while playing, the island moves the bar on from there.
     public let capturedAt: Date
+    /// Whether shuffle is on; nil when the player does not say.
+    public let shuffle: Bool?
 
     /// The position now: the reading plus the time since, while playing; never past the end.
     public func position(at now: Date) -> Double? {
@@ -105,7 +107,8 @@ public struct IslandMedia: Equatable, Sendable {
 
     public init(title: String, subtitle: String, isPlaying: Bool, appBundleID: String?,
                 position: Double? = nil, duration: Double? = nil, artwork: Data? = nil,
-                capturedAt: Date = Date()) {
+                capturedAt: Date = Date(), shuffle: Bool? = nil) {
+        self.shuffle = shuffle
         self.artwork = artwork
         self.capturedAt = capturedAt
         self.title = title
@@ -118,7 +121,7 @@ public struct IslandMedia: Equatable, Sendable {
 
     /// Button ids sent through `NotchController.onMediaAction`.
     public enum Action: String, Sendable {
-        case previous, playPause, next
+        case previous, playPause, next, shuffle, open
     }
 }
 

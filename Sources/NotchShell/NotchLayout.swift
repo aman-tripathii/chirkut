@@ -1,0 +1,157 @@
+import CoreGraphics
+
+/// The island's size in every state (docs/NOTCH-V3.md, Shell). Size follows content: each tab and
+/// each Agents view has its own size, so the open island never shows empty black.
+///
+/// Sizes include both shoulders. Figures come from the reference set at about 1.4 px per point.
+enum NotchLayout {
+    static let restingShoulder: CGFloat = 6
+    static let openShoulder: CGFloat = 10
+    static let openRadius: CGFloat = 32
+    static let restingRadius: CGFloat = 10
+    /// The floating tab bar under the open island.
+    static let tabBarGap: CGFloat = 12
+    static let tabBarHeight: CGFloat = 34
+    /// Room under the content inside the island, and above it under the notch band.
+    static let contentTop: CGFloat = 8
+    static let contentBottom: CGFloat = 18
+
+    /// What the open island has to show; everything the size depends on.
+    struct Content: Equatable {
+        enum Agents: Equatable {
+            /// A request waits: the session column (`columnHeight`) beside its card (`cardHeight`).
+            case prompt(cardHeight: CGFloat, wide: Bool, columnHeight: CGFloat)
+            case launcher
+            case diff(rows: Int)
+            case empty
+            /// The session list: rows, the working session's step lines, and extras.
+            case list(rows: Int, stepLines: Int, doneLines: Int, replying: Bool)
+        }
+
+        var tab: IslandTab = .agents
+        var agents: Agents = .empty
+        var hasMedia = false
+        var hasBanner = false
+        var hasNote = false
+    }
+
+    /// The open island's shape size for `content`, with the notch band of `restingHeight` on top.
+    static func openSize(_ content: Content, restingHeight: CGFloat) -> CGSize {
+        var width: CGFloat
+        var body: CGFloat
+        switch content.tab {
+        case .agents:
+            switch content.agents {
+            case .prompt(let card, let wide, let column):
+                width = wide ? 720 : 680
+                body = max(card, column)
+            case .launcher:
+                width = 600; body = 222
+            case .diff(let rows):
+                width = 640; body = 230 + CGFloat(min(rows, 2)) * 44 + 6
+            case .empty:
+                width = 440; body = 84
+            case .list(let rows, let stepLines, let doneLines, let replying):
+                width = 600
+                body = CGFloat(min(max(rows, 1), 5)) * 44
+                if stepLines > 0 { body += CGFloat(stepLines) * 19 + 8 }
+                if doneLines > 0 { body += CGFloat(doneLines) * 19 + 34 }
+                if replying { body += 52 }
+            }
+        case .music:
+            width = content.hasMedia ? 520 : 440
+            body = content.hasMedia ? 158 : 84
+        case .chat, .calendar, .settings:
+            width = 640; body = 300
+        }
+        if content.hasBanner { body += 60 }
+        if content.hasNote { body += 22 }
+        return CGSize(width: width + 2 * openShoulder,
+                      height: restingHeight + contentTop + body + contentBottom)
+    }
+
+    /// The card height of a request in the Agents tab (the reference's "Run command?" card): a short
+    /// command's card hugs its lines; long bodies and choices get a fixed, scrolling height.
+    static func cardHeight(layout: IslandPrompt.Layout, choiceGroups: Int, shownInFull: Bool, gated: Bool,
+                           bodyLines: Int = 1) -> CGFloat {
+        if gated && shownInFull { return 250 }
+        switch layout {
+        case .standard: return 96 + CGFloat(min(max(bodyLines, 1), 12)) * 17
+        case .long: return 250
+        case .choices: return min(330, 70 + CGFloat(choiceGroups) * 92)
+        }
+    }
+
+    /// Lines a monospaced command takes in the card (about 38 characters a line at 330 pt).
+    static func bodyLines(_ text: String, perLine: Int = 38) -> Int {
+        text.split(separator: "\n", omittingEmptySubsequences: false)
+            .reduce(0) { $0 + max(1, ($1.count + perLine - 1) / perLine) }
+    }
+
+    /// The Progress column: its label, the session's title row, the step rows, the other sessions.
+    static func columnHeight(stepRows: Int, otherRows: Int) -> CGFloat {
+        17 + 8 + 24 + 8 + CGFloat(stepRows) * 24 + CGFloat(otherRows) * 22
+    }
+}
+
+extension NotchState {
+    /// What the open island currently shows, reduced to what its size depends on.
+    var openContent: NotchLayout.Content {
+        var content = NotchLayout.Content(tab: selectedTab, hasMedia: media != nil,
+                                          hasBanner: banner != nil, hasNote: note != nil)
+        guard selectedTab == .agents else { return content }
+        if let prompt = prompts.first {
+            let card = NotchLayout.cardHeight(layout: prompt.layout, choiceGroups: prompt.choices.count,
+                                              shownInFull: isShownInFull(prompt), gated: prompt.gatedUntilShown,
+                                              bodyLines: NotchLayout.bodyLines(prompt.body))
+            let focus = sessionFocus(for: prompt)
+            let column = NotchLayout.columnHeight(
+                stepRows: min(focus.focused?.steps.count ?? 0, 4) + 1,
+                otherRows: min(focus.others.count, NotchController.maxRowsBesidePrompt) + (prompts.count > 1 ? 1 : 0)
+                    + (bulkAllow?.isOffered == true ? 1 : 0))
+            content.agents = .prompt(cardHeight: bulkReviewOpen ? 250 : card,
+                                     wide: prompt.layout != .standard || bulkReviewOpen, columnHeight: column)
+        } else if launcherOpen, launcher != nil {
+            content.agents = .launcher
+        } else if let id = diffItemID, items.contains(where: { $0.id == id && $0.diff != nil }) {
+            content.agents = .diff(rows: items.count)
+        } else if items.isEmpty {
+            content.agents = .empty
+        } else {
+            let visible = items.prefix(NotchController.maxVisibleRows)
+            let working = visible.first { $0.status == .working }
+            let stepLines = working.map { min($0.steps.count, 4) } ?? 0
+            var doneLines = 0
+            if let done = latestDone, visible.contains(where: { $0.id == done.id }) {
+                doneLines = min(done.steps.count, 3) + 1
+            }
+            content.agents = .list(rows: visible.count, stepLines: stepLines, doneLines: doneLines,
+                                   replying: replyingItemID != nil)
+        }
+        return content
+    }
+
+    /// True while the open island shows its floating tab bar.
+    var showsTabBar: Bool { mode == .expanded && visibleTabs.count > 1 }
+
+    /// The island's shape size right now, shoulders included.
+    var islandSize: CGSize {
+        let resting = geometry?.restingFrame.size ?? NotchGeometry.pillSize
+        switch mode {
+        case .expanded:
+            return NotchLayout.openSize(openContent, restingHeight: resting.height)
+        case .resting:
+            if fullscreen || (items.isEmpty && media == nil) { return resting }
+            return CGSize(width: resting.width + 2 * NotchController.sideSlotWidth + 2 * NotchLayout.restingShoulder,
+                          height: resting.height)
+        }
+    }
+
+    /// The shoulder and bottom radius for the current mode.
+    var islandShoulder: CGFloat {
+        switch mode {
+        case .expanded: NotchLayout.openShoulder
+        case .resting: (fullscreen || (items.isEmpty && media == nil)) ? 0 : NotchLayout.restingShoulder
+        }
+    }
+}

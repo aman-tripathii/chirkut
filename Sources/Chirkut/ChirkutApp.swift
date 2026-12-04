@@ -275,6 +275,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.register(defaults: [Self.shortcutsKey: true])
         applyShortcuts()
         TargetApp.start()
+        // Development: `open dist/Chirkut.app --env CHIRKUT_OPEN_TAB=music` opens the island on a tab,
+        // for screenshots without driving the pointer or the keyboard.
+        if let name = ProcessInfo.processInfo.environment["CHIRKUT_OPEN_TAB"] {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                guard let self else { return }
+                if name == "sample" { self.showOnboardingSample() }
+                else if let tab = IslandTab(rawValue: name) { self.notch.selectTab(tab); self.notch.toggleOpen() }
+            }
+        }
         providers.tools = ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
             + UITools.all(log: undoLog)
             + BrowserTools.all(call: { [browserLink] method, params in try await browserLink.request(method, params: params) },
@@ -537,7 +547,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 position: track.position,
                 duration: track.duration,
                 artwork: artworkData,
-                capturedAt: mediaReadAt
+                capturedAt: mediaReadAt,
+                shuffle: track.shuffle
             )
         })
     }
@@ -548,6 +559,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .previous: .previous
         case .playPause: .playPause
         case .next: .next
+        case .shuffle: .toggleShuffle
+        case .open: .open
         }
         media.send(command, to: player)
         refreshMedia()
