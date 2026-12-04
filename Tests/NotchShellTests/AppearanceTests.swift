@@ -53,6 +53,6 @@ struct AppearanceTests {
     @Test("Home is a wide, short tab")
     func home() {
         let size = NotchLayout.openSize(.init(tab: .home), restingHeight: 37, appearance: IslandAppearance())
-        #expect(size.width > 1000 && size.height < 230)
+        #expect(size.width > 1000 && size.height < 230, "all four widgets")
     }
 }

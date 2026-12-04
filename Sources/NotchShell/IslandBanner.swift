@@ -37,11 +37,25 @@ public struct IslandBanner: Identifiable, Equatable, Sendable {
     public let until: Date
     /// The app it is about (a session's terminal or editor), shown with its real icon.
     public let iconBundleID: String?
+    /// A level shown as a ring with its percentage (a device's battery), 0…1.
+    public let ring: Double?
+    /// A small line above the title ("Connected").
+    public let eyebrow: String?
 
     public init(id: String, symbol: String, title: String, subtitle: String, tint: Tint = .neutral,
-                actions: [Action] = [], until: Date, iconBundleID: String? = nil) {
+                actions: [Action] = [], until: Date, iconBundleID: String? = nil, ring: Double? = nil,
+                eyebrow: String? = nil) {
         self.id = id; self.symbol = symbol; self.title = title; self.subtitle = subtitle
         self.tint = tint; self.actions = actions; self.until = until; self.iconBundleID = iconBundleID
+        self.ring = ring; self.eyebrow = eyebrow
+    }
+
+    /// A headset or speaker connected (the AirPods image): its name, and its battery as a ring
+    /// when it reports one.
+    public static func connected(name: String, symbol: String, battery: Int?, until: Date) -> IslandBanner {
+        IslandBanner(id: "connected-\(name)", symbol: symbol, title: name, subtitle: "",
+                     tint: .now, until: until, ring: battery.map { Double(min(max($0, 0), 100)) / 100 },
+                     eyebrow: "Connected")
     }
 }
 

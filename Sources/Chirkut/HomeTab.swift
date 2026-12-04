@@ -1,5 +1,6 @@
 import AppKit
 import NotchShell
+import Observation
 import SwiftUI
 
 /// The Home tab (docs/NOTCH-V3.md, the Nook home image): what is playing, CPU and battery graphs,
@@ -9,35 +10,151 @@ struct HomeTab: View {
     let stats: SystemStats
     let timer: FocusTimer
     let todos: TodoStore
+    let appearance: AppearanceSettings
+    let editor: HomeEditor
     let onMedia: (IslandMedia.Action) -> Void
     let onTyping: (Bool) -> Void
 
+    private var widgets: [IslandAppearance.HomeWidget] {
+        notch.state.homeEditing ? editor.draft : appearance.value.homeWidgets
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            HomeMusic(media: notch.state.media, onMedia: onMedia)
-                .frame(width: 236)
-            divider
+        VStack(spacing: 14) {
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(Array(widgets.enumerated()), id: \.element) { index, widget in
+                    if index > 0 { divider }
+                    column(widget)
+                }
+                if widgets.isEmpty {
+                    Text("Pick at least one widget below.").font(.island(13)).foregroundStyle(.white.opacity(0.5))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(height: 124, alignment: .top)
+            .padding(notch.state.homeEditing ? 8 : 0)
+            .overlay {
+                if notch.state.homeEditing {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(.white.opacity(0.35), style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if !notch.state.homeEditing {
+                    Button { editor.begin(with: appearance.value.homeWidgets); notch.setHomeEditing(true) } label: {
+                        Image(systemName: "slider.horizontal.3").font(.island(10, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.45))
+                            .frame(width: 22, height: 22).background(Circle().fill(.white.opacity(0.06)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .help("Choose widgets")
+                    .offset(x: 10, y: -6)
+                    .accessibilityIdentifier("home-edit")
+                }
+            }
+            if notch.state.homeEditing {
+                WidgetPicker(editor: editor, onCancel: { notch.setHomeEditing(false) }, onDone: {
+                    appearance.value.homeWidgets = editor.draft
+                    notch.setHomeEditing(false)
+                })
+                .transition(.opacity.combined(with: .offset(y: 8)))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .animation(.spring(duration: 0.35, bounce: 0.1), value: widgets)
+        .accessibilityIdentifier("home-tab")
+    }
+
+    @ViewBuilder
+    private func column(_ widget: IslandAppearance.HomeWidget) -> some View {
+        switch widget {
+        case .music:
+            HomeMusic(media: notch.state.media, onMedia: onMedia).frame(width: widget.width)
+        case .system:
             HStack(spacing: 10) {
                 GraphCard(symbol: "cpu", value: "\(Int((stats.cpuNow * 100).rounded()))%", values: stats.cpu, color: .green)
                 GraphCard(symbol: stats.onAdapter ? "battery.100percent.bolt" : "battery.75percent",
                           value: stats.batteryPercent.map { "\($0)%" } ?? "–", values: stats.battery,
                           color: Color(red: 0.95, green: 0.76, blue: 0.36), filled: true)
             }
-            divider
-            HomeTimer(timer: timer)
-                .frame(width: 292)
-            divider
-            HomeTodos(store: todos, onTyping: onTyping)
-                .frame(minWidth: 190, maxWidth: .infinity)
+            .frame(width: widget.width)
+        case .timer:
+            HomeTimer(timer: timer).frame(width: widget.width)
+        case .todos:
+            HomeTodos(store: todos, onTyping: onTyping).frame(minWidth: 190, maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onAppear { stats.start() }
-        .onDisappear { stats.stop() }
-        .accessibilityIdentifier("home-tab")
     }
 
     private var divider: some View {
         Rectangle().fill(.white.opacity(0.1)).frame(width: 1, height: 112).padding(.horizontal, 16).padding(.top, 8)
+    }
+}
+
+/// The widget editor's draft: which widgets, in order, until Done.
+@MainActor
+@Observable
+final class HomeEditor {
+    private(set) var draft: [IslandAppearance.HomeWidget] = []
+
+    func begin(with widgets: [IslandAppearance.HomeWidget]) { draft = widgets }
+
+    /// Adds a widget at the end, or takes it away.
+    func toggle(_ widget: IslandAppearance.HomeWidget) {
+        if let index = draft.firstIndex(of: widget) { draft.remove(at: index) } else { draft.append(widget) }
+    }
+}
+
+/// The row of widget tiles under Home while editing (the widget editing image): a tick on the
+/// chosen ones, then cancel and Done.
+private struct WidgetPicker: View {
+    let editor: HomeEditor
+    let onCancel: () -> Void
+    let onDone: () -> Void
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ForEach(IslandAppearance.HomeWidget.allCases) { widget in
+                let on = editor.draft.contains(widget)
+                Button { editor.toggle(widget) } label: {
+                    VStack(spacing: 5) {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(on ? Color.agentAccent.opacity(0.22) : .white.opacity(0.08))
+                            .frame(width: 46, height: 46)
+                            .overlay(Image(systemName: widget.symbol).font(.island(18, weight: .semibold))
+                                .foregroundStyle(on ? Color.agentAccent : .white.opacity(0.6)))
+                            .overlay(alignment: .bottomTrailing) {
+                                if on {
+                                    Image(systemName: "checkmark.circle.fill").font(.island(14))
+                                        .foregroundStyle(.white, .blue).offset(x: 4, y: 4)
+                                }
+                            }
+                        Text(widget.title).font(.island(11, weight: .medium)).foregroundStyle(.white.opacity(on ? 0.9 : 0.55))
+                            .lineLimit(1).fixedSize()
+                    }
+                }
+                .buttonStyle(PressScaleStyle())
+                .accessibilityIdentifier("home-widget-\(widget.rawValue)")
+            }
+            Spacer(minLength: 12)
+            Button(action: onCancel) {
+                Image(systemName: "xmark").font(.island(14, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 40, height: 40).background(Circle().fill(.white.opacity(0.14))).contentShape(Circle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("Cancel")
+            .accessibilityIdentifier("home-edit-cancel")
+            Button(action: onDone) {
+                Image(systemName: "checkmark").font(.island(15, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 40, height: 40).background(Circle().fill(Color.blue)).contentShape(Circle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .disabled(editor.draft.isEmpty)
+            .opacity(editor.draft.isEmpty ? 0.4 : 1)
+            .accessibilityLabel("Done")
+            .accessibilityIdentifier("home-edit-done")
+        }
+        .frame(height: 70)
     }
 }
 

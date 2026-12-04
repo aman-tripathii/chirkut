@@ -193,8 +193,11 @@ struct NotchView: View {
         } else if let banner = state.banner {
             PeekRow(iconBundleID: banner.iconBundleID, symbol: banner.symbol,
                     badge: banner.finishedItemID != nil ? .done : nil,
-                    title: banner.title, subtitle: banner.subtitle, monospacedSubtitle: false) {
-                if banner.finishedItemID != nil {
+                    title: banner.title, subtitle: banner.subtitle, monospacedSubtitle: false,
+                    eyebrow: banner.eyebrow, plainIcon: banner.ring != nil || banner.eyebrow != nil) {
+                if let ring = banner.ring {
+                    LevelRing(value: ring)
+                } else if banner.finishedItemID != nil {
                     Image(systemName: "checkmark")
                         .font(.island(14, weight: .bold)).foregroundStyle(.green)
                         .frame(width: 36, height: 36)
@@ -1949,6 +1952,9 @@ private struct PeekRow<Trailing: View>: View {
     let title: String
     let subtitle: String
     let monospacedSubtitle: Bool
+    var eyebrow: String? = nil
+    /// A device: its symbol drawn large and white, no tile behind it.
+    var plainIcon = false
     @ViewBuilder let trailing: () -> Trailing
 
     private var appIcon: NSImage? {
@@ -1961,6 +1967,9 @@ private struct PeekRow<Trailing: View>: View {
             Group {
                 if let icon = appIcon {
                     Image(nsImage: icon).resizable().frame(width: 46, height: 46)
+                } else if plainIcon {
+                    Image(systemName: symbol).font(.system(size: 30, weight: .regular)).foregroundStyle(.white)
+                        .frame(width: 46, height: 46)
                 } else {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(Color.agentAccent.gradient)
@@ -1979,12 +1988,17 @@ private struct PeekRow<Trailing: View>: View {
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
+                if let eyebrow {
+                    Text(eyebrow).font(.island(13, weight: .medium)).foregroundStyle(.white.opacity(0.55))
+                }
                 Text(title).font(.island(16, weight: .semibold)).foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.8)
+                if !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.island(monospacedSubtitle ? 13 : 13, design: monospacedSubtitle ? .monospaced : .default))
                     .foregroundStyle(monospacedSubtitle ? Color.agentAccent : .white.opacity(0.55))
                     .lineLimit(1).truncationMode(.tail)
+                }
             }
             Spacer(minLength: 8)
             HStack(spacing: 8) { trailing() }
@@ -2117,5 +2131,24 @@ private struct LyricStrip: View {
             .animation(.spring(duration: 0.35, bounce: 0.1), value: index)
         }
         .accessibilityIdentifier("notch-lyric-strip")
+    }
+}
+
+/// A battery level as a ring with its number (the AirPods image): green, orange under 20%.
+private struct LevelRing: View {
+    let value: Double
+
+    var body: some View {
+        let color: Color = value < 0.2 ? .orange : .green
+        ZStack {
+            Circle().stroke(color.opacity(0.22), lineWidth: 3)
+            Circle().trim(from: 0, to: min(max(value, 0), 1))
+                .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text("\(Int((value * 100).rounded()))")
+                .font(.island(14, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(color)
+        }
+        .frame(width: 38, height: 38)
+        .accessibilityLabel("Battery \(Int((value * 100).rounded())) percent")
     }
 }

@@ -22,6 +22,8 @@ public final class NotchState {
     public internal(set) var presentation: Presentation = .panel
     /// The screen has no notch: the island floats as a glass card below the top edge.
     public internal(set) var floating = false
+    /// The Home tab's widget editor is open.
+    public internal(set) var homeEditing = false
     /// Settings › Appearance; the island re-renders when it changes.
     public internal(set) var appearance = IslandAppearance()
     /// A sideways live activity on the resting island (charging), for a few seconds.
@@ -723,6 +725,11 @@ public final class NotchController {
     /// Something the user is in the middle of keeps the island open: the prompter while it runs
     /// or is locked. The pointer leaving does not close it.
     private var holdOpen = false
+
+    public func setHomeEditing(_ editing: Bool) {
+        state.homeEditing = editing
+        setHoldOpen(editing)
+    }
 
     public func setHoldOpen(_ hold: Bool) {
         guard hold != holdOpen else { return }

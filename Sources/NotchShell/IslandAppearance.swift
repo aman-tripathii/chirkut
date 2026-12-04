@@ -64,6 +64,37 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         }
     }
 
+    /// The Home tab's widgets, in the order they show (the widget editing image).
+    public enum HomeWidget: String, Codable, CaseIterable, Identifiable, Sendable {
+        case music, system, timer, todos
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .music: "Now Playing"
+            case .system: "CPU & Battery"
+            case .timer: "Focus Timer"
+            case .todos: "To-dos"
+            }
+        }
+        public var symbol: String {
+            switch self {
+            case .music: "music.note"
+            case .system: "cpu"
+            case .timer: "timer"
+            case .todos: "checklist"
+            }
+        }
+        /// The column's width in the Home tab.
+        public var width: CGFloat {
+            switch self {
+            case .music: 236
+            case .system: 234
+            case .timer: 292
+            case .todos: 200
+            }
+        }
+    }
+
     public enum Motion: String, Codable, CaseIterable, Identifiable, Sendable {
         /// Springs with a little overshoot (Stageshow's island timing).
         case lively
@@ -95,6 +126,11 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     public var lyricsUnderNotch = true
     /// Which display the island lives on.
     public var display: Display = .automatic
+    /// A banner when headphones or a speaker connect, with the battery.
+    public var deviceBanners = true
+    /// Browser downloads on the resting island (asks for Downloads folder access).
+    public var downloads = false
+    public var homeWidgets: [HomeWidget] = HomeWidget.allCases
 
     public init() {}
 
@@ -117,6 +153,10 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         lyrics = try c.decodeIfPresent(Bool.self, forKey: .lyrics) ?? d.lyrics
         lyricsUnderNotch = try c.decodeIfPresent(Bool.self, forKey: .lyricsUnderNotch) ?? d.lyricsUnderNotch
         display = (try? c.decodeIfPresent(Display.self, forKey: .display)) ?? d.display
+        deviceBanners = try c.decodeIfPresent(Bool.self, forKey: .deviceBanners) ?? d.deviceBanners
+        downloads = try c.decodeIfPresent(Bool.self, forKey: .downloads) ?? d.downloads
+        let widgets = (try? c.decodeIfPresent([String].self, forKey: .homeWidgets))?.compactMap(HomeWidget.init(rawValue:))
+        homeWidgets = widgets.map { $0.isEmpty ? d.homeWidgets : $0 } ?? d.homeWidgets
     }
 
     static let key = "island.appearance"

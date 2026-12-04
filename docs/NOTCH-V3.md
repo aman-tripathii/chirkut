@@ -48,12 +48,13 @@ a notched Mac's is 37 pt).
 
 1. Shell, Music tab, Agents request card, empty states. Done (db69cb9).
 2. Done card; collapsed glyphs (spinner, hand, check); banner-only peeks for a finish and a quick
-   permission request; Charging. Done. Left for 2b: AirPods (needs Bluetooth permission; battery
-   level has no public API) and browser downloads.
+   permission request; Charging. Done. 2b done: a Connected banner with the battery ring when
+   headphones or a speaker connect (CoreAudio for the event, the system's Bluetooth report for
+   the battery, no new permission), and browser downloads beside the notch (opt-in).
 3. Home tab: music, CPU and battery graphs, Focus timer with the minute ruler, to-dos. Done.
    Settings › Appearance: theme (glass, black, tinted), glass clarity, accent, text size (default
    one point smaller), island width, corners, tab names, usage meters, animations, hover delay.
-   The widget editor moves to 3b.
+   3b done: the widget editor (pick and order Home's widgets; Home's width follows them).
 4. Lyrics from LRCLIB (word-timed when it has them, else line-timed): three lines with a sweep
    in the Music tab, the current line under the resting notch while music plays, and the
    Waiting and No lyrics states. Done. Two switches in Settings › Appearance › Music.

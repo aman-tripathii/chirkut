@@ -95,7 +95,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let systemStats = SystemStats()
     private let focusTimer = FocusTimer()
     private let todos = TodoStore()
+    private let homeEditor = HomeEditor()
     private let lyricsClient = LyricsClient()
+    private let audioDevices = AudioDeviceMonitor()
+    private(set) lazy var downloads = DownloadsWatcher(notch: notch)
     let prompterStore = PrompterStore()
     private let prompter = PrompterSession()
     private var lyricsKey: String?
@@ -265,6 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.setTabContent(.calendar, AnyView(CalendarTab(store: calendar)))
         notch.setTabContent(.home, AnyView(HomeTab(
             notch: notch, stats: systemStats, timer: focusTimer, todos: todos,
+            appearance: appearance, editor: homeEditor,
             onMedia: { [weak self] action in self?.handleMedia(action) },
             onTyping: { [notch] typing in if !typing { notch.releaseKeyboard() } }
         )))
@@ -298,11 +302,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 break
             }
         }
-        _ = appearance
+        appearance.onChange = { [weak self] value in
+            guard let self else { return }
+            if value.downloads && !self.downloads.isRunning { self.downloads.start() }
+            if !value.downloads && self.downloads.isRunning { self.downloads.stop() }
+        }
         systemStats.start() // graphs already full when Home opens; one cheap sample every 1.5 s
         meetings.start()
         power.onPluggedIn = { [notch] percent in notch.showActivity(.charging(percent: percent)) }
         power.start()
+        audioDevices.onConnected = { [weak self] name in
+            guard let self, self.appearance.value.deviceBanners else { return }
+            Task { @MainActor [notch] in
+                let battery = await BluetoothBattery.level(named: name)
+                notch.showBanner(.connected(name: name, symbol: BluetoothBattery.symbol(for: name), battery: battery,
+                                            until: Date().addingTimeInterval(6)), peek: .seconds(4))
+            }
+        }
+        audioDevices.start()
+        if appearance.value.downloads { downloads.start() }
         UserDefaults.standard.register(defaults: [Self.shortcutsKey: true])
         applyShortcuts()
         TargetApp.start()
@@ -326,6 +344,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         self.notch.showBanner(banner, peek: .seconds(8))
                     }
                 case "done": self.notch.setItems([demo]); self.notch.selectTab(.agents); self.notch.toggleOpen()
+                case "home-edit":
+                    self.notch.selectTab(.home); self.notch.toggleOpen()
+                    self.homeEditor.begin(with: self.appearance.value.homeWidgets); self.notch.setHomeEditing(true)
+                case "connected":
+                    Task { @MainActor [notch = self.notch] in
+                        let name = "realme Buds T310"
+                        let battery = await BluetoothBattery.level(named: name)
+                        notch.showBanner(.connected(name: name, symbol: BluetoothBattery.symbol(for: name), battery: battery,
+                                                    until: Date().addingTimeInterval(10)), peek: .seconds(8))
+                    }
                 case "prompter-run":
                     self.notch.selectTab(.prompter); self.notch.toggleOpen()
                     self.prompter.toggle(script: self.prompterStore.selected?.text ?? "")
@@ -653,6 +681,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LlamaServer.shared.stop()
         browserLink.stop()
         power.stop()
+        audioDevices.stop()
+        downloads.stop()
         meetings.stop()
         registryTask?.cancel()
         pruneTask?.cancel()

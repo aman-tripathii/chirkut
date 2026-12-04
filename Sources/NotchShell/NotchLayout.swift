@@ -43,6 +43,13 @@ enum NotchLayout {
         var lyricsNoteOnly = false
         var hasBanner = false
         var hasNote = false
+        /// The Home tab's widget editor is open (adds its row of tiles).
+        var homeEditing = false
+    }
+
+    /// The Home tab's width for its widgets: their columns and the dividers between them.
+    static func homeWidth(_ widgets: [IslandAppearance.HomeWidget]) -> CGFloat {
+        widgets.reduce(0) { $0 + $1.width } + CGFloat(max(widgets.count - 1, 0)) * 33 + 64
     }
 
     /// The open island's shape size for `content`, with the notch band of `restingHeight` on top.
@@ -76,7 +83,10 @@ enum NotchLayout {
             body = content.hasMedia ? 158 : 84
             if content.hasMedia && content.hasLyrics { body += content.lyricsNoteOnly ? 30 : 82 }
         case .home:
-            width = 1080; body = 138
+            // While editing, room for every widget, so ticking one on never squeezes the row.
+            width = max(homeWidth(content.homeEditing ? IslandAppearance.HomeWidget.allCases : appearance.homeWidgets), 460)
+            body = 138
+            if content.homeEditing { body += 96 }
         case .prompter:
             width = 740; body = 238
         case .chat, .calendar, .settings:
@@ -139,7 +149,8 @@ extension NotchState {
         var content = NotchLayout.Content(tab: selectedTab, hasMedia: media != nil,
                                           hasLyrics: appearance.lyrics && lyrics != nil,
                                           lyricsNoteOnly: lyrics?.status != .found,
-                                          hasBanner: banner != nil, hasNote: note != nil)
+                                          hasBanner: banner != nil, hasNote: note != nil,
+                                          homeEditing: homeEditing)
         guard selectedTab == .agents else { return content }
         if let done = doneFocus {
             let others = items.filter { $0.id != done.id }.count

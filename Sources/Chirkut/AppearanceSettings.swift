@@ -7,12 +7,15 @@ import SwiftUI
 @Observable
 final class AppearanceSettings {
     private let notch: NotchController
+    /// The app reacts to settings it owns (starting the downloads watcher).
+    @ObservationIgnored var onChange: ((IslandAppearance) -> Void)?
 
     var value: IslandAppearance {
         didSet {
             guard value != oldValue else { return }
             value.save()
             notch.setAppearance(value)
+            onChange?(value)
         }
     }
 
@@ -125,6 +128,17 @@ struct AppearancePane: View {
                     Toggle("Show the current line under the notch while music plays", isOn: settings.binding(\.lyricsUnderNotch))
                         .disabled(!settings.value.lyrics)
                     Text("Lyrics come from LRCLIB (lrclib.net), a free lyrics database. Chirkut sends it only the song's title, artist, album and length.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            GroupBox {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Show headphones and speakers connecting, with their battery", isOn: settings.binding(\.deviceBanners))
+                    Toggle("Show browser downloads beside the notch", isOn: settings.binding(\.downloads))
+                    Text("Downloads watches your Downloads folder for files a browser is still saving; macOS asks you to allow it the first time.")
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
