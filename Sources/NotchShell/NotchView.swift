@@ -150,12 +150,17 @@ struct NotchView: View {
                     .frame(height: restingHeight)
                     .transition(.opacity.animation(.easeOut(duration: 0.2).delay(0.12)))
                     .id(activity.id)
-            } else if let headline = state.items.headlineStatus {
+            } else if state.restingContent == .both, let headline = state.items.headlineStatus, let media = state.media {
+                compactBoth(headline, media: media)
+                    .padding(.horizontal, NotchLayout.restingShoulder + 10)
+                    .frame(height: restingHeight)
+                    .transition(.opacity)
+            } else if state.restingContent == .agents, let headline = state.items.headlineStatus {
                 compactContent(headline)
                     .padding(.horizontal, NotchLayout.restingShoulder)
                     .frame(height: restingHeight)
                     .transition(.opacity)
-            } else if let media = state.media {
+            } else if state.restingContent == .music, let media = state.media {
                 VStack(spacing: 0) {
                     compactMedia(media)
                         .padding(.horizontal, NotchLayout.restingShoulder)
@@ -234,6 +239,34 @@ struct NotchView: View {
             }
             .frame(width: NotchController.sideSlotWidth)
         }
+    }
+
+    /// Agents and music together: the session's icon and state left of the cutout, the album art
+    /// and level meter right of it.
+    private func compactBoth(_ headline: IslandItem.Status, media: IslandMedia) -> some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 6) {
+                CompactIcon(bundleID: state.items.first(where: { $0.status == headline })?.iconBundleID, status: headline)
+                CompactGlyph(status: headline)
+                if state.items.count > 1 {
+                    Text("\(state.items.count)").font(.island(11, weight: .semibold, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Color.clear.frame(width: state.geometry?.restingFrame.width ?? 200)
+            HStack(spacing: 6) {
+                EqualizerBars(isPlaying: media.isPlaying).frame(width: 14, height: 11)
+                if let data = media.artwork, let art = NSImage(data: data) {
+                    Image(nsImage: art).resizable().aspectRatio(contentMode: .fill)
+                        .frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 5))
+                } else {
+                    Image(systemName: "music.note").font(.island(11, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .accessibilityIdentifier("notch-compact-both")
     }
 
     /// Agents own the compact slots; media shows there only when no agent does.

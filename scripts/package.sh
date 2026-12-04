@@ -16,6 +16,12 @@ cd "$(dirname "$0")/.."
 VERSION=$(cat VERSION)
 BUILD=$(git rev-list --count HEAD)
 BUNDLE_ID=${CHIRKUT_BUNDLE_ID:-app.chirkut.Chirkut}
+# The local self-signed certificate, when this Mac has one: macOS then keeps permissions
+# (Accessibility, Microphone, Automation) across rebuilds, which ad-hoc signing does not.
+LOCAL_IDENTITY="Chirkut Local Signing"
+if [ -z "${CHIRKUT_SIGN_IDENTITY:-}" ] && security find-certificate -c "$LOCAL_IDENTITY" >/dev/null 2>&1; then
+    CHIRKUT_SIGN_IDENTITY="$LOCAL_IDENTITY"
+fi
 IDENTITY=${CHIRKUT_SIGN_IDENTITY:--}
 NOTARY_PROFILE=${CHIRKUT_NOTARY_PROFILE:-}
 
@@ -35,7 +41,7 @@ BIN=$(swift build -c release --arch arm64 --show-bin-path)
 echo "==> Assembling $APP"
 rm -rf "$DIST"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/Chirkut" "$BIN/chirkut-hook" "$BIN/chirkut-cli" "$APP/Contents/MacOS/"
+cp "$BIN/Chirkut" "$BIN/chirkut-hook" "$BIN/chirkut-cli" "$BIN/chirkut-browser-host" "$APP/Contents/MacOS/"
 sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/" -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" \
     packaging/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
@@ -48,9 +54,9 @@ rm -rf "$DIST/AppIcon.iconset"
 
 echo "==> Signing ($([ "$IDENTITY" = "-" ] && echo ad-hoc || echo "$IDENTITY"))"
 TIMESTAMP="--timestamp"
-[ "$IDENTITY" = "-" ] && TIMESTAMP=""
+[ "$IDENTITY" = "-" ] || [ "$IDENTITY" = "$LOCAL_IDENTITY" ] && TIMESTAMP=""
 # Inside out: helpers first, then the bundle (which seals them).
-for helper in chirkut-hook chirkut-cli; do
+for helper in chirkut-hook chirkut-cli chirkut-browser-host; do
     codesign --force --options runtime $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/MacOS/$helper"
 done
 codesign --force --options runtime $TIMESTAMP --entitlements packaging/Chirkut.entitlements \

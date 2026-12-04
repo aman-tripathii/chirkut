@@ -480,11 +480,39 @@ public final class NotchController {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.layout() }
         }
+        // A click anywhere outside the island closes it at once. A global monitor only sees
+        // clicks in other apps' windows, never inside the island, and mouse clicks need no
+        // Accessibility permission (only keystrokes do).
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.clickedOutside() }
+        }
+    }
+
+    private var outsideClickMonitor: Any?
+
+    /// Closes the open island after a click elsewhere, unless something holds it open (the
+    /// prompter running or locked, the widget editor).
+    func clickedOutside() {
+        guard state.mode == .expanded, !holdOpen else { return }
+        if let panel, panel.frame.contains(NSEvent.mouseLocation) { return }
+        peekUntil = nil
+        peekTask?.cancel()
+        peekShowsPanel = false
+        hoverTask?.cancel()
+        isHovering = false
+        pointerInside = false
+        state.pinnedOpen = false
+        state.replyingItemID = nil
+        state.diffItemID = nil
+        if state.isKey { releaseKeyboard() }
+        refreshMode()
     }
 
     public func stop() {
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
+        if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
+        outsideClickMonitor = nil
         panel?.orderOut(nil)
         panel = nil
     }

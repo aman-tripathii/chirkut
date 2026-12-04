@@ -6,11 +6,19 @@
   hardened runtime and is reviewed at notarization.
   - apple-events: AppleScript to Music and Spotify for now playing (MediaKit). Without it the
     hardened runtime blocks every Apple Event.
+  - personal-information.calendars: EventKit reads (Calendar tab, meeting reminders). Without it
+    the hardened runtime refuses Calendar access silently: no prompt, never connected.
+  - device.audio-input: the microphone for dictation and the prompter's Voice mode; same
+    silent refusal without it.
   Not sandboxed (see docs/PRODUCT.md, Distribution): the hook socket, Accessibility control and
   screen reading need an unsandboxed app.
 -->
 <dict>
     <key>com.apple.security.automation.apple-events</key>
+    <true/>
+    <key>com.apple.security.personal-information.calendars</key>
+    <true/>
+    <key>com.apple.security.device.audio-input</key>
     <true/>
 </dict>
 </plist>

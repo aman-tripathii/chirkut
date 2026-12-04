@@ -142,6 +142,16 @@ struct QuickToggles: View {
             toggle("Sounds", key: AttentionPresenter.soundsKey, id: "toggle-sounds")
             toggle("Keyboard shortcuts (⌃⌥)", key: AppDelegate.shortcutsKey, id: "toggle-shortcuts") { app.applyShortcuts() }
             toggle("Answer questions in the notch", key: AppDelegate.answerQuestionsKey, id: "toggle-answer-questions")
+            HStack(spacing: 10) {
+                Text("When closed, show")
+                Picker("", selection: app.appearance.binding(\.resting)) {
+                    ForEach(IslandAppearance.Resting.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                .frame(maxWidth: 260)
+                .accessibilityIdentifier("quick-resting")
+            }
+            .help("Auto shows agents when any run, otherwise music. Both puts agents left of the notch and music right.")
         }
     }
 
@@ -275,8 +285,27 @@ private struct CalendarPane: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if store.access != .granted {
-                    Text("Allow Calendar access from the island's Calendar tab first.")
-                        .font(.caption).foregroundStyle(.orange)
+                    HStack {
+                        Text(store.access == .denied ? "Calendar access is off for Chirkut." : "Chirkut cannot read your calendar yet.")
+                            .font(.caption).foregroundStyle(.orange)
+                        Button(store.access == .denied ? "Open Privacy Settings" : "Allow Calendar access") {
+                            store.access == .denied ? store.openPrivacySettings() : store.requestAccess()
+                        }
+                        .accessibilityIdentifier("calendar-pane-allow")
+                    }
+                }
+                Divider()
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Google Calendar").font(.headline)
+                        Text(store.hasGoogle ? "Your Google calendars show in the island."
+                             : "Add your Google account in Internet Accounts; its calendars then show here, kept in sync by macOS. Chirkut never sees your password.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Button(store.hasGoogle ? "Manage accounts…" : "Add Google account…") { store.openInternetAccounts() }
+                        .accessibilityIdentifier("calendar-pane-google")
                 }
             }
             .padding(6)

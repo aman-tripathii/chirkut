@@ -64,6 +64,25 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         }
     }
 
+    /// What the closed island shows beside the cutout.
+    public enum Resting: String, Codable, CaseIterable, Identifiable, Sendable {
+        /// Agents when any are running, otherwise what is playing.
+        case automatic
+        case agents
+        case music
+        /// Agents on the left of the cutout, music on the right.
+        case both
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .automatic: "Auto"
+            case .agents: "Agents"
+            case .music: "Music"
+            case .both: "Both"
+            }
+        }
+    }
+
     /// The Home tab's widgets, in the order they show (the widget editing image).
     public enum HomeWidget: String, Codable, CaseIterable, Identifiable, Sendable {
         case music, system, timer, todos
@@ -131,6 +150,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     /// Browser downloads on the resting island (asks for Downloads folder access).
     public var downloads = false
     public var homeWidgets: [HomeWidget] = HomeWidget.allCases
+    public var resting: Resting = .automatic
 
     public init() {}
 
@@ -157,6 +177,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         downloads = try c.decodeIfPresent(Bool.self, forKey: .downloads) ?? d.downloads
         let widgets = (try? c.decodeIfPresent([String].self, forKey: .homeWidgets))?.compactMap(HomeWidget.init(rawValue:))
         homeWidgets = widgets.map { $0.isEmpty ? d.homeWidgets : $0 } ?? d.homeWidgets
+        resting = (try? c.decodeIfPresent(Resting.self, forKey: .resting)) ?? d.resting
     }
 
     static let key = "island.appearance"

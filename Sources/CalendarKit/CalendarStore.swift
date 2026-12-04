@@ -56,6 +56,20 @@ public final class CalendarStore {
         }
     }
 
+    /// Whether a Google account's calendars are on this Mac (added in Internet Accounts).
+    public var hasGoogle: Bool {
+        access == .granted && store.sources.contains { $0.title.localizedCaseInsensitiveContains("google")
+            || $0.title.localizedCaseInsensitiveContains("gmail") }
+    }
+
+    /// Opens System Settings › Internet Accounts, where a Google account adds its calendars to
+    /// the Mac (and so to Chirkut) with Google's own sign-in; Chirkut never sees the password.
+    public func openInternetAccounts() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     /// Opens System Settings at Privacy > Calendars, for when access was turned down.
     public func openPrivacySettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {

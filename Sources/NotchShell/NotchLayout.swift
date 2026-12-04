@@ -129,6 +129,9 @@ enum NotchLayout {
     static let lyricStripExtraWidth: CGFloat = 170
     static let lyricStripHeight: CGFloat = 30
 
+    /// Each side of the resting island when it shows agents and music together.
+    static let bothWing: CGFloat = 72
+
     /// Each side of a sideways live activity (the Charging image).
     static let activityWing: CGFloat = 150
 
@@ -189,12 +192,26 @@ extension NotchState {
         return content
     }
 
-    /// The resting island shows the current lyric line under it: music playing with lyrics found,
-    /// no agent or activity using the space, and the setting on.
+    /// What the resting island shows beside the cutout (Settings: "When closed, show").
+    public enum RestingContent: Equatable, Sendable { case none, agents, music, both }
+
+    public var restingContent: RestingContent {
+        let hasAgents = !items.isEmpty, hasMusic = media != nil
+        switch appearance.resting {
+        case .automatic: return hasAgents ? .agents : hasMusic ? .music : .none
+        case .agents: return hasAgents ? .agents : .none
+        case .music: return hasMusic ? .music : .none
+        case .both: return hasAgents && hasMusic ? .both : hasAgents ? .agents : hasMusic ? .music : .none
+        }
+    }
+
+    /// The resting island shows the current lyric line under it: music showing and playing with
+    /// lyrics found, no activity using the space, and the setting on.
     public var showsLyricStrip: Bool {
-        mode == .resting && !fullscreen && activity == nil && items.isEmpty && appearance.lyricsUnderNotch
+        mode == .resting && !fullscreen && activity == nil && restingContent == .music && appearance.lyricsUnderNotch
             && media?.isPlaying == true && lyrics?.status == .found
     }
+
 
     /// True while the open island shows its floating tab bar.
     var showsTabBar: Bool { mode == .expanded && presentation == .panel && visibleTabs.count > 1 }
@@ -233,9 +250,15 @@ extension NotchState {
                                   + NotchLayout.lyricStripExtraWidth,
                               height: resting.height + NotchLayout.lyricStripHeight)
             }
-            if items.isEmpty && media == nil { return resting }
-            return CGSize(width: resting.width + 2 * NotchController.sideSlotWidth + 2 * NotchLayout.restingShoulder,
-                          height: resting.height)
+            switch restingContent {
+            case .none: return resting
+            case .both:
+                return CGSize(width: resting.width + 2 * NotchLayout.bothWing + 2 * NotchLayout.restingShoulder,
+                              height: resting.height)
+            case .agents, .music:
+                return CGSize(width: resting.width + 2 * NotchController.sideSlotWidth + 2 * NotchLayout.restingShoulder,
+                              height: resting.height)
+            }
         }
     }
 
@@ -244,7 +267,7 @@ extension NotchState {
         if floating { return 0 }
         return switch mode {
         case .expanded: NotchLayout.openShoulder
-        case .resting: (fullscreen || (items.isEmpty && media == nil && activity == nil)) ? 0 : NotchLayout.restingShoulder
+        case .resting: (fullscreen || (restingContent == .none && activity == nil)) ? 0 : NotchLayout.restingShoulder
         }
     }
 }

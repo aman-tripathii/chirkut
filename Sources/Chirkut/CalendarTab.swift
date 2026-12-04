@@ -30,8 +30,19 @@ struct CalendarTab: View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let groups = DayGroup.group(store.events, now: context.date)
             HStack(alignment: .top, spacing: 16) {
-                DateColumn(now: context.date, busyDays: Set(groups.map(\.day)))
-                    .frame(width: 150)
+                VStack(alignment: .leading, spacing: 10) {
+                    DateColumn(now: context.date, busyDays: Set(groups.map(\.day)))
+                    if !store.hasGoogle {
+                        Button { store.openInternetAccounts() } label: {
+                            Label("Add Google Calendar", systemImage: "plus.circle.fill")
+                                .font(.island(11, weight: .semibold)).foregroundStyle(Color.agentAccent)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Adds your Google account in System Settings; its calendars then show here")
+                        .accessibilityIdentifier("calendar-add-google")
+                    }
+                }
+                .frame(width: 150)
                 if groups.isEmpty {
                     Text("Nothing on your calendar for the next \(CalendarStore.daysAhead) days.")
                         .font(.island(12)).foregroundStyle(.white.opacity(0.5))
