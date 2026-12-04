@@ -64,5 +64,10 @@ a notched Mac's is 37 pt).
    Prompter. The island stays open while it reads. Done.
 6. No-notch floating island: a glass card below the top edge with every corner round, a capsule
    at rest, an even wash and a rim all round; Settings › Appearance › Display (Automatic or
-   the menu bar display). Done. Message reply: researched (docs/research/message-reply.md);
-   needs a live Accessibility spike before building.
+   the menu bar display). Done.
+7. Message banners: macOS notifications (messaging apps, or all apps) mirrored in the island with
+   the sender, text and app icon, Open (presses the banner, opening the conversation) and Reply
+   when the app's banner offers one (presses macOS's own Reply; Chirkut never types or sends).
+   Off by default, in the notch's Settings tab. Read through Accessibility once a second while
+   on. Done. Still to check: a real WhatsApp and Messages banner's actions; typing a reply from
+   the island itself waits on that.

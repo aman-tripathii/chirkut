@@ -91,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var usageTask: Task<Void, Never>?
     private lazy var meetings = MeetingPresenter(calendar: calendar, notch: notch, attention: attention)
     private let power = PowerMonitor()
+    private(set) lazy var bannerMirror = BannerMirror(notch: notch)
     private(set) lazy var appearance = AppearanceSettings(notch: notch)
     private let systemStats = SystemStats()
     private let focusTimer = FocusTimer()
@@ -286,7 +287,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ), peek: .seconds(6))
         }
         notch.onBannerAction = { [weak self] bannerID, actionID in
-            guard let self, !self.meetings.handle(bannerID: bannerID, actionID: actionID) else { return }
+            guard let self, !self.meetings.handle(bannerID: bannerID, actionID: actionID),
+                  !self.bannerMirror.handle(bannerID: bannerID, actionID: actionID) else { return }
             if bannerID == Self.codexTrustBanner {
                 if actionID == Self.openCodexAction { self.codex.openCodex() }
                 return
@@ -309,6 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         systemStats.start() // graphs already full when Home opens; one cheap sample every 1.5 s
         meetings.start()
+        bannerMirror.apply()
         power.onPluggedIn = { [notch] percent in notch.showActivity(.charging(percent: percent)) }
         power.start()
         audioDevices.onConnected = { [weak self] name in

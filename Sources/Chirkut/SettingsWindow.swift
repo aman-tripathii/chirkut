@@ -157,6 +157,16 @@ struct QuickToggles: View {
                 Toggle("Lyrics under the notch while music plays", isOn: app.appearance.binding(\.lyricsUnderNotch))
                     .accessibilityIdentifier("quick-lyrics")
             }
+            HStack(spacing: 10) {
+                Text("Message banners")
+                Picker("", selection: Binding(get: { app.bannerMirror.filter }, set: { app.bannerMirror.filter = $0 })) {
+                    ForEach(BannerFilter.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                .frame(maxWidth: 300)
+                .accessibilityIdentifier("quick-banners")
+            }
+            .help("Shows WhatsApp, Messages and other notifications in the notch, with Open and Reply. Reads the banner's text through Accessibility; nothing is stored or sent.")
             // Re-read every 2 s: macOS does not announce the change when the switch is turned on.
             TimelineView(.periodic(from: .now, by: 2)) { _ in
                 HStack(spacing: 8) {
