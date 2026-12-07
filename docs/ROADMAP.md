@@ -256,6 +256,9 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
       on made-up audio, against up to 10% for the animated symbol
 - [x] Live: with real music, notch closed and the lyric line on, 11.6% CPU against about 10.5% without
 - [x] Lyrics beside the notch (split around the cutout), or under it and stepping aside for the pointer
+- [x] Lyrics fallback: wider LRCLIB searches, one retry, a saved copy for offline, plain words last.
+      No second service: the free ones (LRCMux, NetEase, Lyrica) state no permission for app use;
+      Musixmatch is licensed but paid
 - [ ] Live check: seek in Spotify, Music and a browser tab
 - [ ] Lyric line under the notch at lower CPU without changing how it looks
 

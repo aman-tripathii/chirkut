@@ -2,15 +2,15 @@ import Foundation
 
 /// Time-synced lyrics for one track: lines with start times, and words with their own times when
 /// the source has them (LRCLIB's `lyricsfile`), so the island can sweep word by word.
-public struct SyncedLyrics: Equatable, Sendable {
-    public struct Word: Equatable, Sendable {
+public struct SyncedLyrics: Codable, Equatable, Sendable {
+    public struct Word: Codable, Equatable, Sendable {
         public let text: String
         /// Seconds.
         public let start: Double
         public let end: Double
     }
 
-    public struct Line: Equatable, Sendable {
+    public struct Line: Codable, Equatable, Sendable {
         public let text: String
         /// Seconds.
         public let start: Double
@@ -138,55 +138,97 @@ extension SyncedLyrics {
     }
 }
 
-/// Looks lyrics up on LRCLIB (lrclib.net), a free public lyrics database. Sends only the track's
-/// title, artist, album and length; no account, no key. Results are kept in memory per track.
+/// Looks lyrics up live on LRCLIB (lrclib.net), a free public lyrics database. Sends only the
+/// track's title, artist, album and length; no account, no key. One request at a time, as LRCLIB asks.
+///
+/// Falls back step by step: the exact song, a search, a search with the title's decorations
+/// removed, a copy saved earlier, and last the words without timing.
 public actor LyricsClient {
     public enum Result: Equatable, Sendable {
         case synced(SyncedLyrics)
-        /// Instrumental, or no time-synced lyrics.
+        /// The words only: nobody has timed them yet.
+        case plain([String])
+        /// Instrumental, or no lyrics.
         case unavailable
     }
 
     private var cache: [String: Result] = [:]
     private let session: URLSession
+    private let saved: LyricsCache?
+    private let retryDelay: Duration
 
-    public init(session: URLSession = .shared) { self.session = session }
+    /// - Parameter cacheFolder: where timed lyrics are kept between launches; nil keeps none.
+    public init(session: URLSession = .shared, cacheFolder: URL? = nil, retryDelay: Duration = .seconds(2)) {
+        self.session = session
+        self.saved = cacheFolder.map(LyricsCache.init)
+        self.retryDelay = retryDelay
+    }
 
+    /// Nil when LRCLIB cannot be reached and no copy is saved; nothing is remembered then.
     /// - Parameter preferLatin: when the best match is in another script, look for a version of
     ///   the same song written in Latin letters (LRCLIB often has both), and use it if there is one.
     public func lyrics(for track: NowPlaying, preferLatin: Bool = false) async -> Result? {
         let key = track.trackKey + (preferLatin ? "|latin" : "")
         if let cached = cache[key] { return cached }
+        if let copy = saved?.read(key) {
+            cache[key] = .synced(copy)
+            return .synced(copy)
+        }
+        guard let result = await lookUp(track, preferLatin: preferLatin) else {
+            return saved?.read(key, evenOld: true).map(Result.synced)
+        }
+        cache[key] = result
+        if case .synced(let lyrics) = result { saved?.write(lyrics, for: key) }
+        return result
+    }
+
+    private func lookUp(_ track: NowPlaying, preferLatin: Bool) async -> Result? {
         let terms = LyricsQuery.terms(for: track)
-        var query = [URLQueryItem(name: "track_name", value: terms.title), URLQueryItem(name: "artist_name", value: terms.artist)]
+        var query = Self.query(terms.title, terms.artist)
         if !terms.fromVideo, !track.album.isEmpty { query.append(URLQueryItem(name: "album_name", value: track.album)) }
         if let duration = track.duration, duration > 0 { query.append(URLQueryItem(name: "duration", value: String(Int(duration.rounded())))) }
 
-        // An exact match first; then a search on title and artist, for titles the players decorate.
+        // Everything LRCLIB returned, so the words alone can still be used at the end.
+        var seen: [[String: Any]] = []
         var found: [String: Any]?
         switch await fetch("get", query) {
         case .failure: return nil
-        case .success(let object): found = object as? [String: Any]
+        case .success(let object):
+            if let record = object as? [String: Any] {
+                if record["instrumental"] as? Bool == true { return .unavailable }
+                seen.append(record)
+                if LyricsQuery.isSynced(record) { found = record }
+            }
         }
-        if found == nil, !terms.artist.isEmpty, case .success(let object) = await fetch("search", Array(query.prefix(2))) {
-            found = (object as? [[String: Any]])?.first { ($0["syncedLyrics"] as? String)?.isEmpty == false }
-        }
-        // A video's channel is often a label, not the singer: search the title alone, and only
-        // accept a song whose length is close to the video's.
-        if found == nil, terms.fromVideo, case .success(let object) = await fetch("search", [URLQueryItem(name: "q", value: terms.title)]) {
-            found = LyricsQuery.closest((object as? [[String: Any]]) ?? [], duration: track.duration)
+        // Then searches: title and artist, the same without decorations, and for a video (whose
+        // channel is often a label, not the singer) the title alone.
+        var searches: [[URLQueryItem]] = []
+        if !terms.artist.isEmpty { searches.append(Self.query(terms.title, terms.artist)) }
+        let simple = LyricsQuery.simplified(terms)
+        if simple != terms, !simple.artist.isEmpty { searches.append(Self.query(simple.title, simple.artist)) }
+        if terms.fromVideo { searches.append([URLQueryItem(name: "q", value: terms.title)]) }
+        var failed = false
+        for search in searches where found == nil {
+            guard case .success(let object) = await fetch("search", search) else { failed = true; continue }
+            let records = (object as? [[String: Any]]) ?? []
+            found = LyricsQuery.closest(records, duration: track.duration, within: terms.fromVideo ? 15 : 10)
+            // A title-only search can return another song: never take its words without timing.
+            if search.count == 2 { seen += records }
         }
         if preferLatin, let current = found, LyricsQuery.latinShare(current["syncedLyrics"] as? String ?? "") < 0.8 {
             let length = track.duration ?? (current["duration"] as? NSNumber)?.doubleValue
-            if case .success(let object) = await fetch("search", [URLQueryItem(name: "track_name", value: terms.title),
-                                                                 URLQueryItem(name: "artist_name", value: terms.artist)]),
+            if case .success(let object) = await fetch("search", Self.query(simple.title, simple.artist)),
                let latin = LyricsQuery.latinVersion((object as? [[String: Any]]) ?? [], duration: length) {
                 found = latin
             }
         }
-        let result = Self.result(from: found)
-        cache[key] = result
-        return result
+        if let found { return Self.result(from: found) }
+        if failed { return nil } // a search broke: try again later rather than settle for less
+        return LyricsQuery.plain(seen, preferLatin: preferLatin).map(Result.plain) ?? .unavailable
+    }
+
+    private static func query(_ title: String, _ artist: String) -> [URLQueryItem] {
+        [URLQueryItem(name: "track_name", value: title), URLQueryItem(name: "artist_name", value: artist)]
     }
 
     /// The best lyrics in an LRCLIB record: word-timed when it has them, line-timed otherwise.
@@ -202,18 +244,26 @@ public actor LyricsClient {
 
     private enum Fetch { case success(Any?), failure }
 
-    /// nil object on 404 (not found); `.failure` on a network error, so nothing is cached.
+    /// nil object on 404 (not found); `.failure` on a network or server error, after one more try.
     private func fetch(_ endpoint: String, _ query: [URLQueryItem]) async -> Fetch {
         var components = URLComponents(string: "https://lrclib.net/api/\(endpoint)")!
         components.queryItems = query
         guard let url = components.url else { return .failure }
         var request = URLRequest(url: url, timeoutInterval: 12)
         request.setValue("Chirkut/0.1", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await session.data(for: request),
-              let status = (response as? HTTPURLResponse)?.statusCode else { return .failure }
-        if status == 404 { return .success(nil) }
-        guard status == 200 else { return .failure }
-        return .success(try? JSONSerialization.jsonObject(with: data))
+        for attempt in 0..<2 {
+            var wait = retryDelay
+            if let (data, response) = try? await session.data(for: request), let http = response as? HTTPURLResponse {
+                if http.statusCode == 404 { return .success(nil) }
+                if http.statusCode == 200 { return .success(try? JSONSerialization.jsonObject(with: data)) }
+                if http.statusCode == 429, let seconds = http.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init) {
+                    guard seconds <= 10 else { return .failure }
+                    wait = .seconds(seconds)
+                }
+            }
+            if attempt == 0 { try? await Task.sleep(for: wait) }
+        }
+        return .failure
     }
 }
 
@@ -264,14 +314,39 @@ public enum LyricsQuery {
         return Terms(title: tidy(title), artist: tidy(artist), fromVideo: fromVideo)
     }
 
-    /// The first result with synced lyrics whose length is within 15 s of `duration` (any length
-    /// when the duration is unknown).
-    static func closest(_ records: [[String: Any]], duration: Double?) -> [String: Any]? {
-        records.first { record in
-            guard (record["syncedLyrics"] as? String)?.isEmpty == false else { return false }
-            guard let duration, let length = (record["duration"] as? NSNumber)?.doubleValue else { return duration == nil }
-            return abs(length - duration) <= 15
+    static func isSynced(_ record: [String: Any]) -> Bool {
+        (record["syncedLyrics"] as? String)?.isEmpty == false || record["hasWordSync"] as? Bool == true
+    }
+
+    /// The synced result nearest in length to `duration`, at most `within` seconds off: another
+    /// cut of the song would run out of step. The first one when the duration is unknown.
+    static func closest(_ records: [[String: Any]], duration: Double?, within: Double = 15) -> [String: Any]? {
+        let synced = records.filter(isSynced)
+        guard let duration, duration > 0 else { return synced.first }
+        func distance(_ record: [String: Any]) -> Double {
+            (record["duration"] as? NSNumber).map { abs($0.doubleValue - duration) } ?? .infinity
         }
+        return synced.min { distance($0) < distance($1) }.flatMap { distance($0) <= within ? $0 : nil }
+    }
+
+    /// The words of the first result that has any, timed or not; Latin letters first when preferred.
+    static func plain(_ records: [[String: Any]], preferLatin: Bool) -> [String]? {
+        let texts = records.compactMap { $0["plainLyrics"] as? String }
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let text = (preferLatin ? texts.first { latinShare($0) >= 0.8 } : nil) ?? texts.first
+        return text?.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// Title parts streaming services add: `(From "Film")`, `- Remastered 2011`, `(feat. X)`, `| Show`.
+    private static let decoration = try! NSRegularExpression(
+        pattern: #"\s*[\(\[]\s*(from|feat\.?|ft\.?|with)\b[^\)\]]*[\)\]]|\s+-\s+(from\b|.*\b(remaster(ed)?|version|edit|mix|live|lofi|lo-fi)\b).*$|\s+\|.*$"#,
+        options: [.caseInsensitive])
+
+    /// The bare title and the first artist, for a wider search.
+    static func simplified(_ terms: Terms) -> Terms {
+        let title = tidy(decoration.stringByReplacingMatches(in: terms.title, range: NSRange(terms.title.startIndex..., in: terms.title), withTemplate: ""))
+        let artist = terms.artist.components(separatedBy: CharacterSet(charactersIn: ",&;")).first.map(tidy) ?? ""
+        return Terms(title: title.isEmpty ? terms.title : title, artist: artist.isEmpty ? terms.artist : artist, fromVideo: terms.fromVideo)
     }
 
     /// The share of a text's letters that are Latin, 0…1 (timestamps and punctuation ignored).

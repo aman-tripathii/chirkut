@@ -167,7 +167,7 @@ extension NotchState {
     var openContent: NotchLayout.Content {
         var content = NotchLayout.Content(tab: selectedTab, hasMedia: media != nil,
                                           hasLyrics: appearance.lyrics && lyrics != nil,
-                                          lyricsNoteOnly: lyrics?.status != .found,
+                                          lyricsNoteOnly: lyrics?.status != .found && lyrics?.status != .plain,
                                           hasBanner: banner != nil, hasNote: note != nil,
                                           homeEditing: homeEditing)
         guard selectedTab == .agents else { return content }

@@ -109,7 +109,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let todos = TodoStore()
     private let weather = WeatherStore()
     private let homeEditor = HomeEditor()
-    private let lyricsClient = LyricsClient()
+    private let lyricsClient = LyricsClient(cacheFolder: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+        .appendingPathComponent("app.chirkut.Chirkut/lyrics"))
     private let audioDevices = AudioDeviceMonitor()
     private(set) lazy var downloads = DownloadsWatcher(notch: notch)
     let prompterStore = PrompterStore()
@@ -727,6 +728,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     IslandLyrics.Line(text: line.text, start: line.start, end: line.end,
                                       words: line.words.map { IslandLyrics.Word(text: $0.text, start: $0.start, end: $0.end) })
                 }))
+            case .plain(let lines):
+                let shown = self.appearance.value.romanizeLyrics ? lines.map(SyncedLyrics.romanize) : lines
+                self.notch.setLyrics(IslandLyrics(title: track.title, status: .plain, lines: shown.map { .init(text: $0, start: 0, end: nil) }))
             case .unavailable:
                 self.notch.setLyrics(IslandLyrics(title: track.title, status: .notFound))
             case nil:

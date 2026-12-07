@@ -31,5 +31,5 @@ Every file that copies or adapts code from another project gets a row here and a
 
 | Service | Terms | Used for | What is sent |
 |---|---|---|---|
-| LRCLIB (lrclib.net) | Free public API | Lyrics | Title, artist, album, length |
+| LRCLIB (lrclib.net) | Free public API | Lyrics (timed ones are kept in this Mac's Caches folder) | Title, artist, album, length |
 | Open-Meteo (open-meteo.com) | Free for non-commercial use; data CC BY 4.0, credit link shown in the widget; commercial use needs a paid plan | Home weather | The typed city (geocoding), then its coordinates |

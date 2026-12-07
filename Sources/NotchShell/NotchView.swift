@@ -1388,12 +1388,12 @@ private struct MusicTab: View {
                         toggle(\.lyricsUnderNotch, "Lyrics on the closed notch", id: "music-lyric-line") {
                             Image(systemName: "quote.bubble").font(.island(14, weight: .semibold))
                         }
-                        LyricLines(lyrics: lyrics, media: media)
+                        if lyrics.status == .plain { PlainLyrics(lines: lyrics.lines.map(\.text)) } else { LyricLines(lyrics: lyrics, media: media) }
                         toggle(\.romanizeLyrics, "Lyrics in English letters", id: "music-english-letters") {
                             Text("Aa").font(.island(14, weight: .semibold))
                         }
                     }
-                    .frame(height: lyrics.status == .found ? 70 : 18)
+                    .frame(height: lyrics.status == .found || lyrics.status == .plain ? 70 : 18)
                         .padding(.top, 2)
                 }
             }
@@ -2178,6 +2178,26 @@ struct SweepText: View {
     }
 }
 
+/// Lyrics nobody has timed yet: the words to scroll through.
+private struct PlainLyrics: View {
+    let lines: [String]
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 5) {
+                Text("Not timed yet. Scroll to read.").font(.island(11)).foregroundStyle(.white.opacity(0.4))
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(line).font(.island(13, weight: .medium)).foregroundStyle(.white.opacity(0.8))
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.never)
+        .accessibilityIdentifier("music-plain-lyrics")
+    }
+}
+
 /// The Music tab's lyrics: the previous line, the one being sung with its sweep, the next; or
 /// what the lookup is doing ("Waiting for lyrics", "No lyrics for this song").
 private struct LyricLines: View {
@@ -2189,7 +2209,7 @@ private struct LyricLines: View {
             let time = media.position(at: context.date) ?? 0
             switch lyrics.status {
             case .loading: note("Waiting for lyrics…")
-            case .notFound: note("No lyrics for this song")
+            case .notFound, .plain: note("No lyrics for this song")
             case .found:
                 let index = lyrics.index(at: time)
                 VStack(spacing: 5) {

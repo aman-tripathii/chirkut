@@ -24,6 +24,8 @@ public struct IslandLyrics: Equatable, Sendable {
         /// Looking them up ("Waiting for lyric").
         case loading
         case found
+        /// The words without timing: the Music tab lists them, the closed island does not.
+        case plain
         /// None for this track ("Lyric not found").
         case notFound
     }
