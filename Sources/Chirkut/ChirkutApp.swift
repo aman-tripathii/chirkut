@@ -49,13 +49,15 @@ struct ChirkutApp: App {
                 get: { UserDefaults.standard.bool(forKey: AppDelegate.shortcutsKey) },
                 set: { UserDefaults.standard.set($0, forKey: AppDelegate.shortcutsKey); appDelegate.applyShortcuts() }
             ))
-            .help("⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open/close · ⌃⌥C chat · hold ⌃⌥V to talk · ⌃⌥1-4 pick · ⌃⌥Return main button · ⌃⌥M mute")
+            .help("⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open/close · ⌃⌥C chat · hold ⌃⌥V to talk · ⌃⌥1-4 pick · ⌃⌥Return main button · ⌃⌥M mute · ⌃⌥Q quiet")
             .accessibilityIdentifier("menu-shortcuts")
             Toggle("Sounds", isOn: Binding(
                 get: { appDelegate.attention.soundsEnabled },
                 set: { appDelegate.attention.soundsEnabled = $0 }
             ))
             .accessibilityIdentifier("menu-sounds")
+            Button(appDelegate.quiet.isQuiet ? "End quiet" : "Quiet for 1 hour") { appDelegate.toggleQuiet() }
+                .accessibilityIdentifier("menu-quiet")
             Divider()
             Button("Quit Chirkut") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
@@ -76,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let notch = NotchController()
     private let sessions = SessionStore()
+    let quiet = QuietMode()
     lazy var beatMeter = BeatMeter(notch: notch)
     lazy var attention = AttentionPresenter(notch: notch)
     let providers = ProviderSettings()
@@ -134,6 +137,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         // A model server left behind by a crash is stopped before anything else.
         LlamaServer.stopOrphan()
+        notch.isQuiet = { [quiet] in quiet.isQuiet }
+        focusTimer.isQuiet = { [quiet] in quiet.isQuiet }
         notch.start()
         claudeCode.refreshBinaryIfConnected()
         codex.refreshBinaryIfConnected()
@@ -423,7 +428,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
         chatStore.use(providers.makeProvider())
         chatStore.onVoiceAnswer = { [weak self] answer in
-            guard let self, self.voiceSettings.spokenReplies, self.attention.soundsEnabled, !self.voice.isListening else { return }
+            guard let self, self.voiceSettings.spokenReplies, self.attention.soundsEnabled, !self.quiet.isQuiet, !self.voice.isListening else { return }
             self.spokenReply.speak(answer)
         }
         chatStore.onInterrupt = { [spokenReply] in spokenReply.stop() }
@@ -580,6 +585,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func toggleQuiet() {
+        quiet.hours.toggle(at: .now)
+        if quiet.isQuiet { spokenReply.stop(); notch.dismissBanner() }
+        notch.flash(quiet.isQuiet ? "Quiet for 1 hour" : "Quiet is off")
+    }
+
     func toggleVoice() {
         if voice.isListening { finishVoice(send: true) } else { startVoice() }
     }
@@ -634,6 +645,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             .init(keyCode: HotKeys.Key.space) { [notch] in notch.toggleOpen() },
             .init(keyCode: HotKeys.Key.returnKey) { [notch] in notch.pressPrimary() },
+            .init(keyCode: HotKeys.Key.q) { [weak self] in self?.toggleQuiet() },
             .init(keyCode: HotKeys.Key.c) { [notch] in notch.toggleTyping(tab: .chat) },
             // Hold to talk, let go to send.
             .init(keyCode: HotKeys.Key.v, action: { [weak self] in self?.startVoice() },

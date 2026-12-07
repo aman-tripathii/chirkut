@@ -240,13 +240,14 @@ private struct GeneralPane: View {
                 ))
                 .help("After 2 minutes and again after 5, unless you are already in that app")
                 .accessibilityIdentifier("toggle-remind")
-                Text("Shortcuts: ⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open or close · ⌃⌥C type in Chat · hold ⌃⌥V to talk · ⌃⌥1 to 4 pick an answer · ⌃⌥Return main button · ⌃⌥M mute")
+                Text("Shortcuts: ⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open or close · ⌃⌥C type in Chat · hold ⌃⌥V to talk · ⌃⌥1 to 4 pick an answer · ⌃⌥Return main button · ⌃⌥M mute · ⌃⌥Q quiet")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(6)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        QuietSection(quiet: app.quiet, onToggle: { app.toggleQuiet() })
     }
 }
 

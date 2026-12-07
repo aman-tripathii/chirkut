@@ -68,6 +68,7 @@ final class HotKeys {
     enum Key {
         static let a = UInt32(kVK_ANSI_A)
         static let c = UInt32(kVK_ANSI_C)
+        static let q = UInt32(kVK_ANSI_Q)
         static let t = UInt32(kVK_ANSI_T)
         static let m = UInt32(kVK_ANSI_M)
         static let v = UInt32(kVK_ANSI_V)

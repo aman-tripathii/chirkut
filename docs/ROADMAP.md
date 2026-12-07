@@ -145,7 +145,8 @@ Batch B (next, by visibility):
 - [x] Context per session row: Claude's percentage from the status line (orange from 80%), or the
       tokens in use from the transcript for VS Code and Cursor sessions (window size unknown there)
 - [x] Unanswered-wait reminder: a chime and a peek at 2 and 5 minutes, unless you are in that app
-- [ ] Quiet hours; mute a session or folder
+- [x] Quiet: for an hour (⌃⌥Q) or on a daily schedule; no sounds, no message banners, no opening by itself
+- [ ] Mute a session or folder
 - [ ] Sessions started with `--dangerously-skip-permissions` pass through without a card
 
 Batch C:

@@ -11,6 +11,7 @@ struct RestingTests {
         let controller = NotchController()
         var appearance = IslandAppearance()
         appearance.resting = choice
+        appearance.lyricPlace = .under
         controller.state.appearance = appearance
         if agents { controller.setItems([IslandItem(id: "a", title: "a", detail: nil, status: .working, since: Date())]) }
         if music { controller.setMedia(IslandMedia(title: "Song", subtitle: "A", isPlaying: true, appBundleID: nil)) }

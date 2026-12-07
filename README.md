@@ -43,6 +43,7 @@ testers are signed with a free Apple Development certificate, so they are not no
 **Notifications**
 - Message banners (off by default): WhatsApp, Messages and other notifications shown in the
   notch with Open, and Reply where the app offers it.
+- Quiet for an hour (⌃⌥Q) or every night: no sounds, no message banners, nothing opens by itself.
 - Charging, downloads and other short live activities beside the notch.
 
 **Make it yours**

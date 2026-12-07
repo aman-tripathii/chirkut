@@ -168,7 +168,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     public var lyrics = true
     /// Show the current lyric line on the closed island while music plays (`lyricPlace` says where).
     public var lyricsUnderNotch = true
-    public var lyricPlace: LyricPlace = .under
+    public var lyricPlace: LyricPlace = .beside
     /// Show lyrics in other scripts (Devanagari, Gurmukhi...) in Latin letters, converted on this Mac.
     public var romanizeLyrics = true
     /// Animate the level meter beside the resting notch (up to 10% CPU while music plays).

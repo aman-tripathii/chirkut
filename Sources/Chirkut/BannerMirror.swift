@@ -37,7 +37,7 @@ final class BannerMirror {
     }
 
     private func show(_ banner: SystemBanner) {
-        guard filter.allows(banner) else { return }
+        guard filter.allows(banner), !notch.isQuiet() else { return }
         let id = Self.prefix + banner.id
         shown = [id: banner]
         var actions: [IslandBanner.Action] = [.init(id: Self.openAction, label: "Open")]

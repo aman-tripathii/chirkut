@@ -142,6 +142,8 @@ final class FocusTimer {
     /// The minutes when a ruler drag began.
     @ObservationIgnored var dragStart: Int?
 
+    @ObservationIgnored var isQuiet: () -> Bool = { false }
+
     init() {
         UserDefaults.standard.register(defaults: [Self.soundKey: true])
         soundOn = UserDefaults.standard.bool(forKey: Self.soundKey)
@@ -201,7 +203,7 @@ final class FocusTimer {
             self.endsAt = nil
             self.pausedLeft = nil
             self.mode = finished == .focus ? .rest : .focus
-            if self.soundOn { NSSound(named: NSSound.Name("Glass"))?.play() }
+            if self.soundOn, !self.isQuiet() { NSSound(named: NSSound.Name("Glass"))?.play() }
             self.onFinish?(finished)
         }
     }

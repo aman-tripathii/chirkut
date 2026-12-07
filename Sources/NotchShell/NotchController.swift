@@ -291,7 +291,7 @@ public final class NotchController {
     /// Shows a short note at the top of the island for a few seconds, peeking it open.
     public func flash(_ text: String, for duration: Duration = .seconds(3)) {
         state.note = text
-        peek(for: duration)
+        peek(for: duration, asked: true)
         noteTask?.cancel()
         noteTask = Task { [weak self] in
             try? await Task.sleep(for: duration)
@@ -332,7 +332,7 @@ public final class NotchController {
             (selections.indices.contains(index) ? selections[index].isEmpty : true) && (custom[index] ?? "").isEmpty
         } ?? 0
         guard prompt.choices[group].options.indices.contains(number - 1) else { return false }
-        peek(for: .seconds(8))
+        peek(for: .seconds(8), asked: true)
         pick(promptID: prompt.id, group: group, option: number - 1)
         return true
     }
@@ -747,7 +747,9 @@ public final class NotchController {
     /// Opens the island briefly (for example when a session finishes), then lets it rest again.
     /// A newer peek extends the current one.
     /// `panel`: the user asked for it (a shortcut), so it opens as the full panel, never a banner.
-    public func peek(for duration: Duration = .seconds(3), panel: Bool = false) {
+    /// `asked`: an answer to something the user just did, so it shows even while quiet.
+    public func peek(for duration: Duration = .seconds(3), panel: Bool = false, asked: Bool = false) {
+        guard panel || asked || !isQuiet() else { return }
         let seconds = Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
         peekUntil = Date().addingTimeInterval(seconds)
         peekShowsPanel = panel || (peekShowsPanel && state.mode == .expanded)
@@ -761,6 +763,9 @@ public final class NotchController {
             self?.refreshMode()
         }
     }
+
+    /// While true the island never opens by itself.
+    public var isQuiet: () -> Bool = { false }
 
     /// The current peek was asked for by the user and shows the full panel.
     private var peekShowsPanel = false
@@ -1007,9 +1012,13 @@ public final class NotchController {
     private var positionTask: Task<Void, Never>?
 
     /// macOS sometimes leaves the island lower than where Chirkut put it, by the menu bar's height
-    /// (seen 2026-12-07 on macOS 27.3 around fullscreen apps), and sends no event for it. So the
-    /// window server is asked where the window really is every 3 s: one small query.
+    /// (logged 2026-12-07 on macOS 27.3: the panel's own frame had moved). A move is undone at once;
+    /// in case one comes without an event, the window server is also asked where the window really
+    /// is every 3 s: one small query.
     private func watchPosition() {
+        keyObservers.append(NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.moved() }
+        })
         positionTask = Task { [weak self] in
             var misplaced = 0
             while !Task.isCancelled {
@@ -1020,6 +1029,17 @@ public final class NotchController {
                 if misplaced >= 2 { self.putBack(attempt: misplaced - 1) }
             }
         }
+    }
+
+    private var lastFix = Date.distantPast
+
+    /// At most twice a second, so nothing that insists on the move can start a fight; the 3 s check
+    /// still follows up.
+    private func moved() {
+        guard !state.fullscreen, let panel, let target = currentFrame(), abs(panel.frame.maxY - target.maxY) > 1,
+              Date().timeIntervalSince(lastFix) > 0.5 else { return }
+        lastFix = Date()
+        Task { [weak self] in self?.putBack(attempt: 1) }
     }
 
     /// How far below its place the window really is; nil when it is right, or over a fullscreen app,

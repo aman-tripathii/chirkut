@@ -30,6 +30,10 @@ final class NotchPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    /// The island belongs over the menu bar, so macOS's rule that keeps windows below it must never
+    /// apply. It was seen applied to this panel (2026-12-07, macOS 27.3) with no clear trigger.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
     /// Escape that no field handled (e.g. the chat box): the controller hands the keyboard back.
     var onEscape: (() -> Void)?
 

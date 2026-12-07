@@ -23,6 +23,9 @@ Reset to defaults. If you use Claude Code, press Update in Settings > Coding age
 Chirkut lives in the notch at the top of your screen and as a bird icon in the menu bar.
 Move the pointer over the notch to open it.
 
+Song lyrics show beside the notch. If they cover your menu bar icons, choose Under in
+Settings > General. Sharing your screen? Press Control-Option-Q for an hour of quiet.
+
 PERMISSIONS (macOS asks the first time each one is needed)
 - Calendar: to show your meetings. Read only.
 - Accessibility: to show message banners in the notch (off until you turn it on) and to use

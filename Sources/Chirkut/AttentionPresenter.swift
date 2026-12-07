@@ -76,7 +76,7 @@ final class AttentionPresenter {
     func meetingSoon() { play("Submarine") }
 
     private func play(_ name: String) {
-        guard soundsEnabled, Date().timeIntervalSince(lastSound) > Self.soundCooldown else { return }
+        guard soundsEnabled, !notch.isQuiet(), Date().timeIntervalSince(lastSound) > Self.soundCooldown else { return }
         lastSound = .now
         NSSound(named: NSSound.Name(name))?.play()
     }

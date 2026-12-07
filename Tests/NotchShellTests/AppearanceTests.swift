@@ -10,7 +10,7 @@ struct AppearanceTests {
     @Test("Defaults are the owner's setup; what needs a permission or much CPU stays off")
     func defaults() {
         let value = IslandAppearance()
-        #expect(value.textOffset == -2 && value.closedWidth == 0 && value.resting == .both && value.romanizeLyrics)
+        #expect(value.textOffset == -2 && value.closedWidth == 0 && value.resting == .both && value.romanizeLyrics && value.lyricPlace == .beside)
         #expect(value.homeWidgets == [.music, .system, .agent])
         #expect(!value.beatMeter && !value.downloads && !value.animatedMeter)
         #expect(value.accent == .teal && value.theme == .glass && value.width == .standard)

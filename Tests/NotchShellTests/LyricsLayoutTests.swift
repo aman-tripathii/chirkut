@@ -47,6 +47,7 @@ struct LyricsLayoutTests {
     @Test("The strip shows only while music plays with lyrics and nothing else needs the notch")
     func strip() {
         let controller = NotchController()
+        controller.state.appearance.lyricPlace = .under
         controller.setMedia(IslandMedia(title: "Song", subtitle: "A", isPlaying: true, appBundleID: nil))
         controller.setLyrics(lyrics)
         #expect(controller.state.showsLyricStrip)
