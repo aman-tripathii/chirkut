@@ -519,6 +519,8 @@ public final class NotchController {
         state.visibleTabs = IslandTab.allCases.filter { !$0.canHide || !hidden.contains($0.rawValue) }
         if let saved = UserDefaults.standard.string(forKey: Self.tabKey), let tab = IslandTab(rawValue: saved) {
             state.selectedTab = tab
+        } else if state.visibleTabs.contains(.home) {
+            state.selectedTab = .home // the first launch
         }
         layout()
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {

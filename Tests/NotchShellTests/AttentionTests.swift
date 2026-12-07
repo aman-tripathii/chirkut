@@ -34,4 +34,12 @@ struct AttentionTests {
         #expect(attention.finished.map(\.id) == ["a"])
         #expect(attention.needsYou.map(\.id) == ["b"])
     }
+
+    @Test("A failure is news once, and shows over work in progress but under a question")
+    func failed() {
+        #expect(Attention.between([item("a", .working)], [item("a", .failed)]).failed.map(\.id) == ["a"])
+        #expect(Attention.between([item("a", .failed)], [item("a", .failed)]).isEmpty)
+        #expect([item("a", .working), item("b", .failed)].headlineStatus == .failed)
+        #expect([item("a", .needsYou), item("b", .failed)].headlineStatus == .needsYou)
+    }
 }

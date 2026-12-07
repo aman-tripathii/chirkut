@@ -575,7 +575,7 @@ private struct HomeAgent: View {
     let items: [IslandItem]
 
     private var item: IslandItem? {
-        items.first { $0.status == .needsYou } ?? items.first { $0.status == .working } ?? items.first
+        items.first { $0.status == .needsYou } ?? items.first { $0.status == .failed } ?? items.first { $0.status == .working } ?? items.first
     }
 
     var body: some View {
@@ -598,7 +598,7 @@ private struct HomeAgent: View {
                     Text(label(item.status)).font(.island(12, weight: .medium)).foregroundStyle(color(item.status))
                 }
                 Spacer(minLength: 0)
-                if let step = item.steps.last ?? item.detail {
+                if let step = (item.status == .failed ? nil : item.steps.last) ?? item.detail {
                     HStack(spacing: 6) {
                         Image(systemName: item.status == .done ? "checkmark" : "square.and.pencil").font(.island(11, weight: .semibold))
                             .foregroundStyle(Color.agentAccent)
@@ -625,6 +625,7 @@ private struct HomeAgent: View {
         case .needsYou: "Needs you"
         case .working: "Working on your task"
         case .done: "Done"
+        case .failed: "Stopped by an error"
         case .idle: "Waiting for your prompt"
         }
     }
@@ -634,6 +635,7 @@ private struct HomeAgent: View {
         case .needsYou: .orange
         case .working: Color.agentAccent
         case .done: .green
+        case .failed: .red
         case .idle: .white.opacity(0.55)
         }
     }

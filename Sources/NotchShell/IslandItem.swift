@@ -8,6 +8,8 @@ public struct IslandItem: Identifiable, Equatable, Sendable {
         case working
         case idle
         case done
+        /// An error ended its turn.
+        case failed
     }
 
     public let id: String
@@ -81,6 +83,7 @@ extension Array where Element == IslandItem {
     /// The status the compact island shows: the most urgent one present.
     public var headlineStatus: IslandItem.Status? {
         if contains(where: { $0.status == .needsYou }) { return .needsYou }
+        if contains(where: { $0.status == .failed }) { return .failed }
         if contains(where: { $0.status == .working }) { return .working }
         if contains(where: { $0.status == .done }) { return .done }
         return isEmpty ? nil : .idle

@@ -15,21 +15,31 @@ public struct AgentSession: Equatable, Sendable, Identifiable {
         case needsInput(String?)
         /// Finished its turn.
         case done
+        /// An error ended its turn; the reason in plain words.
+        case failed(String)
 
         public var needsUser: Bool {
             switch self {
             case .needsApproval, .needsAnswer, .needsInput: true
-            case .idle, .working, .done: false
+            case .idle, .working, .done, .failed: false
             }
         }
 
-        /// Sort rank: what needs the user first, then work in progress.
+        var isOver: Bool {
+            switch self {
+            case .done, .failed: true
+            default: false
+            }
+        }
+
+        /// Sort rank: what needs the user first, then failures, then work in progress.
         var rank: Int {
             switch self {
             case .needsApproval, .needsAnswer, .needsInput: 0
-            case .working: 1
-            case .idle: 2
-            case .done: 3
+            case .failed: 1
+            case .working: 2
+            case .idle: 3
+            case .done: 4
             }
         }
     }
@@ -217,7 +227,7 @@ public struct SessionTracker: Equatable, Sendable {
         sessions = sessions.filter { _, session in
             if let pid = session.origin?.agentPID, !isAlive(pid) { return false }
             if now.timeIntervalSince(session.lastActivity) > Self.silenceLifetime { return false }
-            if session.state == .done, now.timeIntervalSince(session.stateSince) > Self.doneLifetime {
+            if session.state.isOver, now.timeIntervalSince(session.stateSince) > Self.doneLifetime {
                 return false
             }
             return true
@@ -230,6 +240,21 @@ public struct SessionTracker: Equatable, Sendable {
             if lhs.state.rank != rhs.state.rank { return lhs.state.rank < rhs.state.rank }
             if lhs.lastActivity != rhs.lastActivity { return lhs.lastActivity > rhs.lastActivity }
             return lhs.id < rhs.id
+        }
+    }
+
+    /// Claude Code's `StopFailure` error types (code.claude.com/docs/en/hooks) in plain words.
+    static func failureReason(_ error: String?) -> String {
+        switch error {
+        case "rate_limit": "Rate or usage limit reached"
+        case "authentication_failed", "oauth_org_not_allowed": "Sign in to Claude again"
+        case "billing_error", "account_on_hold": "Billing problem on the account"
+        case "model_not_found": "The model is not available"
+        case "max_output_tokens": "The answer was too long"
+        case "invalid_request": "Claude rejected the request"
+        case "cloud_credential_error": "Cloud credentials failed"
+        case "server_error": "Claude's servers had a problem"
+        default: "Stopped by an error"
         }
     }
 
@@ -262,6 +287,8 @@ public struct SessionTracker: Equatable, Sendable {
             }
         case "Stop":
             return .done
+        case "StopFailure":
+            return .failed(failureReason(event.error?.stringValue))
         default:
             // SessionStart (new sessions start idle) and anything unknown: no state change.
             return nil

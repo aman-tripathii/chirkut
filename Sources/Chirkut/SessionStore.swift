@@ -153,6 +153,9 @@ final class SessionStore {
         case .needsInput(let message):
             status = .needsYou
             state = message ?? "Needs your input"
+        case .failed(let reason):
+            status = .failed
+            state = reason
         case .done:
             status = .done
             state = "Done"

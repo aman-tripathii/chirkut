@@ -228,7 +228,7 @@ extension NotchState {
     /// latest finish, while nothing else is working or waiting and no other view is open.
     public var doneFocus: IslandItem? {
         guard prompts.isEmpty, !launcherOpen, diffItemID == nil,
-              !items.contains(where: { $0.status == .working || $0.status == .needsYou }) else { return nil }
+              !items.contains(where: { [.working, .needsYou, .failed].contains($0.status) }) else { return nil }
         return latestDone
     }
 

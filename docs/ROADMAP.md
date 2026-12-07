@@ -138,7 +138,8 @@ Batch B (next, by visibility):
       Menu toggle. Session switching left out: rows are one click away
 - [x] Island feel, part 1: cards peek open on arrival (8 s), a countdown bar shows the time left,
       a thin tinted edge marks the kind (orange approval, cyan question / plan), spring motion
-- [ ] Island feel, part 2: error state (red) from StopFailure, fold timing review
+- [x] Error state (red) from StopFailure: the reason in plain words, a low chime and a banner
+- [ ] Live check: a session that hits its usage limit
 - [x] Hook update detection: the menu shows "Update Claude Code connection" whenever installed
       hooks are partial (done in 1.7 / 1.11)
 - [x] Context per session row: Claude's percentage from the status line (orange from 80%), or the
@@ -250,7 +251,7 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
 - [x] Click or drag the Music tab's bar to move the song (AppleScript, or the system record)
 - [x] Level bars that follow the real sound (per-app Core Audio tap, off by default): about 2.5% CPU
       on made-up audio, against up to 10% for the animated symbol
-- [ ] Live check: the bars with real music, the permission prompt and any recording indicator
+- [x] Live: with real music, notch closed and the lyric line on, 11.6% CPU against about 10.5% without
 - [ ] Live check: seek in Spotify, Music and a browser tab
 - [ ] Lyric line under the notch at lower CPU without changing how it looks
 

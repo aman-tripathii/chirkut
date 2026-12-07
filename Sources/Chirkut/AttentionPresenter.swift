@@ -35,13 +35,17 @@ final class AttentionPresenter {
         let unseenFinishes = attention.finished.filter { !isFrontmost($0.id) }
         if !attention.needsYou.isEmpty {
             play("Glass")
+        } else if !attention.failed.isEmpty {
+            play("Basso")
         } else if !unseenFinishes.isEmpty {
             play("Pop")
         }
         // A finish you did not see gets a banner (Open, Reply); one you watched happen only peeks.
         // A meeting banner is never pushed aside by a finish.
         let meetingShowing = notch.state.banner.map { $0.finishedItemID == nil } ?? false
-        if !unseenFinishes.isEmpty, !meetingShowing,
+        if let failed = attention.failed.first, !meetingShowing {
+            notch.showBanner(.failed(failed, until: Date().addingTimeInterval(Self.finishBannerLife)), peek: .seconds(6))
+        } else if !unseenFinishes.isEmpty, !meetingShowing,
            let banner = IslandBanner.finished(unseenFinishes, until: Date().addingTimeInterval(Self.finishBannerLife)) {
             notch.showBanner(banner, peek: .seconds(5))
         } else if !attention.finished.isEmpty {

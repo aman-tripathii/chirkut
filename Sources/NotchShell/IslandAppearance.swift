@@ -2,6 +2,9 @@ import SwiftUI
 
 /// How the island looks, set in Settings › Appearance. Stored as JSON in UserDefaults; every field
 /// has a default, so a stored value from an older build still decodes.
+///
+/// The defaults are the owner's own setup (2026-12-07). Anything that asks for a macOS permission
+/// (`beatMeter`, `downloads`) or costs a lot of CPU (`animatedMeter`) stays off until chosen.
 public struct IslandAppearance: Codable, Hashable, Sendable {
     public enum Accent: String, Codable, CaseIterable, Identifiable, Sendable {
         case orange, amber, green, teal, blue, pink, graphite
@@ -89,7 +92,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         public var id: String { rawValue }
         /// Home shows at most this many side by side (wider would not fit a laptop screen).
         public static let maxShown = 4
-        public static let defaults: [HomeWidget] = [.music, .system, .timer, .todos]
+        public static let defaults: [HomeWidget] = [.music, .system, .agent]
         /// The strip at Home's right edge that holds the widget edit button.
         public static let editGutter: CGFloat = 30
         public var title: String {
@@ -136,15 +139,15 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         public var title: String { rawValue.capitalized }
     }
 
-    /// Points added to every text size in the island (−3…+3). Default −1.
-    public var textOffset: Double = -1
-    public var accent: Accent = .orange
+    /// Points added to every text size in the island (−3…+3).
+    public var textOffset: Double = -2
+    public var accent: Accent = .teal
     public var theme: Theme = .glass
     /// How much of the wallpaper shows through the lower half of the glass, 0…1.
     public var glassClarity: Double = 0.5
     public var width: Width = .standard
     /// How far the closed island reaches past the notch, 0 (snug) … 1 (wide).
-    public var closedWidth: Double = 0.25
+    public var closedWidth: Double = 0
     /// The bottom corners' roundness, 16…40 pt.
     public var cornerRadius: Double = 32
     public var tabLabels = true
@@ -157,7 +160,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     /// Show the current lyric line under the notch while music plays and no agent needs the space.
     public var lyricsUnderNotch = true
     /// Show lyrics in other scripts (Devanagari, Gurmukhi...) in Latin letters, converted on this Mac.
-    public var romanizeLyrics = false
+    public var romanizeLyrics = true
     /// Animate the level meter beside the resting notch (up to 10% CPU while music plays).
     public var animatedMeter = false
     /// The level meters follow the playing app's real sound (needs System Audio Recording).
@@ -169,7 +172,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     /// Browser downloads on the resting island (asks for Downloads folder access).
     public var downloads = false
     public var homeWidgets: [HomeWidget] = HomeWidget.defaults
-    public var resting: Resting = .automatic
+    public var resting: Resting = .both
 
     public init() {}
 

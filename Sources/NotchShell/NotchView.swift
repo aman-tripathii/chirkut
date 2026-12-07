@@ -209,12 +209,12 @@ struct NotchView: View {
             }
         } else if let banner = state.banner {
             PeekRow(iconBundleID: banner.iconBundleID, symbol: banner.symbol,
-                    badge: banner.finishedItemID != nil ? .done : nil,
+                    badge: banner.tint == .failed ? .failed : banner.finishedItemID != nil ? .done : nil,
                     title: banner.title, subtitle: banner.subtitle, monospacedSubtitle: false,
                     eyebrow: banner.eyebrow, plainIcon: banner.ring != nil || banner.eyebrow != nil) {
                 if let ring = banner.ring {
                     LevelRing(value: ring)
-                } else if banner.finishedItemID != nil {
+                } else if banner.finishedItemID != nil, banner.tint != .failed {
                     Image(systemName: "checkmark")
                         .font(.island(14, weight: .bold)).foregroundStyle(.green)
                         .frame(width: 36, height: 36)
@@ -1209,6 +1209,7 @@ private struct BannerRow: View {
         case .neutral: .white.opacity(0.7)
         case .soon: .orange
         case .now, .done: .green
+        case .failed: .red
         }
     }
 
@@ -1944,6 +1945,7 @@ struct StatusDot: View {
         case .working: .blue
         case .idle: .gray
         case .done: .green
+        case .failed: .red
         }
     }
 
@@ -1999,6 +2001,11 @@ private struct CompactGlyph: View {
                 .font(.island(13, weight: .semibold))
                 .foregroundStyle(.green)
                 .accessibilityLabel("Done")
+        case .failed:
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.island(12, weight: .semibold))
+                .foregroundStyle(.red)
+                .accessibilityLabel("Stopped by an error")
         case .idle:
             Circle().fill(.gray).frame(width: 7, height: 7).accessibilityLabel("Idle")
         }
@@ -2084,10 +2091,10 @@ private struct PeekRow<Trailing: View>: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 if let badge {
-                    Image(systemName: badge == .done ? "checkmark" : "hand.raised.fill")
-                        .font(.island(8, weight: .heavy)).foregroundStyle(badge == .done ? .white : .orange)
+                    Image(systemName: badge == .done ? "checkmark" : badge == .failed ? "exclamationmark" : "hand.raised.fill")
+                        .font(.island(8, weight: .heavy)).foregroundStyle(badge == .needsYou ? .orange : .white)
                         .frame(width: 17, height: 17)
-                        .background(Circle().fill(badge == .done ? Color.green : Color.black))
+                        .background(Circle().fill(badge == .done ? Color.green : badge == .failed ? .red : .black))
                         .overlay(Circle().strokeBorder(.black, lineWidth: 2))
                         .offset(x: 4, y: 4)
                 }

@@ -27,6 +27,9 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
 
     // Stop.
     public let lastAssistantMessage: String?
+    /// StopFailure: the error type ("rate_limit"). Any JSON, so another agent's `error` object never
+    /// breaks decoding.
+    public let error: JSONValue?
 
     // UserPromptSubmit and SessionStart.
     public let prompt: String?
@@ -58,6 +61,7 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         case notificationType = "notification_type"
         case prompt
         case lastAssistantMessage = "last_assistant_message"
+        case error
         case sessionTitle = "session_title"
         case status
         case agentName = "chirkut_agent"
@@ -77,6 +81,7 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         notificationType: String? = nil,
         prompt: String? = nil,
         lastAssistantMessage: String? = nil,
+        error: JSONValue? = nil,
         sessionTitle: String? = nil,
         status: JSONValue? = nil,
         agentName: String? = nil,
@@ -85,6 +90,7 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         self.agentName = agentName
         self.prompt = prompt
         self.lastAssistantMessage = lastAssistantMessage
+        self.error = error
         self.sessionTitle = sessionTitle
         self.status = status
         self.origin = origin

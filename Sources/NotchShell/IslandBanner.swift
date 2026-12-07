@@ -11,6 +11,8 @@ public struct IslandBanner: Identifiable, Equatable, Sendable {
         case now
         /// Something finished (green, like the done dot).
         case done
+        /// Something went wrong (red).
+        case failed
     }
 
     public struct Action: Equatable, Sendable {
@@ -86,6 +88,17 @@ extension IslandBanner {
             subtitle: first.answer ?? "Ready for your next prompt",
             tint: .done, actions: actions, until: until, iconBundleID: first.iconBundleID
         )
+    }
+
+    /// "Sakama stopped" with the reason, Open and (when typing works) Reply.
+    public static func failed(_ item: IslandItem, until: Date) -> IslandBanner {
+        var actions: [Action] = [.init(id: openAction, label: "Open", isPrimary: !item.canReply)]
+        if item.canReply {
+            actions.append(.init(id: replyAction, label: "Reply", symbol: "arrowshape.turn.up.left.fill", isPrimary: true))
+        }
+        return IslandBanner(id: finishedPrefix + item.id, symbol: "exclamationmark.triangle.fill", title: "\(item.title) stopped",
+                            subtitle: item.detail ?? "Stopped by an error", tint: .failed, actions: actions, until: until,
+                            iconBundleID: item.iconBundleID)
     }
 
     /// The session a finish banner is about, or nil for other banners.

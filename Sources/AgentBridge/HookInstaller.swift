@@ -37,6 +37,8 @@ public struct HookInstaller: Sendable {
         Registration(event: "PostToolUse", matcher: "*", timeout: 10),
         Registration(event: "Notification", matcher: nil, timeout: 10),
         Registration(event: "Stop", matcher: nil, timeout: 10),
+        // Instead of Stop when an API error ends the turn; without it the session looks busy forever.
+        Registration(event: "StopFailure", matcher: nil, timeout: 10),
         Registration(event: "SessionStart", matcher: nil, timeout: 10),
         Registration(event: "SessionEnd", matcher: nil, timeout: 5),
     ]

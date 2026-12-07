@@ -52,6 +52,7 @@ struct LyricsLayoutTests {
         #expect(controller.state.showsLyricStrip)
         let tall = controller.state.islandSize
         #expect(tall.height == NotchGeometry.pillSize.height + NotchLayout.lyricStripHeight)
+        controller.state.appearance.resting = .automatic
         controller.setItems([IslandItem(id: "a", title: "a", detail: nil, status: .working, since: Date())])
         #expect(!controller.state.showsLyricStrip, "an agent takes the space")
         controller.setItems([])

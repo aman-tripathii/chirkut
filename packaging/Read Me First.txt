@@ -17,6 +17,8 @@ INSTALL
 UPDATING
 Quit Chirkut, then drag the new version into Applications and replace the old one. Your
 permissions stay; you may need to press Open Anyway once more.
+If you changed the look before, yours is kept. For the new one: Settings > Appearance >
+Reset to defaults. If you use Claude Code, press Update in Settings > Coding agents.
 
 Chirkut lives in the notch at the top of your screen and as a bird icon in the menu bar.
 Move the pointer over the notch to open it.

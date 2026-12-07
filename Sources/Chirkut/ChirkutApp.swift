@@ -382,6 +382,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     if let banner = IslandBanner.finished([demo], until: Date().addingTimeInterval(20)) {
                         self.notch.showBanner(banner, peek: .seconds(8))
                     }
+                case "failed":
+                    let item = IslandItem(id: "demo", title: "Claude", detail: "Rate or usage limit reached", status: .failed, since: Date(),
+                                          iconBundleID: "com.apple.Terminal", canReply: true)
+                    self.notch.setItems([item])
+                    self.notch.showBanner(.failed(item, until: Date().addingTimeInterval(20)), peek: .seconds(6))
                 case "done": self.notch.setItems([demo]); self.notch.selectTab(.agents); self.notch.toggleOpen()
                 case "home-edit":
                     self.notch.selectTab(.home); self.notch.toggleOpen()
