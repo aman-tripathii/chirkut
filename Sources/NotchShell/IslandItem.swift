@@ -20,6 +20,8 @@ public struct IslandItem: Identifiable, Equatable, Sendable {
     public let since: Date
     /// A short figure shown before the timer, e.g. a cost.
     public let trailing: String?
+    /// What its running helpers are doing ("Explore · Read Auth.swift").
+    public let helpers: [String]
     /// How full the session's context is ("62%" or "272k"), and whether it is nearly full.
     public let context: String?
     public let contextHigh: Bool
@@ -38,12 +40,18 @@ public struct IslandItem: Identifiable, Equatable, Sendable {
     /// Whether the island may type /compact into it (idle or done, in a terminal).
     public let canCompact: Bool
 
+    /// The helper lines shown under its row: three, or two and "and N more".
+    var helperLines: [String] {
+        helpers.count <= 3 ? helpers : Array(helpers.prefix(2)) + ["and \(helpers.count - 2) more"]
+    }
+
     public init(
         id: String, title: String, detail: String?, status: Status, since: Date, trailing: String? = nil,
         iconBundleID: String? = nil, canReply: Bool = false, diff: IslandDiff? = nil, steps: [String] = [],
         answer: String? = nil, canStop: Bool = false, canCompact: Bool = false,
-        context: String? = nil, contextHigh: Bool = false
+        context: String? = nil, contextHigh: Bool = false, helpers: [String] = []
     ) {
+        self.helpers = helpers
         self.context = context
         self.contextHigh = contextHigh
         self.answer = answer

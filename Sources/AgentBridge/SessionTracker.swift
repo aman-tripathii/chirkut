@@ -44,6 +44,14 @@ public struct AgentSession: Equatable, Sendable, Identifiable {
         }
     }
 
+    /// A helper Claude started inside the session.
+    public struct Subagent: Equatable, Sendable, Identifiable {
+        public let id: String
+        public let type: String
+        public var lastStep: String?
+        public var lastActivity: Date
+    }
+
     public let id: String
     public var cwd: String?
     public var state: State
@@ -69,6 +77,8 @@ public struct AgentSession: Equatable, Sendable, Identifiable {
     public var lastDiff: LineDiff?
     /// What it did this turn, oldest first, at most `SessionTracker.maxSteps`.
     public var steps: [String] = []
+    /// Running helpers, oldest first.
+    public var subagents: [Subagent] = []
     /// From the status line: Claude Code's cost figure at list price, context fill, model.
     public var costUSD: Double?
     public var contextPercent: Double?
@@ -118,6 +128,9 @@ public struct SessionTracker: Equatable, Sendable {
         ratesUpdatedAt = (self.fiveHour ?? self.sevenDay) == nil ? nil : updatedAt
     }
 
+    /// A helper silent for this long is dropped: one stopped with Escape sends no SubagentStop.
+    static let subagentSilence: TimeInterval = 10 * 60
+
     static let promptLength = 60
     public static let maxSteps = 8
 
@@ -154,7 +167,12 @@ public struct SessionTracker: Equatable, Sendable {
             session.steps = []
         }
         if event.hookEventName == "PostToolUse" {
-            if let step = StepDescriber.describe(toolName: event.toolName, input: event.toolInput) {
+            let step = StepDescriber.describe(toolName: event.toolName, input: event.toolInput)
+            if let helper = session.subagents.firstIndex(where: { $0.id == event.subagentID }) {
+                // A helper's step belongs to the helper, not to the session's own list.
+                session.subagents[helper].lastActivity = now
+                if let step { session.subagents[helper].lastStep = step }
+            } else if let step {
                 session.lastStep = step
                 session.steps.append(step)
                 if session.steps.count > Self.maxSteps { session.steps.removeFirst(session.steps.count - Self.maxSteps) }
@@ -163,6 +181,14 @@ public struct SessionTracker: Equatable, Sendable {
                 session.lastDiff = diff
             }
         }
+        if let id = event.subagentID {
+            if event.hookEventName == "SubagentStart", !session.subagents.contains(where: { $0.id == id }) {
+                session.subagents.append(.init(id: id, type: event.subagentType ?? "", lastStep: nil, lastActivity: now))
+            } else if event.hookEventName == "SubagentStop" {
+                session.subagents.removeAll { $0.id == id }
+            }
+        }
+        session.subagents.removeAll { now.timeIntervalSince($0.lastActivity) > Self.subagentSilence }
         if event.hookEventName == "Stop", let message = event.lastAssistantMessage {
             session.lastAnswer = Self.shorten(message)
         }
@@ -224,6 +250,9 @@ public struct SessionTracker: Equatable, Sendable {
     ) {
         if let window = fiveHour, window.resetsAt <= now { fiveHour = nil }
         if let window = sevenDay, window.resetsAt <= now { sevenDay = nil }
+        for id in sessions.keys {
+            sessions[id]?.subagents.removeAll { now.timeIntervalSince($0.lastActivity) > Self.subagentSilence }
+        }
         sessions = sessions.filter { _, session in
             if let pid = session.origin?.agentPID, !isAlive(pid) { return false }
             if now.timeIntervalSince(session.lastActivity) > Self.silenceLifetime { return false }

@@ -416,6 +416,7 @@ struct NotchView: View {
                     ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onDiff: onItemDiff, onHover: onItemHover,
                             compactArmed: state.compactArmedID == item.id, onStop: onItemStop, onCompact: onItemCompact)
                         .frame(height: NotchController.rowHeight)
+                    HelperLines(lines: item.helperLines)
                     if state.replyingItemID == item.id {
                         replyComposer(for: item)
                     } else if item.id == firstWorkingID, !item.steps.isEmpty {
@@ -739,6 +740,25 @@ private struct SessionColumn: View {
             }
         }
         .accessibilityIdentifier("session-column")
+    }
+}
+
+/// Claude's helpers inside a session, one line each, under its row.
+private struct HelperLines: View {
+    let lines: [String]
+
+    var body: some View {
+        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+            HStack(spacing: 7) {
+                Image(systemName: "arrow.turn.down.right").font(.island(9, weight: .semibold)).foregroundStyle(.white.opacity(0.35))
+                Text(line).font(.island(11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 42)
+            .frame(height: 19)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("notch-helper")
+        }
     }
 }
 

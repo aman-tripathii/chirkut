@@ -197,7 +197,7 @@ extension NotchState {
         } else {
             let visible = items.prefix(NotchController.maxVisibleRows)
             let working = visible.first { $0.status == .working }
-            let stepLines = working.map { min($0.steps.count, 4) } ?? 0
+            let stepLines = (working.map { min($0.steps.count, 4) } ?? 0) + visible.reduce(0) { $0 + $1.helperLines.count }
             var doneLines = 0
             if let done = latestDone, visible.contains(where: { $0.id == done.id }) {
                 doneLines = min(done.steps.count, 3) + 1

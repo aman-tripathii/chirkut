@@ -21,6 +21,11 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
     /// PermissionRequest only: the rules Claude Code would save for "always allow".
     public let permissionSuggestions: JSONValue?
 
+    /// Set when the event comes from inside a subagent (and on SubagentStart / SubagentStop).
+    public let subagentID: String?
+    /// "Explore", "general-purpose", or a custom agent's name.
+    public let subagentType: String?
+
     // Notification.
     public let message: String?
     public let notificationType: String?
@@ -57,6 +62,8 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         case toolInput = "tool_input"
         case toolUseID = "tool_use_id"
         case permissionSuggestions = "permission_suggestions"
+        case subagentID = "agent_id"
+        case subagentType = "agent_type"
         case message
         case notificationType = "notification_type"
         case prompt
@@ -77,6 +84,8 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         toolInput: JSONValue? = nil,
         toolUseID: String? = nil,
         permissionSuggestions: JSONValue? = nil,
+        subagentID: String? = nil,
+        subagentType: String? = nil,
         message: String? = nil,
         notificationType: String? = nil,
         prompt: String? = nil,
@@ -88,6 +97,8 @@ public struct HookEnvelope: Codable, Equatable, Sendable {
         origin: HookOrigin? = nil
     ) {
         self.agentName = agentName
+        self.subagentID = subagentID
+        self.subagentType = subagentType
         self.prompt = prompt
         self.lastAssistantMessage = lastAssistantMessage
         self.error = error

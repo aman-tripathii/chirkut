@@ -39,6 +39,9 @@ public struct HookInstaller: Sendable {
         Registration(event: "Stop", matcher: nil, timeout: 10),
         // Instead of Stop when an API error ends the turn; without it the session looks busy forever.
         Registration(event: "StopFailure", matcher: nil, timeout: 10),
+        // Claude's helpers inside a session: who is running, and when each is done.
+        Registration(event: "SubagentStart", matcher: nil, timeout: 5),
+        Registration(event: "SubagentStop", matcher: nil, timeout: 5),
         Registration(event: "SessionStart", matcher: nil, timeout: 10),
         Registration(event: "SessionEnd", matcher: nil, timeout: 5),
     ]

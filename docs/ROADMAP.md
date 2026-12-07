@@ -171,7 +171,8 @@ Batch C:
 - [x] Stop (one Escape, iTerm and tmux; Terminal.app's scripting cannot send a lone key) on
       working rows; Compact (`/compact`, second press confirms) on idle or finished rows
 - [ ] Live check: Stop in iTerm or tmux, Compact in Terminal/iTerm (first use asks for Automation)
-- [ ] Subagent rows; group sessions by project or agent
+- [x] Subagent lines under their session: type and latest step (SubagentStart / SubagentStop)
+- [ ] Group sessions by project or agent
 - [x] New session from the notch: agent, recent project or Choose folder, optional worktree
       (each agent's own `--worktree`, always named for Claude), first prompt; opens iTerm or
       Terminal with the exact command typed in

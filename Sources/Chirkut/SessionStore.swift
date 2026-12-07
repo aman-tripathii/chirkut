@@ -197,8 +197,15 @@ final class SessionStore {
             canStop: session.state == .working && target.acceptsInterrupt,
             canCompact: target.acceptsReplies && (session.state == .idle || session.state == .done),
             context: contextLabel(percent: session.contextPercent, tokens: session.contextTokens),
-            contextHigh: (session.contextPercent ?? 0) >= 80
+            contextHigh: (session.contextPercent ?? 0) >= 80,
+            helpers: session.subagents.map { "\(helperName($0.type)) · \($0.lastStep ?? "Starting")" }
         )
+    }
+
+    /// "general-purpose" as "General purpose"; a plugin's "tools:reviewer" as "Reviewer".
+    static func helperName(_ type: String) -> String {
+        let name = (type.split(separator: ":").last.map(String.init) ?? "").replacingOccurrences(of: "-", with: " ")
+        return name.isEmpty ? "Helper" : name.prefix(1).uppercased() + name.dropFirst()
     }
 
     /// The agent's edit as the island's diff, capped so a huge Write stays light to draw.
