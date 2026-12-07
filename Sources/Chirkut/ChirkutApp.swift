@@ -364,6 +364,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NotificationProbe.run()
             }
         }
+        if ProcessInfo.processInfo.environment["CHIRKUT_MISPLACE"] == "1" {
+            Task { [notch] in try? await Task.sleep(for: .seconds(6)); notch.misplace() }
+        }
         if ProcessInfo.processInfo.environment["CHIRKUT_BEAT_DEMO"] == "1" { beatMeter.startDemo() }
         if let name = ProcessInfo.processInfo.environment["CHIRKUT_OPEN_TAB"] {
             NotchController.ignoresHover = ProcessInfo.processInfo.environment["CHIRKUT_NO_HOVER"] == "1"

@@ -53,13 +53,24 @@ enum NotchLayout {
         Array(IslandAppearance.HomeWidget.allCases.sorted { $0.width > $1.width }.prefix(IslandAppearance.HomeWidget.maxShown))
     }
 
+    /// The widgets that fit side by side on a screen `screenWidth` wide, in order; always at least
+    /// one. A 13-inch MacBook Air at its largest text setting is only 1024 pt wide.
+    static func fitting(_ widgets: [IslandAppearance.HomeWidget], screenWidth: CGFloat) -> [IslandAppearance.HomeWidget] {
+        var shown = widgets
+        while shown.count > 1, homeWidth(shown) + 2 * openShoulder + screenMargin > screenWidth { shown.removeLast() }
+        return shown
+    }
+
+    /// Kept free beside the open island, both sides together.
+    static let screenMargin: CGFloat = 8
+
     static func homeWidth(_ widgets: [IslandAppearance.HomeWidget]) -> CGFloat {
         widgets.reduce(0) { $0 + $1.width } + CGFloat(max(widgets.count - 1, 0)) * 33 + 64 + IslandAppearance.HomeWidget.editGutter
     }
 
     /// The open island's shape size for `content`, with the notch band of `restingHeight` on top.
     static func openSize(_ content: Content, restingHeight: CGFloat,
-                         appearance: IslandAppearance = IslandStyle.current) -> CGSize {
+                         appearance: IslandAppearance = IslandStyle.current, screenWidth: CGFloat = .infinity) -> CGSize {
         var width: CGFloat
         var body: CGFloat
         switch content.tab {
@@ -89,7 +100,7 @@ enum NotchLayout {
             if content.hasMedia && content.hasLyrics { body += content.lyricsNoteOnly ? 30 : 82 }
         case .home:
             // While editing, room for every widget, so ticking one on never squeezes the row.
-            width = max(homeWidth(content.homeEditing ? editingWidgets : appearance.homeWidgets), 460)
+            width = max(homeWidth(content.homeEditing ? editingWidgets : fitting(appearance.homeWidgets, screenWidth: screenWidth)), 460)
             body = 138
             if content.homeEditing { body += 96 }
         case .prompter:
@@ -104,8 +115,9 @@ enum NotchLayout {
         if content.hasNote { body += 22 }
         // Text size grows the rows a little; the width setting scales the panel.
         body *= 1 + CGFloat(appearance.textOffset) * 0.04
-        width *= appearance.width.scale
-        return CGSize(width: width.rounded() + 2 * openShoulder,
+        // Home's columns have fixed widths, so Compact would cut them.
+        width *= content.tab == .home ? max(appearance.width.scale, 1) : appearance.width.scale
+        return CGSize(width: min(width.rounded() + 2 * openShoulder, screenWidth - screenMargin),
                       height: restingHeight + contentTop + body + contentBottom)
     }
 
@@ -221,6 +233,11 @@ extension NotchState {
     /// The plan usage meters beside the notch on the selected tab.
     var stripGauges: [IslandGauge] { appearance.showMeters && selectedTab.showsAgentStrip ? gauges : [] }
 
+    /// Home's widgets that fit this screen.
+    public func fittingWidgets(_ widgets: [IslandAppearance.HomeWidget]) -> [IslandAppearance.HomeWidget] {
+        NotchLayout.fitting(widgets, screenWidth: screenWidth)
+    }
+
     /// True while the open island shows its floating tab bar.
     var showsTabBar: Bool { mode == .expanded && presentation == .panel && visibleTabs.count > 1 }
 
@@ -246,7 +263,7 @@ extension NotchState {
         switch mode {
         case .expanded:
             if presentation == .banner { return NotchLayout.bannerSize(restingHeight: resting.height) }
-            return NotchLayout.openSize(openContent, restingHeight: resting.height)
+            return NotchLayout.openSize(openContent, restingHeight: resting.height, screenWidth: screenWidth)
         case .resting:
             if fullscreen { return resting }
             if activity != nil {

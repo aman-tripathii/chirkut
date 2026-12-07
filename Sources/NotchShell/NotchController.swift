@@ -1,4 +1,5 @@
 import AppKit
+import os
 import Observation
 import SwiftUI
 
@@ -99,6 +100,8 @@ public final class NotchState {
     public internal(set) var isKey = false
     /// Opened from the menu or a shortcut: stays open until the pointer has visited and left.
     public internal(set) var pinnedOpen = false
+    /// The width of the screen the island is on.
+    public internal(set) var screenWidth: CGFloat = .infinity
     /// Real sound levels are arriving (`BeatLevels`): the meters move with the music.
     public internal(set) var beatActive = false
     /// Where the user is dragging the song's bar to, 0...1; nil when not dragging.
@@ -863,6 +866,7 @@ public final class NotchController {
     private func layout() {
         guard let screen = NSScreen.islandScreen else { return }
         state.geometry = screen.notchGeometry
+        state.screenWidth = screen.frame.width
         state.floating = Self.forceFloating || state.geometry?.kind == .floatingPill
 
         if panel == nil {
@@ -915,6 +919,7 @@ public final class NotchController {
             panel.orderFrontRegardless()
             self.panel = panel
             observeSize()
+            watchPosition()
         }
         applyFrame()
     }
@@ -957,6 +962,56 @@ public final class NotchController {
         )
         return geometry.expandedFrame(size: size)
     }
+
+    // MARK: Position
+
+    private static let log = Logger(subsystem: "app.chirkut", category: "position")
+    private var positionTask: Task<Void, Never>?
+
+    /// macOS sometimes leaves the island lower than where Chirkut put it, by the menu bar's height
+    /// (seen 2026-12-07 on macOS 27.3 around fullscreen apps), and sends no event for it. So the
+    /// window server is asked where the window really is every 3 s: one small query.
+    private func watchPosition() {
+        positionTask = Task { [weak self] in
+            var misplaced = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3), tolerance: .seconds(1))
+                guard let self else { return }
+                misplaced = self.positionOffset() == nil ? 0 : misplaced + 1
+                // Twice in a row: never mid-animation.
+                if misplaced >= 2 { self.putBack(attempt: misplaced - 1) }
+            }
+        }
+    }
+
+    /// How far below its place the window really is; nil when it is right, or over a fullscreen app,
+    /// where macOS moves it with the menu bar on purpose.
+    private func positionOffset() -> CGFloat? {
+        guard !state.fullscreen, let panel, panel.isVisible, let target = currentFrame(), let primary = NSScreen.screens.first,
+              let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(panel.windowNumber)) as? [[String: Any]])?.first,
+              let bounds = (info[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) })
+        else { return nil }
+        return Self.offset(windowTop: bounds.minY, targetTop: primary.frame.maxY - target.maxY)
+    }
+
+    /// Both measured down from the top of the main screen.
+    static func offset(windowTop: CGFloat, targetTop: CGFloat) -> CGFloat? {
+        abs(windowTop - targetTop) > 1 ? windowTop - targetTop : nil
+    }
+
+    /// AppKit ignores a frame it believes is already set, so move away by a point and back; if that
+    /// was not enough, take the window off screen and show it again.
+    private func putBack(attempt: Int) {
+        guard let panel, let target = currentFrame() else { return }
+        Self.log.notice("island misplaced, attempt \(attempt); AppKit frame \(panel.frame.debugDescription, privacy: .public), wanted \(target.debugDescription, privacy: .public)")
+        if attempt > 1 { panel.orderOut(nil) }
+        panel.setFrame(target.offsetBy(dx: 0, dy: -1), display: false)
+        panel.setFrame(target, display: true)
+        if attempt > 1 { panel.orderFrontRegardless() }
+    }
+
+    /// Development (CHIRKUT_MISPLACE=1): drops the window by the menu bar's height, to see it return.
+    public func misplace() { panel.map { $0.setFrameOrigin(CGPoint(x: $0.frame.minX, y: $0.frame.minY - 33)) } }
 
     private var shrinkTask: Task<Void, Never>?
 

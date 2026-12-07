@@ -17,7 +17,7 @@ struct HomeTab: View {
     let onTyping: (Bool) -> Void
 
     private var widgets: [IslandAppearance.HomeWidget] {
-        notch.state.homeEditing ? editor.draft : appearance.value.homeWidgets
+        notch.state.fittingWidgets(notch.state.homeEditing ? editor.draft : appearance.value.homeWidgets)
     }
 
     var body: some View {
