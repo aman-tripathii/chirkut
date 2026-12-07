@@ -65,4 +65,24 @@ struct RestingTests {
         #expect(controller.state.mode == .expanded, "the prompter or the widget editor keeps it open")
         controller.setHoldOpen(false)
     }
+
+    @Test("The closed width setting narrows every closed layout; opening is unaffected")
+    func closedWidth() {
+        let lyrics = IslandLyrics(title: "Song", status: .found, lines: [.init(text: "la", start: 0, end: nil)])
+        for (agents, music, withLyrics) in [(true, false, false), (true, true, false), (true, true, true), (false, true, true)] {
+            let controller = controller(agents: agents, music: music, .both)
+            if withLyrics { controller.setLyrics(lyrics) }
+            controller.state.appearance.closedWidth = 0
+            let snug = controller.state.islandSize
+            controller.state.appearance.closedWidth = 1
+            #expect(controller.state.islandSize.width > snug.width)
+            #expect(controller.state.islandSize.height == snug.height)
+        }
+    }
+
+    @Test("Settings saved before the closed width existed get the default")
+    func closedWidthDecodes() throws {
+        let old = try JSONDecoder().decode(IslandAppearance.self, from: Data(#"{"cornerRadius":32}"#.utf8))
+        #expect(old.closedWidth == IslandAppearance().closedWidth)
+    }
 }

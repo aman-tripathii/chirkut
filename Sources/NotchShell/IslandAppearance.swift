@@ -143,6 +143,8 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     /// How much of the wallpaper shows through the lower half of the glass, 0…1.
     public var glassClarity: Double = 0.5
     public var width: Width = .standard
+    /// How far the closed island reaches past the notch, 0 (snug) … 1 (wide).
+    public var closedWidth: Double = 0.25
     /// The bottom corners' roundness, 16…40 pt.
     public var cornerRadius: Double = 32
     public var tabLabels = true
@@ -180,6 +182,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         theme = (try? c.decodeIfPresent(Theme.self, forKey: .theme)) ?? d.theme
         glassClarity = try c.decodeIfPresent(Double.self, forKey: .glassClarity) ?? d.glassClarity
         width = (try? c.decodeIfPresent(Width.self, forKey: .width)) ?? d.width
+        closedWidth = min(max(try c.decodeIfPresent(Double.self, forKey: .closedWidth) ?? d.closedWidth, 0), 1)
         cornerRadius = try c.decodeIfPresent(Double.self, forKey: .cornerRadius) ?? d.cornerRadius
         tabLabels = try c.decodeIfPresent(Bool.self, forKey: .tabLabels) ?? d.tabLabels
         showMeters = try c.decodeIfPresent(Bool.self, forKey: .showMeters) ?? d.showMeters
@@ -196,6 +199,16 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         homeWidgets = widgets.map { $0.isEmpty ? d.homeWidgets : Array($0.prefix(HomeWidget.maxShown)) } ?? d.homeWidgets
         resting = (try? c.decodeIfPresent(Resting.self, forKey: .resting)) ?? d.resting
     }
+
+    // The closed island past each side of the notch. At 0 each just fits its content (a two-digit
+    // session count in `closedBothWing`).
+
+    /// One thing showing: an icon each side.
+    var closedSlot: CGFloat { 34 + 20 * closedWidth }
+    /// Agents and music together.
+    var closedBothWing: CGFloat { 66 + 20 * closedWidth }
+    /// With the lyric line under it: wider fits longer lines at full size.
+    var closedLyricWing: CGFloat { 66 + 63 * closedWidth }
 
     static let key = "island.appearance"
 

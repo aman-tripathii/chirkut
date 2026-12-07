@@ -234,7 +234,7 @@ struct NotchView: View {
     private func compactContent(_ headline: IslandItem.Status) -> some View {
         HStack(spacing: 0) {
             CompactIcon(bundleID: state.items.first(where: { $0.status == headline })?.iconBundleID, status: headline)
-                .frame(width: NotchController.sideSlotWidth)
+                .frame(width: IslandStyle.current.closedSlot)
                 .accessibilityIdentifier("notch-compact-status")
             Spacer(minLength: 0)
             HStack(spacing: 4) {
@@ -247,7 +247,7 @@ struct NotchView: View {
                 }
                 CompactGlyph(status: headline)
             }
-            .frame(width: NotchController.sideSlotWidth)
+            .frame(width: IslandStyle.current.closedSlot)
         }
     }
 
@@ -293,11 +293,11 @@ struct NotchView: View {
                         .foregroundStyle(.white.opacity(0.85))
                 }
             }
-            .frame(width: NotchController.sideSlotWidth)
+            .frame(width: IslandStyle.current.closedSlot)
             Spacer(minLength: 0)
             EqualizerBars(isPlaying: media.isPlaying)
                 .frame(width: 14, height: 11)
-                .frame(width: NotchController.sideSlotWidth)
+                .frame(width: IslandStyle.current.closedSlot)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Now playing: \(media.title)")
@@ -815,6 +815,16 @@ private struct ItemRow: View {
                 .help("Reply to this session")
                 .accessibilityLabel("Reply")
                 .accessibilityIdentifier("notch-reply-\(item.id)")
+            }
+            if let context = item.context {
+                Label(context, systemImage: "gauge.with.dots.needle.50percent")
+                    .labelStyle(.titleAndIcon)
+                    .font(.island(11, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(item.contextHigh ? Color.orange : .white.opacity(0.5))
+                    .help(context.hasSuffix("%") ? "\(context) of the context is in use" : "\(context) tokens of context in use")
+                    .accessibilityLabel("Context in use: \(context)")
+                    .accessibilityIdentifier("notch-context-\(item.id)")
             }
             if let trailing = item.trailing {
                 Text(trailing)

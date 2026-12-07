@@ -62,6 +62,8 @@ public struct AgentSession: Equatable, Sendable, Identifiable {
     /// From the status line: Claude Code's cost figure at list price, context fill, model.
     public var costUSD: Double?
     public var contextPercent: Double?
+    /// From the transcript, for sessions without a status line (`TranscriptContext`).
+    public var contextTokens: Int?
     public var modelName: String?
 
     /// What tells this session apart from others in the same project: its title, else the
@@ -187,6 +189,10 @@ public struct SessionTracker: Equatable, Sendable {
         session.stateSince = now
         session.lastActivity = now
         sessions[sessionID] = session
+    }
+
+    public mutating func applyContext(tokens: Int?, sessionID: String) {
+        sessions[sessionID]?.contextTokens = tokens
     }
 
     /// Applies Claude Code's session registry: its `name` (from /rename or generated) becomes the

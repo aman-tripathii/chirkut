@@ -78,7 +78,16 @@ struct AppearancePane: View {
                             Text(offsetLabel).monospacedDigit().frame(width: 64, alignment: .trailing)
                         }
                     }
-                    row("Island width") {
+                    row("Closed width") {
+                        HStack {
+                            Text("Snug").font(.caption).foregroundStyle(.secondary)
+                            Slider(value: settings.binding(\.closedWidth), in: 0...1, step: 0.05)
+                                .accessibilityIdentifier("appearance-closed-width")
+                            Text("Wide").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .help("How far the closed notch reaches to each side. Wider fits longer lyric lines at full size.")
+                    }
+                    row("Open width") {
                         Picker("", selection: settings.binding(\.width)) {
                             ForEach(IslandAppearance.Width.allCases) { Text($0.title).tag($0) }
                         }

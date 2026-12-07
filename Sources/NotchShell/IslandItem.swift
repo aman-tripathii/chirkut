@@ -18,6 +18,9 @@ public struct IslandItem: Identifiable, Equatable, Sendable {
     public let since: Date
     /// A short figure shown before the timer, e.g. a cost.
     public let trailing: String?
+    /// How full the session's context is ("62%" or "272k"), and whether it is nearly full.
+    public let context: String?
+    public let contextHigh: Bool
     /// The app the item lives in (Terminal, VS Code...), shown with its real icon.
     public let iconBundleID: String?
     /// Whether a typed reply can be delivered to it.
@@ -36,8 +39,11 @@ public struct IslandItem: Identifiable, Equatable, Sendable {
     public init(
         id: String, title: String, detail: String?, status: Status, since: Date, trailing: String? = nil,
         iconBundleID: String? = nil, canReply: Bool = false, diff: IslandDiff? = nil, steps: [String] = [],
-        answer: String? = nil, canStop: Bool = false, canCompact: Bool = false
+        answer: String? = nil, canStop: Bool = false, canCompact: Bool = false,
+        context: String? = nil, contextHigh: Bool = false
     ) {
+        self.context = context
+        self.contextHigh = contextHigh
         self.answer = answer
         self.canStop = canStop
         self.canCompact = canCompact

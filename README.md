@@ -45,7 +45,7 @@ testers are signed with a free Apple Development certificate, so they are not no
 
 **Make it yours**
 - Settings › Appearance: glass, black or tinted theme, glass clarity, accent colour, text size,
-  island width, corners, animations, what the closed notch shows (Agents, Music or Both).
+  open and closed width, corners, animations, what the closed notch shows (Agents, Music or Both).
 - Works on displays without a notch as a floating glass card.
 
 ## Privacy

@@ -115,7 +115,6 @@ public final class NotchState {
 @MainActor
 public final class NotchController {
     /// Width of each compact slot beside the cutout.
-    public static let sideSlotWidth: CGFloat = 44
     static let expandedWidth: CGFloat = 520
     /// The open island below the notch strip: content plus the tab bar.
     static let openSize = CGSize(width: 640, height: 340)

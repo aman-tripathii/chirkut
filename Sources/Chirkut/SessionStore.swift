@@ -69,6 +69,32 @@ final class SessionStore {
         let before = tracker
         tracker.apply(event, at: .now)
         if tracker != before { publish() }
+        readContext(after: event)
+    }
+
+    @ObservationIgnored private var contextReadAt: [String: Date] = [:]
+
+    /// Claude sessions without a status line (VS Code, Cursor): the context size comes from the
+    /// transcript, off the main thread, at most every 15 s while working and when a turn ends.
+    private func readContext(after event: HookEnvelope) {
+        let id = event.sessionID
+        if event.hookEventName == "SessionEnd" { contextReadAt[id] = nil; return }
+        guard event.agent == .claude, let path = event.transcriptPath, tracker.sessions[id]?.contextPercent == nil,
+              event.hookEventName == "Stop" || Date().timeIntervalSince(contextReadAt[id] ?? .distantPast) > 15 else { return }
+        contextReadAt[id] = .now
+        Task { [weak self] in
+            let tokens = await Task.detached(priority: .utility) { TranscriptContext.tokens(transcript: path) }.value
+            guard let self else { return }
+            let before = self.tracker
+            self.tracker.applyContext(tokens: tokens, sessionID: id)
+            if self.tracker != before { self.publish() }
+        }
+    }
+
+    /// "62%" when Claude reports the share, otherwise the tokens in use ("272k").
+    static func contextLabel(percent: Double?, tokens: Int?) -> String? {
+        if let percent { return "\(Int(percent.rounded()))%" }
+        return tokens.map { $0 < 1000 ? "<1k" : "\($0 / 1000)k" }
     }
 
     func markApprovalAnswered(sessionID: String) {
@@ -166,7 +192,9 @@ final class SessionStore {
             // Stop only mid-turn (Escape during a dialog would answer it); Compact only between
             // turns, where typed text cannot land in a dialog.
             canStop: session.state == .working && target.acceptsInterrupt,
-            canCompact: target.acceptsReplies && (session.state == .idle || session.state == .done)
+            canCompact: target.acceptsReplies && (session.state == .idle || session.state == .done),
+            context: contextLabel(percent: session.contextPercent, tokens: session.contextTokens),
+            contextHigh: (session.contextPercent ?? 0) >= 80
         )
     }
 

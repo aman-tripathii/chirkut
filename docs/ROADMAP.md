@@ -141,7 +141,8 @@ Batch B (next, by visibility):
 - [ ] Island feel, part 2: error state (red) from StopFailure, fold timing review
 - [x] Hook update detection: the menu shows "Update Claude Code connection" whenever installed
       hooks are partial (done in 1.7 / 1.11)
-- [ ] Context ring per session (transcript usage against the model's window)
+- [x] Context per session row: Claude's percentage from the status line (orange from 80%), or the
+      tokens in use from the transcript for VS Code and Cursor sessions (window size unknown there)
 - [ ] Unanswered-wait reminder; quiet hours; mute a session or folder
 - [ ] Sessions started with `--dangerously-skip-permissions` pass through without a card
 

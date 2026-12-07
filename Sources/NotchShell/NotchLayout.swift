@@ -134,11 +134,7 @@ enum NotchLayout {
     }
 
     /// The resting island with the current lyric line under it (the lyrics Highlight image).
-    static let lyricStripExtraWidth: CGFloat = 170
     static let lyricStripHeight: CGFloat = 30
-
-    /// Each side of the resting island when it shows agents and music together.
-    static let bothWing: CGFloat = 72
 
     /// Each side of a sideways live activity (the Charging image).
     static let activityWing: CGFloat = 150
@@ -258,18 +254,17 @@ extension NotchState {
                               height: resting.height)
             }
             if showsLyricStrip && restingContent == .music {
-                return CGSize(width: resting.width + 2 * NotchController.sideSlotWidth + 2 * NotchLayout.restingShoulder
-                                  + NotchLayout.lyricStripExtraWidth,
+                return CGSize(width: resting.width + 2 * appearance.closedLyricWing + 2 * NotchLayout.restingShoulder,
                               height: resting.height + NotchLayout.lyricStripHeight)
             }
             switch restingContent {
             case .none: return resting
             case .both:
-                return CGSize(width: resting.width + 2 * NotchLayout.bothWing + 2 * NotchLayout.restingShoulder
-                                  + (showsLyricStrip ? NotchLayout.lyricStripExtraWidth - 2 * (NotchLayout.bothWing - NotchController.sideSlotWidth) : 0),
+                return CGSize(width: resting.width + 2 * (showsLyricStrip ? appearance.closedLyricWing : appearance.closedBothWing)
+                                  + 2 * NotchLayout.restingShoulder,
                               height: resting.height + (showsLyricStrip ? NotchLayout.lyricStripHeight : 0))
             case .agents, .music:
-                return CGSize(width: resting.width + 2 * NotchController.sideSlotWidth + 2 * NotchLayout.restingShoulder,
+                return CGSize(width: resting.width + 2 * appearance.closedSlot + 2 * NotchLayout.restingShoulder,
                               height: resting.height)
             }
         }
