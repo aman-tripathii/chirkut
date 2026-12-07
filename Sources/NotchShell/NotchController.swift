@@ -100,6 +100,8 @@ public final class NotchState {
     public internal(set) var isKey = false
     /// Opened from the menu or a shortcut: stays open until the pointer has visited and left.
     public internal(set) var pinnedOpen = false
+    /// The lyric line has stepped aside for the pointer.
+    public internal(set) var stripAside = false
     /// The width of the screen the island is on.
     public internal(set) var screenWidth: CGFloat = .infinity
     /// Real sound levels are arriving (`BeatLevels`): the meters move with the music.
@@ -779,6 +781,7 @@ public final class NotchController {
 
     func setHovering(_ hovering: Bool) {
         guard !Self.ignoresHover else { return }
+        if hovering, moveLyricsAside(for: NSEvent.mouseLocation) { return }
         pointerInside = hovering
         hoverTask?.cancel()
         if hovering {
@@ -800,6 +803,41 @@ public final class NotchController {
                 self.refreshMode()
             }
         }
+    }
+
+    /// How long the pointer must be away before the lyric line returns.
+    static let asideReturn: Duration = .milliseconds(1200)
+    private var asideTask: Task<Void, Never>?
+
+    /// The pointer reached the lyric line hanging under the notch, not the notch itself: the line
+    /// leaves at once, window included, so a browser tab behind it can be clicked. It returns when
+    /// the pointer has been away for a moment. False when the pointer is elsewhere.
+    @discardableResult
+    func moveLyricsAside(for point: CGPoint) -> Bool {
+        guard state.showsLyricStrip, let band = state.geometry?.restingFrame, let frame = currentFrame(),
+              point.y < band.minY - (state.floating ? NotchLayout.floatGap : 0) else { return false }
+        let zone = frame.insetBy(dx: -12, dy: 0).union(frame.insetBy(dx: -12, dy: 0).offsetBy(dx: 0, dy: -16))
+        hoverTask?.cancel()
+        pointerInside = false
+        state.stripAside = true
+        shrinkTask?.cancel()
+        if let panel, let target = currentFrame() { panel.setFrame(target, display: true) }
+        asideTask?.cancel()
+        asideTask = Task { [weak self] in
+            var awaySince: ContinuousClock.Instant?
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard !Task.isCancelled, let self else { return }
+                if zone.contains(NSEvent.mouseLocation) { awaySince = nil; continue }
+                let since = awaySince ?? .now
+                awaySince = since
+                if since.duration(to: .now) >= Self.asideReturn {
+                    self.state.stripAside = false
+                    return
+                }
+            }
+        }
+        return true
     }
 
     /// Re-checks whether a fullscreen app covers the island's screen.

@@ -30,6 +30,23 @@ final class AppearanceSettings {
     }
 }
 
+/// Under the notch or beside it.
+struct LyricPlacePicker: View {
+    let settings: AppearanceSettings
+
+    var body: some View {
+        Picker("", selection: settings.binding(\.lyricPlace)) {
+            ForEach(IslandAppearance.LyricPlace.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented).labelsHidden()
+        .controlSize(.small)
+        .fixedSize()
+        .disabled(!settings.value.lyricsUnderNotch)
+        .help("Under: one line below the notch, which steps aside when the pointer comes near. Beside: split around the notch, so nothing below is covered; it can cover menus or menu bar icons.")
+        .accessibilityIdentifier("lyric-place")
+    }
+}
+
 /// The Appearance pane: theme and glass, colour, type size, island size and shape, motion.
 struct AppearancePane: View {
     let settings: AppearanceSettings
@@ -135,8 +152,11 @@ struct AppearancePane: View {
             GroupBox {
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle("Show lyrics in the Music tab", isOn: settings.binding(\.lyrics))
-                    Toggle("Show the current line under the notch while music plays", isOn: settings.binding(\.lyricsUnderNotch))
-                        .disabled(!settings.value.lyrics)
+                    HStack(spacing: 10) {
+                        Toggle("Show the current line on the closed notch", isOn: settings.binding(\.lyricsUnderNotch))
+                        LyricPlacePicker(settings: settings)
+                    }
+                    .disabled(!settings.value.lyrics)
                     Toggle("Animate the level meter beside the notch", isOn: settings.binding(\.animatedMeter))
                         .help("Moves while music plays. Costs up to 10% CPU all the time music is on. Move with the music costs less.")
                     Toggle("Move with the music: the meters follow the real beat", isOn: settings.binding(\.beatMeter))

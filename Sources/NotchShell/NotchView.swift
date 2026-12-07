@@ -158,6 +158,7 @@ struct NotchView: View {
                     compactBoth(headline, media: media)
                         .padding(.horizontal, NotchLayout.restingShoulder + 10)
                         .frame(height: restingHeight)
+                        .overlay { lyricWings(media, icons: IslandStyle.current.closedBothWing) }
                     if state.showsLyricStrip, let lyrics = state.lyrics {
                         LyricStrip(lyrics: lyrics, media: media)
                             .padding(.horizontal, 18 + NotchLayout.restingShoulder)
@@ -177,6 +178,7 @@ struct NotchView: View {
                     compactMedia(media)
                         .padding(.horizontal, NotchLayout.restingShoulder)
                         .frame(height: restingHeight)
+                        .overlay { lyricWings(media, icons: IslandStyle.current.closedSlot) }
                     if state.showsLyricStrip, let lyrics = state.lyrics {
                         LyricStrip(lyrics: lyrics, media: media)
                             .padding(.horizontal, 18 + NotchLayout.restingShoulder)
@@ -232,6 +234,15 @@ struct NotchView: View {
     }
 
     // MARK: - Compact
+
+    @ViewBuilder
+    private func lyricWings(_ media: IslandMedia, icons: CGFloat) -> some View {
+        if state.showsLyricWings, let lyrics = state.lyrics {
+            LyricWings(lyrics: lyrics, media: media, cutoutWidth: state.geometry?.restingFrame.width ?? 200)
+                .padding(.horizontal, icons + NotchLayout.restingShoulder)
+                .transition(.opacity.animation(.easeOut(duration: 0.2).delay(0.15)))
+        }
+    }
 
     private func compactContent(_ headline: IslandItem.Status) -> some View {
         HStack(spacing: 0) {
@@ -1374,7 +1385,7 @@ private struct MusicTab: View {
                 .frame(height: 46)
                 if let lyrics {
                     HStack(spacing: 6) {
-                        toggle(\.lyricsUnderNotch, "Lyric line under the notch", id: "music-lyric-line") {
+                        toggle(\.lyricsUnderNotch, "Lyrics on the closed notch", id: "music-lyric-line") {
                             Image(systemName: "quote.bubble").font(.island(14, weight: .semibold))
                         }
                         LyricLines(lyrics: lyrics, media: media)

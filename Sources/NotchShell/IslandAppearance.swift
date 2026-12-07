@@ -128,6 +128,15 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         }
     }
 
+    /// Where the closed island shows the lyric line.
+    public enum LyricPlace: String, Codable, CaseIterable, Identifiable, Sendable {
+        case under
+        /// Split around the notch, inside the menu bar's height.
+        case beside
+        public var id: String { rawValue }
+        public var title: String { rawValue.capitalized }
+    }
+
     public enum Motion: String, Codable, CaseIterable, Identifiable, Sendable {
         /// Springs with a little overshoot (Stageshow's island timing).
         case lively
@@ -157,8 +166,9 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     public var hoverDelay: Double = 250
     /// Look up lyrics for the playing song (on lrclib.net) and show them in the Music tab.
     public var lyrics = true
-    /// Show the current lyric line under the notch while music plays and no agent needs the space.
+    /// Show the current lyric line on the closed island while music plays (`lyricPlace` says where).
     public var lyricsUnderNotch = true
+    public var lyricPlace: LyricPlace = .under
     /// Show lyrics in other scripts (Devanagari, Gurmukhi...) in Latin letters, converted on this Mac.
     public var romanizeLyrics = true
     /// Animate the level meter beside the resting notch (up to 10% CPU while music plays).
@@ -195,6 +205,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         hoverDelay = try c.decodeIfPresent(Double.self, forKey: .hoverDelay) ?? d.hoverDelay
         lyrics = try c.decodeIfPresent(Bool.self, forKey: .lyrics) ?? d.lyrics
         lyricsUnderNotch = try c.decodeIfPresent(Bool.self, forKey: .lyricsUnderNotch) ?? d.lyricsUnderNotch
+        lyricPlace = (try? c.decodeIfPresent(LyricPlace.self, forKey: .lyricPlace)) ?? d.lyricPlace
         romanizeLyrics = try c.decodeIfPresent(Bool.self, forKey: .romanizeLyrics) ?? d.romanizeLyrics
         animatedMeter = try c.decodeIfPresent(Bool.self, forKey: .animatedMeter) ?? d.animatedMeter
         beatMeter = try c.decodeIfPresent(Bool.self, forKey: .beatMeter) ?? d.beatMeter
@@ -215,6 +226,9 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     var closedBothWing: CGFloat { 66 + 20 * closedWidth }
     /// With the lyric line under it: wider fits longer lines at full size.
     var closedLyricWing: CGFloat { 66 + 63 * closedWidth }
+
+    /// Room for half a lyric line on each side, past the icons.
+    var closedLyricText: CGFloat { 136 + 40 * closedWidth }
 
     static let key = "island.appearance"
 

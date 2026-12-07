@@ -252,6 +252,7 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
 - [x] Level bars that follow the real sound (per-app Core Audio tap, off by default): about 2.5% CPU
       on made-up audio, against up to 10% for the animated symbol
 - [x] Live: with real music, notch closed and the lyric line on, 11.6% CPU against about 10.5% without
+- [x] Lyrics beside the notch (split around the cutout), or under it and stepping aside for the pointer
 - [ ] Live check: seek in Spotify, Music and a browser tab
 - [ ] Lyric line under the notch at lower CPU without changing how it looks
 

@@ -221,9 +221,16 @@ extension NotchState {
         }
     }
 
-    /// The resting island shows the current lyric line under it: music showing and playing with
-    /// lyrics found, no activity using the space, and the setting on.
-    public var showsLyricStrip: Bool {
+    /// The lyric line hangs under the resting island. It steps aside while the pointer is there,
+    /// so what it covers (browser tabs) can be clicked.
+    public var showsLyricStrip: Bool { showsClosedLyrics && (appearance.lyricPlace == .under || floating) && !stripAside }
+
+    /// The lyric line sits beside the cutout. A screen without a notch has no cutout to sit beside.
+    public var showsLyricWings: Bool { showsClosedLyrics && appearance.lyricPlace == .beside && !floating }
+
+    /// The resting island shows the current lyric line: music showing and playing with lyrics
+    /// found, no activity using the space, and the setting on.
+    private var showsClosedLyrics: Bool {
         mode == .resting && !fullscreen && activity == nil
             && (restingContent == .music || restingContent == .both) && appearance.lyricsUnderNotch
             && media?.isPlaying == true && lyrics?.status == .found
@@ -273,6 +280,11 @@ extension NotchState {
             if showsLyricStrip && restingContent == .music {
                 return CGSize(width: resting.width + 2 * appearance.closedLyricWing + 2 * NotchLayout.restingShoulder,
                               height: resting.height + NotchLayout.lyricStripHeight)
+            }
+            if showsLyricWings {
+                let icons = restingContent == .both ? appearance.closedBothWing : appearance.closedSlot
+                return CGSize(width: resting.width + 2 * (icons + appearance.closedLyricText) + 2 * NotchLayout.restingShoulder,
+                              height: resting.height)
             }
             switch restingContent {
             case .none: return resting
