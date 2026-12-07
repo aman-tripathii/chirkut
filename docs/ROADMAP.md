@@ -179,7 +179,8 @@ Batch C:
 - [ ] Pre-allow safe commands from the project's package.json / Cargo.toml
 - [ ] Drop a file on a session (paste its path into that terminal; needs Accessibility)
 - [ ] Remote sessions over SSH (socket path override + `ssh -R`)
-- [ ] Weekly recap (time, sessions, lines, approvals)
+- [x] Weekly recap: hours, sessions, prompts, lines, approvals; a card to copy as an image; a banner on
+      the first prompt of a new week. Numbers only, on this Mac
 - [x] Onboarding: "Get started" pane opens on first launch (agents detected, Connect, Codex trust
       status, Calendar, a note on Music's Automation prompt) and "Show me" puts a pretend approval
       card in the island whose buttons only explain

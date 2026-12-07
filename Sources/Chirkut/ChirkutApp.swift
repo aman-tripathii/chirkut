@@ -35,6 +35,8 @@ struct ChirkutApp: App {
             Divider()
             Button("Open Chat") { appDelegate.openTab(.chat) }
                 .accessibilityIdentifier("menu-open-chat")
+            Button("Weekly recap") { appDelegate.openSettingsWindow(.recap) }
+                .accessibilityIdentifier("menu-recap")
             Button("Settings…") { appDelegate.openSettingsWindow() }
                 .keyboardShortcut(",")
                 .accessibilityIdentifier("menu-settings")
@@ -79,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let notch = NotchController()
     private let sessions = SessionStore()
     let quiet = QuietMode()
+    let recap = RecapStore()
     let diagnostics = DiagnosticsCopier()
     lazy var beatMeter = BeatMeter(notch: notch)
     lazy var attention = AttentionPresenter(notch: notch)
@@ -119,10 +122,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Permission requests wait for a click on the island's card; anything else (timeout, "use
     /// terminal", the session moving on) is "no decision", so the agent shows its own dialog.
     /// Only the event type is logged: never tool input, paths or prompts.
-    private lazy var hookServer = HookServer { [sessions, approvals] envelope in
+    private lazy var hookServer = HookServer { [sessions, approvals, recap, notch] envelope in
         AppDelegate.log.debug("hook event \(envelope.hookEventName, privacy: .public)")
         await MainActor.run {
+            recap.record(envelope, wasWorking: sessions.tracker.sessions.values.contains { $0.state == .working })
             sessions.apply(envelope)
+            if envelope.hookEventName == "UserPromptSubmit", let banner = recap.offer() { notch.showBanner(banner) }
             approvals.dismissResolved(by: envelope)
         }
         let isQuestionOrPlan = envelope.hookEventName == "PreToolUse"
@@ -197,7 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.refreshPrompts()
             notch.setBulkAllow(ApprovalPresenter.bulkAllow(for: approvals.pending))
         }
-        notch.onBulkAllow = { [approvals, sessions] promptIDs in
+        notch.onBulkAllow = { [approvals, sessions, recap] promptIDs in
             let ids = promptIDs.compactMap(UUID.init(uuidString:))
             let chosen = approvals.pending.filter { ids.contains($0.id) }
             let sessionIDs = chosen.map(\.envelope.sessionID)
@@ -206,6 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let tools = chosen.compactMap(\.envelope.toolName).joined(separator: ",")
             let commands = chosen.compactMap(\.envelope.summary).joined(separator: " | ")
             Self.log.notice("allow all: \(allowed.count, privacy: .public) allowed (\(tools, privacy: .public)): \(commands, privacy: .private)")
+            recap.recordAnswer(allowed: true, count: allowed.count)
             for sessionID in sessionIDs { sessions.markApprovalAnswered(sessionID: sessionID) }
         }
         approvals.onSettledElsewhere = { [notch, sessions] sessionID in
@@ -231,7 +237,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   )
             else { return }
             approvals.resolve(id, with: decision)
-            if decision != nil { sessions.markApprovalAnswered(sessionID: pending.envelope.sessionID) }
+            if let decision {
+                sessions.markApprovalAnswered(sessionID: pending.envelope.sessionID)
+                self?.recap.recordAnswer(allowed: decision.allows)
+            }
         }
         // Every 2 s, Claude Code's own session registry: titles from /rename, and a card is
         // released the moment its session stops waiting (answered in the terminal).
@@ -318,6 +327,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.onBannerAction = { [weak self] bannerID, actionID in
             guard let self, !self.meetings.handle(bannerID: bannerID, actionID: actionID),
                   !self.bannerMirror.handle(bannerID: bannerID, actionID: actionID) else { return }
+            if bannerID == RecapStore.banner {
+                if actionID == RecapStore.showAction { self.recap.showsLastWeek = true; self.openSettingsWindow(.recap) }
+                return
+            }
             if bannerID == Self.codexTrustBanner {
                 if actionID == Self.openCodexAction { self.codex.openCodex() }
                 return
@@ -764,6 +777,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mediaTask?.cancel()
         media.system?.stop()
         usageTask?.cancel()
+        recap.save()
         LlamaServer.shared.stop()
         browserLink.stop()
         power.stop()

@@ -16,6 +16,7 @@ testers are signed with a free Apple Development certificate, so they are not no
 - Cursor's own agent: sessions, when they work and when they finish. Approvals stay in Cursor.
 - GitHub Copilot (CLI, and VS Code's agent, whose hooks are in preview): the same as Cursor. Built
   from GitHub's docs, not yet tried with a live Copilot session.
+- A weekly recap card: hours, sessions, prompts, lines and approvals (numbers only, on your Mac).
 - Plan usage meters, a finished banner with Reply, and New session (Claude Code, Codex) with an
   optional worktree.
 

@@ -15,6 +15,13 @@ public enum HookDecision: Equatable, Sendable {
     /// `PreToolUse` → deny with a reason shown to Claude.
     case denyToolUse(reason: String)
 
+    public var allows: Bool {
+        switch self {
+        case .allowPermission, .allowToolUse: true
+        case .denyPermission, .denyToolUse: false
+        }
+    }
+
     /// The JSON object `chirkut-hook` prints on stdout.
     public var output: JSONValue {
         let specific: [String: JSONValue]
