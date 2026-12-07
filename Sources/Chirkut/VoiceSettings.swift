@@ -25,6 +25,11 @@ final class VoiceSettings {
         }
     }
 
+    /// Read answers aloud when the question was spoken. Off until the user turns it on.
+    var spokenReplies = UserDefaults.standard.bool(forKey: SpokenReply.enabledKey) {
+        didSet { UserDefaults.standard.set(spokenReplies, forKey: SpokenReply.enabledKey) }
+    }
+
     func refresh() {
         model = .checking
         Task {
@@ -93,6 +98,9 @@ struct VoiceSection: View {
                     }
                 }
                 .font(.callout)
+                Toggle("Read the answer aloud when I ask by voice", isOn: Binding(get: { voice.spokenReplies }, set: { voice.spokenReplies = $0 }))
+                    .help("Uses your Mac's own voices. Talking again, Stop or ⌃⌥M (mute) ends it.")
+                    .accessibilityIdentifier("settings-spoken-replies")
             }
             .padding(4)
         } label: {

@@ -34,7 +34,8 @@ testers are signed with a free Apple Development certificate, so they are not no
 - Calendar (read only): today, the week ahead, Join for video calls, and a heads-up banner
   before each meeting.
 - Chat: an assistant on Apple Intelligence, your own API key, or a model you download that runs
-  on your Mac (no Homebrew needed). It can read your Mac and take actions you approve one by one on a card.
+  on your Mac (no Homebrew needed). ⌃⌥C opens it ready to type; hold ⌃⌥V to talk, and it can read
+  the answer aloud. It can read your Mac and take actions you approve one by one on a card.
 - Prompter: a teleprompter that scrolls at your speed or follows your voice.
 
 **Notifications**

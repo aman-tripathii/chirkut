@@ -67,6 +67,7 @@ final class HotKeys {
     /// Virtual key codes (kVK_*) for the shortcuts Chirkut uses.
     enum Key {
         static let a = UInt32(kVK_ANSI_A)
+        static let c = UInt32(kVK_ANSI_C)
         static let t = UInt32(kVK_ANSI_T)
         static let m = UInt32(kVK_ANSI_M)
         static let v = UInt32(kVK_ANSI_V)

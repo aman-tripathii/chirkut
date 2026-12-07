@@ -298,8 +298,8 @@ Engines (checked 2026-12-02 on this Mac, Command Line Tools only):
       only) / file, copy to clipboard, create a note, add a reminder, list and run Shortcuts,
       undo the last action (clipboard restored, note or reminder deleted). Never bulk-allowed
 - [ ] Live check: ask the assistant in Chat to make a note, approve, then undo it
-- [ ] 2.6 Per-job routing (chat, voice later); Ollama when present; island button and global
-      hotkey to open chat
+- [x] 2.6 ⌃⌥C opens Chat ready to type; again or Escape closes it and returns the keyboard
+- [ ] Later, if asked for: a model per job; Ollama's models (less needed now the engine is bundled)
 
 ## Phase 3: voice
 
@@ -314,7 +314,9 @@ download, and none are GGUF, so they need their own runtime, e.g. ONNX Runtime):
 - ai4bharat/IndicF5: Indic text-to-speech, MIT
 - ai4bharat/indic-parler-tts: Indic text-to-speech, Apache-2.0
 
-- [ ] Push-to-talk: WhisperKit speech-to-text, on-device text-to-speech
+- [x] Push-to-talk (⌃⌥V) with macOS 26's on-device speech-to-text (ASSISTANT-PLAN E)
+- [x] Spoken replies to spoken questions with macOS's voices (off by default)
+- [ ] Live check: ask by voice and hear the answer, in English and Hindi
 - [ ] Hands-free mode with a wake word
 
 ## Phase 4: Mac control

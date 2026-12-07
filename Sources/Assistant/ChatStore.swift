@@ -15,6 +15,10 @@ public final class ChatStore {
 
     public private(set) var provider: any ChatProvider
     private var replyTask: Task<Void, Never>?
+    /// The complete answer to a question asked by voice. Not called for stopped or failed replies.
+    @ObservationIgnored public var onVoiceAnswer: ((String) -> Void)?
+    /// Called when a new question, Stop or New chat makes an answer being read aloud out of date.
+    @ObservationIgnored public var onInterrupt: (() -> Void)?
 
     public init(provider: any ChatProvider) {
         self.provider = provider
@@ -30,9 +34,10 @@ public final class ChatStore {
     }
 
     /// Sends the draft and streams the reply into a new assistant message.
-    public func send() {
+    public func send(byVoice: Bool = false) {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend else { return }
+        onInterrupt?()
         draft = ""
         errorText = nil
         messages.append(ChatMessage(role: .user, text: prompt))
@@ -46,6 +51,9 @@ public final class ChatStore {
                 for try await text in stream {
                     self?.update(reply.id, text: text)
                 }
+                if byVoice, !Task.isCancelled, let self, let answer = self.messages.first(where: { $0.id == reply.id })?.text {
+                    self.onVoiceAnswer?(answer)
+                }
             } catch is CancellationError {
                 // Stopped by the user; keep what arrived.
             } catch {
@@ -57,6 +65,7 @@ public final class ChatStore {
 
     /// Stops the reply in progress, keeping what arrived so far.
     public func stop() {
+        onInterrupt?()
         replyTask?.cancel()
         replyTask = nil
     }

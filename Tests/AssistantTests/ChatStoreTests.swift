@@ -134,4 +134,27 @@ struct ChatStoreTests {
         store.use(second)
         #expect(first.resets == 2)
     }
+
+    @Test("Only a complete answer to a spoken question is read aloud")
+    func voiceAnswer() async {
+        let provider = FakeProvider()
+        provider.chunks = ["Hel", "Hello"]
+        let store = ChatStore(provider: provider)
+        var spoken: [String] = []
+        store.onVoiceAnswer = { spoken.append($0) }
+        store.draft = "typed"
+        store.send()
+        await waitUntilIdle(store)
+        #expect(spoken.isEmpty)
+        store.draft = "asked"
+        store.send(byVoice: true)
+        await waitUntilIdle(store)
+        #expect(spoken == ["Hello"])
+        provider.delay = .milliseconds(30)
+        store.draft = "stopped"
+        store.send(byVoice: true)
+        store.stop()
+        await waitUntilIdle(store)
+        #expect(spoken == ["Hello"])
+    }
 }

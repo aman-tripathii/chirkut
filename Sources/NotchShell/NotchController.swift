@@ -390,6 +390,44 @@ public final class NotchController {
         refreshMode()
     }
 
+    /// Opens `tab` with the cursor in its text field, from a shortcut. Pressed again while typing
+    /// there, or on Escape, the island closes and the keyboard goes back.
+    public func toggleTyping(tab: IslandTab) {
+        if state.mode == .expanded, state.selectedTab == tab, state.isKey {
+            openedForTyping = true
+            escape()
+            return
+        }
+        open(tab: tab)
+        openedForTyping = true
+        typingTask?.cancel()
+        typingTask = Task { [weak self] in
+            // The tab's content arrives with the opening animation.
+            for _ in 0..<20 {
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled, let self, self.openedForTyping, self.state.selectedTab == tab else { return }
+                if let panel = self.panel, let field = panel.contentView.flatMap(Self.textInput) {
+                    panel.makeKey()
+                    panel.makeFirstResponder(field)
+                    return
+                }
+            }
+        }
+    }
+
+    /// The first editable text view or field under `view`.
+    static func textInput(in view: NSView) -> NSView? {
+        if let field = view as? NSTextField, field.isEditable { return field }
+        if let text = view as? NSTextView, text.isEditable { return text }
+        for child in view.subviews where !child.isHidden {
+            if let found = textInput(in: child) { return found }
+        }
+        return nil
+    }
+
+    private var openedForTyping = false
+    private var typingTask: Task<Void, Never>?
+
     /// Shows `tabs` in their usual order. Agents and Settings always stay. Remembered.
     public func setVisibleTabs(_ tabs: [IslandTab]) {
         state.visibleTabs = IslandTab.allCases.filter { !$0.canHide || tabs.contains($0) }
@@ -441,6 +479,11 @@ public final class NotchController {
         if state.launcherOpen { closeLauncher() }
         state.otherOpen = [:]
         releaseKeyboard()
+        if openedForTyping {
+            openedForTyping = false
+            state.pinnedOpen = false
+            refreshMode()
+        }
     }
 
     static let tabKey = "island.selectedTab"
@@ -506,6 +549,7 @@ public final class NotchController {
         state.pinnedOpen = false
         state.replyingItemID = nil
         state.diffItemID = nil
+        openedForTyping = false
         if state.isKey { releaseKeyboard() }
         refreshMode()
     }

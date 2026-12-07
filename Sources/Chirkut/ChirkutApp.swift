@@ -49,7 +49,7 @@ struct ChirkutApp: App {
                 get: { UserDefaults.standard.bool(forKey: AppDelegate.shortcutsKey) },
                 set: { UserDefaults.standard.set($0, forKey: AppDelegate.shortcutsKey); appDelegate.applyShortcuts() }
             ))
-            .help("⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open/close · ⌃⌥1-4 pick · ⌃⌥Return main button · ⌃⌥M mute")
+            .help("⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open/close · ⌃⌥C chat · hold ⌃⌥V to talk · ⌃⌥1-4 pick · ⌃⌥Return main button · ⌃⌥M mute")
             .accessibilityIdentifier("menu-shortcuts")
             Toggle("Sounds", isOn: Binding(
                 get: { appDelegate.attention.soundsEnabled },
@@ -398,6 +398,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
         chatStore.use(providers.makeProvider())
+        chatStore.onVoiceAnswer = { [weak self] answer in
+            guard let self, self.voiceSettings.spokenReplies, self.attention.soundsEnabled, !self.voice.isListening else { return }
+            self.spokenReply.speak(answer)
+        }
+        chatStore.onInterrupt = { [spokenReply] in spokenReply.stop() }
         // Every 2 s, and only for players that are already running (never launches one).
         // The players announce play, pause and track changes (boring.notch listens to the same
         // two notifications); the slow loop only catches seeks and anything missed.
@@ -508,6 +513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let voice = VoiceInput()
     let voiceSettings = VoiceSettings()
+    private let spokenReply = SpokenReply()
     let browserLink = BrowserLink()
     lazy var browserSettings = BrowserSettings(link: browserLink)
     /// What was already typed when listening began; speech is added after it.
@@ -516,6 +522,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Opens Chat and starts hearing; the draft fills as the user speaks.
     func startVoice() {
         guard !voice.isListening else { return }
+        spokenReply.stop() // or the microphone would hear it
         notch.open(tab: .chat)
         voiceBase = chatStore.draft
         let base = voiceBase
@@ -545,7 +552,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.chatStore.isListening = false
             guard !heard.isEmpty else { return }
             self.chatStore.draft = VoiceTranscript.join(self.voiceBase, heard)
-            if send { self.chatStore.send() }
+            if send { self.chatStore.send(byVoice: true) }
         }
     }
 
@@ -603,12 +610,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             .init(keyCode: HotKeys.Key.space) { [notch] in notch.toggleOpen() },
             .init(keyCode: HotKeys.Key.returnKey) { [notch] in notch.pressPrimary() },
+            .init(keyCode: HotKeys.Key.c) { [notch] in notch.toggleTyping(tab: .chat) },
             // Hold to talk, let go to send.
             .init(keyCode: HotKeys.Key.v, action: { [weak self] in self?.startVoice() },
                   onRelease: { [weak self] in self?.finishVoice(send: true) }),
             .init(keyCode: HotKeys.Key.m) { [weak self] in
                 guard let self else { return }
                 attention.soundsEnabled.toggle()
+                if !attention.soundsEnabled { spokenReply.stop() }
                 notch.flash(attention.soundsEnabled ? "Sounds on" : "Sounds muted")
             },
         ]

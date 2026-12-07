@@ -65,6 +65,7 @@ let package = Package(
         .target(name: "CalendarKit"),
 
         .testTarget(name: "NotchShellTests", dependencies: ["NotchShell"]),
+        .testTarget(name: "NotchWindowTests", dependencies: ["NotchShell"]),
         .testTarget(name: "AgentBridgeTests", dependencies: ["AgentBridge"]),
         .testTarget(name: "BundleToolsTests", dependencies: ["BundleTools"]),
         .testTarget(name: "MediaKitTests", dependencies: ["MediaKit"]),
