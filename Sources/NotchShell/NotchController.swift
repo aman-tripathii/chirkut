@@ -99,6 +99,8 @@ public final class NotchState {
     public internal(set) var isKey = false
     /// Opened from the menu or a shortcut: stays open until the pointer has visited and left.
     public internal(set) var pinnedOpen = false
+    /// Real sound levels are arriving (`BeatLevels`): the meters move with the music.
+    public internal(set) var beatActive = false
     /// Where the user is dragging the song's bar to, 0...1; nil when not dragging.
     public internal(set) var scrub: Double?
 
@@ -605,6 +607,10 @@ public final class NotchController {
         state.media = media
         if state.lyrics?.title != media?.title { state.lyrics = nil }
         applyFrame()
+    }
+
+    public func setBeatActive(_ active: Bool) {
+        if active != state.beatActive { state.beatActive = active }
     }
 
     /// Replaces the meters across the top of the open island.

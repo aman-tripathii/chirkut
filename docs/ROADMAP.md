@@ -248,6 +248,9 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
 - [ ] Cursor approvals from the notch, once it can tell which commands Cursor would ask about
 - [ ] Live check: a Kiro permission prompt answered from the notch
 - [x] Click or drag the Music tab's bar to move the song (AppleScript, or the system record)
+- [x] Level bars that follow the real sound (per-app Core Audio tap, off by default): about 2.5% CPU
+      on made-up audio, against up to 10% for the animated symbol
+- [ ] Live check: the bars with real music, the permission prompt and any recording indicator
 - [ ] Live check: seek in Spotify, Music and a browser tab
 - [ ] Lyric line under the notch at lower CPU without changing how it looks
 

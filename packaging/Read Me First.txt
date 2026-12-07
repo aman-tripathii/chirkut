@@ -27,6 +27,8 @@ PERMISSIONS (macOS asks the first time each one is needed)
   other apps' buttons for you. Turn it on in the notch's Settings tab if you want these.
 - Automation for Spotify or Music: to show and control what is playing.
 - Microphone and Speech: only if you use voice input.
+- System Audio Recording: only if you turn on "Move with the music" in Settings > Appearance.
+  Chirkut listens to the app playing the song to move its bars. Nothing is saved or sent.
 
 WHAT GOES ONLINE
 - Lyrics: the song's title, artist and length go to lrclib.net, a free lyrics database.

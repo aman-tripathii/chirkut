@@ -127,7 +127,7 @@ private struct SettingsWindowView: View {
         case .models: ModelsPane(settings: app.providers)
         case .calendar: CalendarPane(store: app.calendar)
         case .island: IslandPane(notch: app.notch)
-        case .appearance: AppearancePane(settings: app.appearance)
+        case .appearance: AppearancePane(settings: app.appearance, beat: app.beatMeter)
         case .prompter: PrompterPane(store: app.prompterStore)
         case .about: AboutPane()
         }

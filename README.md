@@ -24,6 +24,8 @@ testers are signed with a free Apple Development certificate, so they are not no
   Safari, VLC and more), with artwork and controls.
 - Time-synced lyrics from LRCLIB, swept word by word, in the Music tab and under the closed
   notch. Optional: lyrics in English letters for Hindi, Punjabi and other scripts.
+- Optional: level bars that move with the real sound (off by default; asks for System Audio
+  Recording, listens only to the app playing the song, saves and sends nothing).
 - A banner when headphones or a speaker connect, with the battery.
 
 **Home**

@@ -158,8 +158,10 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     public var lyricsUnderNotch = true
     /// Show lyrics in other scripts (Devanagari, Gurmukhi...) in Latin letters, converted on this Mac.
     public var romanizeLyrics = false
-    /// Animate the level meter beside the resting notch (about 4% CPU while music plays).
+    /// Animate the level meter beside the resting notch (up to 10% CPU while music plays).
     public var animatedMeter = false
+    /// The level meters follow the playing app's real sound (needs System Audio Recording).
+    public var beatMeter = false
     /// Which display the island lives on.
     public var display: Display = .automatic
     /// A banner when headphones or a speaker connect, with the battery.
@@ -192,6 +194,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         lyricsUnderNotch = try c.decodeIfPresent(Bool.self, forKey: .lyricsUnderNotch) ?? d.lyricsUnderNotch
         romanizeLyrics = try c.decodeIfPresent(Bool.self, forKey: .romanizeLyrics) ?? d.romanizeLyrics
         animatedMeter = try c.decodeIfPresent(Bool.self, forKey: .animatedMeter) ?? d.animatedMeter
+        beatMeter = try c.decodeIfPresent(Bool.self, forKey: .beatMeter) ?? d.beatMeter
         display = (try? c.decodeIfPresent(Display.self, forKey: .display)) ?? d.display
         deviceBanners = try c.decodeIfPresent(Bool.self, forKey: .deviceBanners) ?? d.deviceBanners
         downloads = try c.decodeIfPresent(Bool.self, forKey: .downloads) ?? d.downloads

@@ -28,6 +28,8 @@
     <!-- Shown when macOS asks to let Chirkut control Music or Spotify (now playing). -->
     <key>NSMicrophoneUsageDescription</key>
     <string>Chirkut listens only while you hold the talk shortcut or press the mic in Chat. Speech is turned into text on this Mac; the audio is never saved or sent anywhere.</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Chirkut moves its level meter with your music. It listens only to the app playing the song, only while it plays; the sound is never saved or sent anywhere.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Chirkut turns what you say into text on this Mac, using Apple's on-device speech model.</string>
     <key>NSAppleEventsUsageDescription</key>

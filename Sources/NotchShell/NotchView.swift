@@ -268,7 +268,7 @@ struct NotchView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(width: state.geometry?.restingFrame.width ?? 200)
             HStack(spacing: 6) {
-                EqualizerBars(isPlaying: media.isPlaying).frame(width: 14, height: 11)
+                EqualizerBars(isPlaying: media.isPlaying, beat: state.beatActive).frame(width: 14, height: 11)
                 if let data = media.artwork, let art = NSImage(data: data) {
                     Image(nsImage: art).resizable().aspectRatio(contentMode: .fill)
                         .frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 5))
@@ -297,7 +297,7 @@ struct NotchView: View {
             }
             .frame(width: IslandStyle.current.closedSlot)
             Spacer(minLength: 0)
-            EqualizerBars(isPlaying: media.isPlaying)
+            EqualizerBars(isPlaying: media.isPlaying, beat: state.beatActive)
                 .frame(width: 14, height: 11)
                 .frame(width: IslandStyle.current.closedSlot)
         }
@@ -364,7 +364,7 @@ struct NotchView: View {
             }
         case .music:
             MusicTab(media: state.media, lyrics: IslandStyle.current.lyrics ? state.lyrics : nil, onAction: onMediaAction,
-                     scrub: state.scrub, onScrub: onScrub, onScrubEnd: onScrubEnd, onToggle: onToggleSetting)
+                     beat: state.beatActive, scrub: state.scrub, onScrub: onScrub, onScrubEnd: onScrubEnd, onToggle: onToggleSetting)
         case .home, .chat, .calendar, .prompter, .settings:
             if let view = tabContent(state.selectedTab) {
                 view.environment(\.colorScheme, .dark)
@@ -961,12 +961,21 @@ private struct MediaRow: View {
 /// island does not redraw 20 times a second (the old SwiftUI bars cost most of its idle CPU).
 struct EqualizerBars: View {
     let isPlaying: Bool
+    var beat = false
 
     var body: some View {
+        if beat && isPlaying {
+            BeatBars().accessibilityLabel("Playing")
+        } else {
+            symbol
+        }
+    }
+
+    private var symbol: some View {
         Image(systemName: "waveform")
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.white.opacity(isPlaying ? 0.9 : 0.45))
-            // Animated only when chosen in Settings › Appearance (it costs about 4% CPU at rest).
+            // Animated only when chosen in Settings › Appearance (it costs up to 10% CPU at rest).
             .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeating,
                           isActive: isPlaying && IslandStyle.current.animatedMeter)
             .accessibilityLabel(isPlaying ? "Playing" : "Paused")
@@ -1302,6 +1311,7 @@ private struct MusicTab: View {
     let media: IslandMedia?
     let lyrics: IslandLyrics?
     let onAction: (IslandMedia.Action) -> Void
+    let beat: Bool
     let scrub: Double?
     let onScrub: (Double?) -> Void
     let onScrubEnd: () -> Void
@@ -1317,7 +1327,9 @@ private struct MusicTab: View {
                         Text(media.subtitle).font(.island(14)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
                     }
                     Spacer(minLength: 8)
-                    LevelMeter(isPlaying: media.isPlaying)
+                    Group {
+                        if beat && media.isPlaying { BeatBars() } else { LevelMeter(isPlaying: media.isPlaying) }
+                    }
                         .frame(width: 26, height: 14)
                         .padding(.trailing, 4)
                 }

@@ -76,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let notch = NotchController()
     private let sessions = SessionStore()
+    lazy var beatMeter = BeatMeter(notch: notch)
     lazy var attention = AttentionPresenter(notch: notch)
     let providers = ProviderSettings()
     let calendar = CalendarStore()
@@ -330,6 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             if value.downloads && !self.downloads.isRunning { self.downloads.start() }
             if !value.downloads && self.downloads.isRunning { self.downloads.stop() }
+            self.updateBeat()
             if value.romanizeLyrics != self.shownRomanized {
                 self.shownRomanized = value.romanizeLyrics
                 self.lyricsKey = nil // the answer is cached, so this only redraws
@@ -362,6 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NotificationProbe.run()
             }
         }
+        if ProcessInfo.processInfo.environment["CHIRKUT_BEAT_DEMO"] == "1" { beatMeter.startDemo() }
         if let name = ProcessInfo.processInfo.environment["CHIRKUT_OPEN_TAB"] {
             NotchController.ignoresHover = ProcessInfo.processInfo.environment["CHIRKUT_NO_HOVER"] == "1"
             NotchController.forceFloating = ProcessInfo.processInfo.environment["CHIRKUT_FLOATING"] == "1"
@@ -697,7 +700,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func updateBeat() {
+        guard ProcessInfo.processInfo.environment["CHIRKUT_BEAT_DEMO"] != "1" else { return }
+        let playing = appearance.value.beatMeter ? nowPlaying.flatMap { $0.isPlaying ? $0 : nil } : nil
+        beatMeter.update(bundleID: playing?.bundleID, track: playing?.trackKey ?? "")
+    }
+
     private func publishMedia() {
+        updateBeat()
         notch.setMedia(nowPlaying.map { track in
             IslandMedia(
                 title: track.title,

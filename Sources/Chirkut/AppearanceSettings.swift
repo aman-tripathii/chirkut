@@ -33,6 +33,7 @@ final class AppearanceSettings {
 /// The Appearance pane: theme and glass, colour, type size, island size and shape, motion.
 struct AppearancePane: View {
     let settings: AppearanceSettings
+    let beat: BeatMeter
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -137,7 +138,25 @@ struct AppearancePane: View {
                     Toggle("Show the current line under the notch while music plays", isOn: settings.binding(\.lyricsUnderNotch))
                         .disabled(!settings.value.lyrics)
                     Toggle("Animate the level meter beside the notch", isOn: settings.binding(\.animatedMeter))
-                        .help("Moves while music plays. Costs about 4% CPU all the time music is on.")
+                        .help("Moves while music plays. Costs up to 10% CPU all the time music is on. Move with the music costs less.")
+                    Toggle("Move with the music: the meters follow the real beat", isOn: settings.binding(\.beatMeter))
+                        .accessibilityIdentifier("appearance-beat")
+                    Text("macOS asks to let Chirkut record system audio. Chirkut listens only to the app playing the song, only while it plays, and turns the sound into bar heights. Nothing is saved or sent.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if settings.value.beatMeter, beat.status == .silent {
+                        HStack {
+                            Text("No sound is reaching Chirkut. Allow it under System Audio Recording, then play the next song.")
+                                .font(.caption).foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("Open System Settings") {
+                                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                            .accessibilityIdentifier("appearance-beat-settings")
+                        }
+                    }
                     Toggle("Show lyrics in English letters", isOn: settings.binding(\.romanizeLyrics))
                         .disabled(!settings.value.lyrics)
                         .help("Hindi, Punjabi and other scripts in Latin letters, converted on this Mac. Some words come out approximate.")
