@@ -129,7 +129,7 @@ private struct SettingsWindowView: View {
         case .island: IslandPane(notch: app.notch)
         case .appearance: AppearancePane(settings: app.appearance, beat: app.beatMeter)
         case .prompter: PrompterPane(store: app.prompterStore)
-        case .about: AboutPane()
+        case .about: AboutPane(app: app)
         }
     }
 }
@@ -366,6 +366,8 @@ private struct CalendarPane: View {
 }
 
 private struct AboutPane: View {
+    let app: AppDelegate
+
     var body: some View {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development build"
         VStack(alignment: .leading, spacing: 6) {
@@ -373,5 +375,6 @@ private struct AboutPane: View {
             Text("A notch companion for coding agents, music, your calendar and an assistant.")
                 .foregroundStyle(.secondary)
         }
+        DiagnosticsSection(app: app)
     }
 }

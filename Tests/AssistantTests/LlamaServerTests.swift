@@ -39,4 +39,11 @@ struct LlamaServerTests {
     func environment() {
         #expect(LlamaServer.environment(from: ["PATH": "/bin", "LLAMA_ARG_TOOLS": "all"]) == ["PATH": "/bin"])
     }
+
+    @Test("The engine check says whether it starts")
+    func check() async {
+        #expect(await LlamaServer.version(of: URL(fileURLWithPath: "/usr/bin/true")) == "works")
+        #expect(await LlamaServer.version(of: URL(fileURLWithPath: "/usr/bin/false")) == "stopped with code 1")
+        #expect(await LlamaServer.version(of: URL(fileURLWithPath: "/nope")) == "does not start")
+    }
 }

@@ -246,6 +246,7 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
       Apple Development certificate so permissions survive updates
 - [x] GitHub Copilot (CLI and VS Code agent): sessions, steps, finished banner; approvals stay in Copilot
 - [x] Lyric toggles in the Music tab; plan usage beside the notch on Agents and Home only
+- [x] Settings > About > Copy report: Mac model, screens, engine check and settings, nothing personal
 - [ ] Live check: a Copilot CLI and a VS Code Copilot session in the notch
 - [ ] Cursor approvals from the notch, once it can tell which commands Cursor would ask about
 - [ ] Live check: a Kiro permission prompt answered from the notch

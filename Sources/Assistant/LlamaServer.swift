@@ -52,6 +52,32 @@ public final class LlamaServer {
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }.map(URL.init(fileURLWithPath:))
     }
 
+    /// Whether the engine starts on this Mac, in words: runs `llama-server --version`, loads no model.
+    public static func check() async -> String {
+        guard let binary = findBinary() else { return "missing" }
+        return await version(of: binary)
+    }
+
+    nonisolated static func version(of binary: URL, limit: TimeInterval = 20) async -> String {
+        await Task.detached {
+            let process = Process()
+            process.executableURL = binary
+            process.arguments = ["--version"]
+            let output = Pipe()
+            process.standardOutput = output
+            process.standardError = output
+            do { try process.run() } catch { return "does not start" }
+            let timer = DispatchWorkItem { process.terminate() }
+            DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: timer)
+            let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            process.waitUntilExit()
+            timer.cancel()
+            guard process.terminationStatus == 0 else { return "stopped with code \(process.terminationStatus)" }
+            let build = text.split(whereSeparator: \.isNewline).first { $0.hasPrefix("version:") }
+            return "works" + (build.map { " (\($0.dropFirst(8).trimmingCharacters(in: .whitespaces)))" } ?? "")
+        }.value
+    }
+
     /// The arguments for one start. Kept apart so tests can check them.
     ///
     /// `--reasoning off`: the small Qwen models think before answering by default; measured

@@ -23,8 +23,8 @@ Reset to defaults. If you use Claude Code, press Update in Settings > Coding age
 Chirkut lives in the notch at the top of your screen and as a bird icon in the menu bar.
 Move the pointer over the notch to open it.
 
-Song lyrics show beside the notch. If they cover your menu bar icons, choose Under in
-Settings > General. Sharing your screen? Press Control-Option-Q for an hour of quiet.
+Song lyrics show under the notch and move away from your pointer. To have them beside the
+notch instead, choose Beside in Settings > General. Sharing your screen? Press Control-Option-Q for an hour of quiet.
 
 PERMISSIONS (macOS asks the first time each one is needed)
 - Calendar: to show your meetings. Read only.
@@ -51,4 +51,5 @@ any coding agents, press Disconnect for each in Settings first, so their setting
 
 FEEDBACK
 Please send bugs, ideas and anything that felt confusing to the person who shared this with
-you. A screenshot helps a lot. Check it shows nothing private first.
+you. Add the report from Settings > About > Copy report: it has your Mac's model, screen sizes
+and Chirkut's settings, nothing personal. A screenshot helps a lot. Check it shows nothing private first.

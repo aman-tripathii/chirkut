@@ -1032,6 +1032,8 @@ public final class NotchController {
     }
 
     private var lastFix = Date.distantPast
+    /// For the tester's report.
+    public private(set) var timesPutBack = 0
 
     /// At most twice a second, so nothing that insists on the move can start a fight; the 3 s check
     /// still follows up.
@@ -1061,6 +1063,7 @@ public final class NotchController {
     /// was not enough, take the window off screen and show it again.
     private func putBack(attempt: Int) {
         guard let panel, let target = currentFrame() else { return }
+        timesPutBack += 1
         Self.log.notice("island misplaced, attempt \(attempt); AppKit frame \(panel.frame.debugDescription, privacy: .public), wanted \(target.debugDescription, privacy: .public)")
         if attempt > 1 { panel.orderOut(nil) }
         panel.setFrame(target.offsetBy(dx: 0, dy: -1), display: false)

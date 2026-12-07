@@ -14,7 +14,9 @@ set -eu
 cd "$(dirname "$0")/.."
 
 VERSION=$(cat VERSION)
-BUILD=$(git rev-list --count HEAD)
+# By time, so every build is newer than the last. (The commit count went down after squash merges,
+# and RunnableCopy reuses a helper copy with the same build number.)
+BUILD=$(date -u +%Y%m%d.%H%M)
 BUNDLE_ID=${CHIRKUT_BUNDLE_ID:-app.chirkut.Chirkut}
 # The local self-signed certificate, when this Mac has one: macOS then keeps permissions
 # (Accessibility, Microphone, Automation) across rebuilds, which ad-hoc signing does not.

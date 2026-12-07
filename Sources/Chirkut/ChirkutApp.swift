@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let notch = NotchController()
     private let sessions = SessionStore()
     let quiet = QuietMode()
+    let diagnostics = DiagnosticsCopier()
     lazy var beatMeter = BeatMeter(notch: notch)
     lazy var attention = AttentionPresenter(notch: notch)
     let providers = ProviderSettings()
@@ -409,6 +410,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case "prompter-run":
                     self.notch.selectTab(.prompter); self.notch.toggleOpen()
                     self.prompter.toggle(script: self.prompterStore.selected?.text ?? "")
+                case let name where name.hasPrefix("window-"):
+                    if name == "window-about" { self.diagnostics.preview(self) }
+                    self.openSettingsWindow(.init(rawValue: String(name.dropFirst(7))))
                 default:
                     if let tab = IslandTab(rawValue: name) { self.notch.selectTab(tab); self.notch.toggleOpen() }
                 }
