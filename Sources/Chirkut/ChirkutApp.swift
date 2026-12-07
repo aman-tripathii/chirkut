@@ -13,7 +13,7 @@ struct ChirkutApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        MenuBarExtra("Chirkut", systemImage: "bird.fill") {
+        MenuBarExtra {
             let claude = appDelegate.claudeCode
             Text(claude.statusText)
             if let error = claude.lastError {
@@ -64,6 +64,8 @@ struct ChirkutApp: App {
             Button("Quit Chirkut") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
                 .accessibilityIdentifier("menu-quit")
+        } label: {
+            Image(nsImage: ChirkutMark.image())
         }
     }
 }

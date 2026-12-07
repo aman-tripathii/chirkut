@@ -20,7 +20,7 @@ permissions stay; you may need to press Open Anyway once more.
 If you changed the look before, yours is kept. For the new one: Settings > Appearance >
 Reset to defaults. If you use Claude Code, press Update in Settings > Coding agents.
 
-Chirkut lives in the notch at the top of your screen and as a bird icon in the menu bar.
+Chirkut lives in the notch at the top of your screen and as a little face in the menu bar.
 Move the pointer over the notch to open it.
 
 Song lyrics show under the notch and move away from your pointer. To have them beside the
@@ -46,7 +46,7 @@ WHAT GOES ONLINE
 Nothing else leaves your Mac. There is no account, no tracking and no analytics.
 
 UNINSTALL
-Quit Chirkut from the bird icon, then drag it from Applications to the Bin. If you connected
+Quit Chirkut from the face in the menu bar, then drag it from Applications to the Bin. If you connected
 any coding agents, press Disconnect for each in Settings first, so their settings are cleaned up.
 
 FEEDBACK

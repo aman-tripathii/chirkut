@@ -15,6 +15,13 @@ Every file that copies or adapts code from another project gets a row here and a
 |---|---|---|---|
 | ThirdParty/mediaremote-adapter | github.com/ungive/mediaremote-adapter @ 9e9dcbe4f05e322a35e818c256b3e960c3a74f28 | BSD-3-Clause, (c) 2025 Jonas van den Berg and contributors | Reading macOS's Now Playing record (browsers, any app). Built by scripts/build-mediaremote.sh, bundled in Contents/Resources/MediaRemote with its LICENSE. Removed from the copy: .git, .vscode, scripts/. |
 
+## Artwork
+
+| File | Made by | Notes |
+|---|---|---|
+| design/icon/app-icon.png, design/character/*.jpg | The owner, with Google Gemini (2026-12-07) | Check Gemini's terms for commercial use before a public launch |
+| design/icon/app-icon-small.svg, the menu bar mark (ChirkutMark.swift) | Drawn in this repository, after the same character | |
+
 ## Prebuilt binaries (downloaded when packaging, bundled)
 
 | Binary | Source and version | Licence | Used for |

@@ -1600,12 +1600,26 @@ struct EmptyState: View {
     let hint: String
 
     var body: some View {
-        VStack(spacing: 6) {
-            Image(systemName: symbol).font(.island(20, weight: .medium)).foregroundStyle(.white.opacity(0.55))
-            Text(title).font(.island(14, weight: .semibold)).foregroundStyle(.white)
-            Text(hint).font(.island(12)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center)
+        Group {
+            if IslandStyle.current.character, let image = CharacterPose.sleeping.image {
+                HStack(spacing: 16) {
+                    CharacterCard(image: image, size: 76)
+                    VStack(alignment: .leading, spacing: 4) { words.multilineTextAlignment(.leading) }
+                }
+            } else {
+                VStack(spacing: 6) {
+                    Image(systemName: symbol).font(.island(20, weight: .medium)).foregroundStyle(.white.opacity(0.55))
+                    words.multilineTextAlignment(.center)
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var words: some View {
+        Text(title).font(.island(14, weight: .semibold)).foregroundStyle(.white)
+        Text(hint).font(.island(12)).foregroundStyle(.white.opacity(0.5)).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -2023,6 +2037,11 @@ private struct CompactGlyph: View {
     let status: IslandItem.Status
 
     var body: some View {
+        if IslandStyle.current.character { CharacterFace(status: status) } else { symbol }
+    }
+
+    @ViewBuilder
+    private var symbol: some View {
         switch status {
         case .working:
             // macOS's own spinner (Core Animation): no per-frame SwiftUI redraws at rest.
@@ -2115,6 +2134,18 @@ private struct PeekRow<Trailing: View>: View {
     var plainIcon = false
     @ViewBuilder let trailing: () -> Trailing
 
+    /// The character for this news, when it is shown: it takes the icon's place, and the app's icon
+    /// moves to the corner.
+    private var character: NSImage? {
+        guard IslandStyle.current.character, let badge else { return nil }
+        return switch badge {
+        case .done: CharacterPose.saluting.image
+        case .failed: CharacterPose.shocked.image
+        case .needsYou: CharacterPose.guarding.image
+        case .working, .idle: nil
+        }
+    }
+
     private var appIcon: NSImage? {
         guard let id = iconBundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
         return NSWorkspace.shared.icon(forFile: url.path)
@@ -2123,7 +2154,9 @@ private struct PeekRow<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 14) {
             Group {
-                if let icon = appIcon {
+                if let character {
+                    CharacterCard(image: character, size: 56)
+                } else if let icon = appIcon {
                     Image(nsImage: icon).resizable().frame(width: 46, height: 46)
                 } else if plainIcon {
                     Image(systemName: symbol).font(.system(size: 30, weight: .regular)).foregroundStyle(.white)
@@ -2136,7 +2169,9 @@ private struct PeekRow<Trailing: View>: View {
                 }
             }
             .overlay(alignment: .bottomTrailing) {
-                if let badge {
+                if character != nil, let icon = appIcon {
+                    Image(nsImage: icon).resizable().frame(width: 22, height: 22).offset(x: 6, y: 5)
+                } else if let badge {
                     Image(systemName: badge == .done ? "checkmark" : badge == .failed ? "exclamationmark" : "hand.raised.fill")
                         .font(.island(8, weight: .heavy)).foregroundStyle(badge == .needsYou ? .orange : .white)
                         .frame(width: 17, height: 17)

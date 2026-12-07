@@ -126,6 +126,9 @@ struct AppearancePane: View {
                     }
                     Text("On a display without a notch the island floats as a glass card below the top edge.")
                         .font(.caption).foregroundStyle(.secondary)
+                    Toggle("Show Chirkut, the character", isOn: settings.binding(\.character))
+                        .help("Its face on the closed notch shows how your agents are doing, and it turns up in banners and empty tabs.")
+                        .accessibilityIdentifier("appearance-character")
                     Toggle("Show the selected tab's name in the tab bar", isOn: settings.binding(\.tabLabels))
                     Toggle("Show plan usage beside the notch (Agents and Home)", isOn: settings.binding(\.showMeters))
                 }

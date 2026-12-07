@@ -103,7 +103,7 @@ struct RecapCard: View {
                 stat(week.allowed.formatted(), week.denied == 0 ? "approved" : "approved, \(week.denied.formatted()) denied")
             }
             HStack(spacing: 6) {
-                Image(systemName: "bird.fill")
+                Image(nsImage: ChirkutMark.image(size: 15)).renderingMode(.template)
                 Text("Chirkut")
             }
             .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.45))

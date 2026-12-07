@@ -77,7 +77,7 @@ The smallest useful app, and the feature nobody else combines with a local assis
       Then `CHIRKUT_SIGN_IDENTITY="Developer ID Application: ..." CHIRKUT_NOTARY_PROFILE=...
       scripts/package.sh`; no code change
 - [ ] 1.13c Sparkle updates: needs a host for the appcast and an EdDSA key; decide hosting first
-- [ ] 1.13d Settle the bundle id (now `app.chirkut.Chirkut`) and replace the placeholder icon
+- [ ] 1.13d Settle the bundle id (now `app.chirkut.Chirkut`) (the icon is done: the Chirkut character, 2026-12-07)
       before the first public release
 
 ## Phase 1B: coucou parity for coding agents (priority, set 2026-12-02)

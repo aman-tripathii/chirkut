@@ -15,9 +15,12 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 18) {
+            if let image = CharacterPose.waving.image { CharacterCard(image: image, size: 110) }
             Text("Chirkut lives in your notch. Move the pointer onto it to open the island: your coding agents, chat, music and calendar are tabs inside. When an agent needs you, the island opens by itself.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            }
 
             step(1, "Connect your coding agents", done: anyAgentReady) {
                 VStack(alignment: .leading, spacing: 8) {

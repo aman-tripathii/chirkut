@@ -175,6 +175,9 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     public var animatedMeter = false
     /// The level meters follow the playing app's real sound (needs System Audio Recording).
     public var beatMeter = false
+    /// Show Chirkut's character: its face on the closed island, its poses in banners and empty tabs.
+    /// Off until the user turns it on (the owner's rule, 2026-12-07).
+    public var character = false
     /// Which display the island lives on.
     public var display: Display = .automatic
     /// A banner when headphones or a speaker connect, with the battery.
@@ -209,6 +212,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         romanizeLyrics = try c.decodeIfPresent(Bool.self, forKey: .romanizeLyrics) ?? d.romanizeLyrics
         animatedMeter = try c.decodeIfPresent(Bool.self, forKey: .animatedMeter) ?? d.animatedMeter
         beatMeter = try c.decodeIfPresent(Bool.self, forKey: .beatMeter) ?? d.beatMeter
+        character = try c.decodeIfPresent(Bool.self, forKey: .character) ?? d.character
         display = (try? c.decodeIfPresent(Display.self, forKey: .display)) ?? d.display
         deviceBanners = try c.decodeIfPresent(Bool.self, forKey: .deviceBanners) ?? d.deviceBanners
         downloads = try c.decodeIfPresent(Bool.self, forKey: .downloads) ?? d.downloads
@@ -221,11 +225,11 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     // session count in `closedBothWing`).
 
     /// One thing showing: an icon each side.
-    var closedSlot: CGFloat { 34 + 20 * closedWidth }
+    var closedSlot: CGFloat { 38 + 16 * closedWidth }
     /// Agents and music together.
-    var closedBothWing: CGFloat { 66 + 20 * closedWidth }
+    var closedBothWing: CGFloat { 72 + 14 * closedWidth }
     /// With the lyric line under it: wider fits longer lines at full size.
-    var closedLyricWing: CGFloat { 66 + 63 * closedWidth }
+    var closedLyricWing: CGFloat { 72 + 57 * closedWidth }
 
     /// Room for half a lyric line on each side, past the icons.
     var closedLyricText: CGFloat { 136 + 40 * closedWidth }

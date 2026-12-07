@@ -78,7 +78,7 @@ the app builds with the Command Line Tools.
 ```bash
 swift build                                    # compile
 scripts/test.sh                                # unit tests (retries a Command Line Tools macro flake)
-swift run Chirkut                              # launch; quit from the bird icon in the menu bar
+swift run Chirkut                              # launch; quit from the Chirkut face in the menu bar
 scripts/package.sh                             # dist/Chirkut.app and a DMG (first run downloads llama.cpp, 17 MB)
 CHIRKUT_SIGN_IDENTITY=dev scripts/package.sh   # a DMG for testers (see below)
 ```

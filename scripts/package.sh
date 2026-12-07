@@ -71,6 +71,9 @@ ENGINE=$(scripts/fetch-llama.sh)
 mkdir -p "$APP/Contents/Resources/llama"
 cp "$ENGINE"/* "$APP/Contents/Resources/llama/"
 
+mkdir -p "$APP/Contents/Resources/Character"
+cp design/character/*.jpg "$APP/Contents/Resources/Character/"
+
 echo "==> Icon"
 swift scripts/make-icon.swift "$DIST/AppIcon.iconset"
 iconutil -c icns "$DIST/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
