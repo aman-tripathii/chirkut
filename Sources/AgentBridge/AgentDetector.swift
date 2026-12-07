@@ -28,12 +28,16 @@ public struct AgentDetector: Sendable {
     /// Cursor keeps `~/.cursor` once it has run.
     public var hasCursor: Bool { exists(home.appendingPathComponent(".cursor")) || hasApp("Cursor") }
 
+    /// Copilot CLI keeps `~/.copilot`; VS Code carries Copilot's agent.
+    public var hasCopilot: Bool { exists(home.appendingPathComponent(".copilot")) || hasApp("Visual Studio Code") }
+
     public func isInstalled(_ agent: AgentKind) -> Bool {
         switch agent {
         case .claude: hasClaudeCode
         case .codex: hasCodex
         case .kiro: hasKiro
         case .cursor: hasCursor
+        case .copilot: hasCopilot
         }
     }
 

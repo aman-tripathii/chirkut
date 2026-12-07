@@ -93,7 +93,7 @@ public enum HookDecision: Equatable, Sendable {
             case .allowToolUse, .denyToolUse:
                 return nil
             }
-        case .cursor:
+        case .cursor, .copilot:
             return nil
         }
     }

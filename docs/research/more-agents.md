@@ -7,8 +7,8 @@ Verified from the vendors' docs on 2026-12-04. Each tool's hook format differs; 
 |---|---|---|
 | Kiro CLI / IDE | PermissionRequest, fires only when Kiro would prompt; `timeout: 0` = no limit | Built: approvals + session start/stop |
 | Cursor agent | beforeShellExecution allow/deny, fires for every command; "ask" unreliable | Built: status only (no blocking hooks) |
-| VS Code Copilot agent | preToolUse (preview); a timeout falls back to normal permissions | Not yet |
-| GitHub Copilot CLI | permissionRequest (CLI only); 30 s default timeout, fail-open | Not yet |
+| VS Code Copilot agent | preToolUse (preview), fires for every tool; a hook error denies | Built: status only; not yet checked live |
+| GitHub Copilot CLI | permissionRequest, fires before Copilot's own rules, for every request | Built: status only; not yet checked live |
 | Gemini CLI | BeforeTool allow/deny, no ask; replaced by Antigravity CLI for free users (June 2026) | Not planned |
 | Windsurf | Docs now redirect to Devin; unverifiable | Not planned |
 
@@ -35,12 +35,18 @@ Verified from the vendors' docs on 2026-12-04. Each tool's hook format differs; 
   and an empty answer is fail-open. Approvals stay in Cursor.
 - beforeSubmitPrompt gets `{"continue":true}` when Chirkut does not answer.
 
-## VS Code Copilot / Copilot CLI (next)
+## GitHub Copilot: CLI and VS Code agent (docs.github.com hooks reference, code.visualstudio.com, read 2026-12-07)
 
-- Files: `~/.copilot/hooks/*.json` (user), `.github/hooks/*.json` (repo). Shape:
-  `{"version":1,"hooks":{"preToolUse":[{"type":"command","command","timeoutSec"}]}}`.
-- CLI permissionRequest answer: `{"behavior":"allow"|"deny","message"?}`; preToolUse answer:
-  `{"permissionDecision":"allow"|"deny"|"ask"}`. Default timeout 30 s, fail-open on timeout.
+- Both read every `~/.copilot/hooks/*.json`. VS Code's hooks are in preview. Shape:
+  `{"version":1,"hooks":{"Stop":[{"type":"command","command","timeoutSec"}]}}`; default timeout 30 s.
+- The event name's casing selects the payload: `postToolUse` sends camelCase fields and no event
+  name; `PostToolUse` sends `hook_event_name`, `session_id`, `tool_name` (Claude's names), `tool_input`.
+- Events used: SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd. Chirkut writes its own
+  file, `~/.copilot/hooks/chirkut.json`; Disconnect deletes it.
+- No permissionRequest: it fires before Copilot's rules and session approvals, so it would ask about
+  commands Copilot already allows. Its stdin is undocumented and VS Code does not list it.
+- No preToolUse: it fires for every tool, and a hook that errors denies the tool.
+- Not yet run against a live Copilot (not installed on the development Mac).
 
 ## Claude Code inside VS Code or Cursor
 

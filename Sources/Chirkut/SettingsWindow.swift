@@ -253,6 +253,8 @@ private struct AgentsPane: View {
                  note: "Connecting writes Chirkut's own file, ~/.kiro/hooks/chirkut.json (disconnecting deletes it). Kiro CLI reads it for every session; Kiro IDE reads hooks per project, so copy the file into a project's .kiro/hooks folder to use it there. When Kiro would ask your permission, the notch asks instead: Allow or Deny. Kiro starts a new hook with its next session.")
         agentBox(app.cursor,
                  note: "Connecting adds Chirkut's entries to ~/.cursor/hooks.json and keeps a backup; your own hooks stay. The notch shows Cursor agent sessions, when they work and when they finish. Approvals stay in Cursor: its hooks cannot tell which commands Cursor would ask about. Cursor picks up hooks when its agent starts.")
+        agentBox(app.copilot,
+                 note: "For Copilot CLI and VS Code's Copilot agent. Connecting writes Chirkut's own file, ~/.copilot/hooks/chirkut.json (disconnecting deletes it). The notch shows Copilot sessions, when they work and when they finish. Approvals stay in Copilot: its hooks fire for every command, including ones it already allows. Start a new Copilot session after connecting.")
     }
 
     private func agentBox(_ connection: AgentConnection, note: String) -> some View {

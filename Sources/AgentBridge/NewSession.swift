@@ -35,7 +35,7 @@ public struct NewSession: Equatable, Sendable {
             if worktree { parts.append("--worktree") }
             if !text.isEmpty { parts.append(Self.shellQuote(text)) }
             return parts.joined(separator: " ")
-        case .kiro, .cursor:
+        case .kiro, .cursor, .copilot:
             // Not started from the notch (AgentKind.canStartFromNotch); just open the folder.
             return ["cd", Self.shellQuote(folder)].joined(separator: " ")
         }

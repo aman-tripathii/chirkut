@@ -26,7 +26,7 @@ if CommandLine.arguments.dropFirst().first == "statusline" {
     exit(0)
 }
 
-// Hook mode. `--agent <name>` (codex, kiro, cursor) names the agent; Claude Code passes none.
+// Hook mode. `--agent <name>` (codex, kiro, cursor, copilot) names the agent; Claude Code passes none.
 // AgentWire turns other agents' events into Claude-shaped ones for the app.
 let arguments = Array(CommandLine.arguments.dropFirst())
 let agentName = arguments.firstIndex(of: "--agent").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }

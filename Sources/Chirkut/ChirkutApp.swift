@@ -86,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let codex = AgentConnection(agent: .codex)
     let kiro = AgentConnection(agent: .kiro)
     let cursor = AgentConnection(agent: .cursor)
+    let copilot = AgentConnection(agent: .copilot)
     private var pruneTask: Task<Void, Never>?
     private var registryTask: Task<Void, Never>?
     private let media = MediaController(system: SystemMediaStream.bundled())
@@ -137,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         codex.refreshBinaryIfConnected()
         kiro.refreshBinaryIfConnected()
         cursor.refreshBinaryIfConnected()
+        copilot.refreshBinaryIfConnected()
 
         sessions.onChange = { [notch, attention, sessions] items in
             let previous = notch.state.items
@@ -268,6 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         notch.onMediaAction = { [weak self] action in self?.handleMedia(action) }
+        notch.onToggleSetting = { [weak self] setting in self?.appearance.value[keyPath: setting].toggle() }
         // Everything lives in the island (docs/ISLAND-V2.md): chat and settings are tabs.
         notch.setTabContent(.chat, AnyView(ChatView(store: chatStore, providers: providers, inIsland: true,
                                                      onVoice: { [weak self] in self?.toggleVoice() })))

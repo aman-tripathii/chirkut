@@ -3,7 +3,7 @@ import AgentBridge
 import Foundation
 import Observation
 
-/// Whether Chirkut's hooks are installed in one agent (Claude Code, Codex, Kiro or Cursor), and
+/// Whether Chirkut's hooks are installed in one agent (Claude Code, Codex, Kiro, Cursor or Copilot), and
 /// the actions to change that.
 @MainActor
 @Observable

@@ -240,7 +240,9 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
       compiled AppleScript, 60 s media poll (12-14% to about 9% with music; near zero without) (#1)
 - [x] Testers' DMG: Read Me First, quarantine dropped from helper copies (#3), signed with a free
       Apple Development certificate so permissions survive updates
-- [ ] VS Code Copilot agent (preToolUse, preview) and Copilot CLI (permissionRequest)
+- [x] GitHub Copilot (CLI and VS Code agent): sessions, steps, finished banner; approvals stay in Copilot
+- [x] Lyric toggles in the Music tab; plan usage beside the notch on Agents and Home only
+- [ ] Live check: a Copilot CLI and a VS Code Copilot session in the notch
 - [ ] Cursor approvals from the notch, once it can tell which commands Cursor would ask about
 - [ ] Live check: a Kiro permission prompt answered from the notch
 - [ ] Lyric line under the notch at lower CPU without changing how it looks

@@ -3,7 +3,7 @@
 A notch companion for macOS. The notch becomes an island: hover over it and it opens into tabs,
 and while it is closed it shows what needs you, what is playing and the current lyric line.
 
-Status: **beta, in testing with friends.** Everything below works on macOS 27 today. Builds for
+Status: **beta, in testing with friends.** Everything below works on macOS 27 today unless it says otherwise. Builds for
 testers are signed with a free Apple Development certificate, so they are not notarized yet
 (macOS asks once to Open Anyway). See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
@@ -14,6 +14,8 @@ testers are signed with a free Apple Development certificate, so they are not no
   state, permission prompts and questions. Allow, deny or answer from the notch.
 - Kiro: Allow or Deny for every permission Kiro would ask about, plus session start and finish.
 - Cursor's own agent: sessions, when they work and when they finish. Approvals stay in Cursor.
+- GitHub Copilot (CLI, and VS Code's agent, whose hooks are in preview): the same as Cursor. Built
+  from GitHub's docs, not yet tried with a live Copilot session.
 - Plan usage meters, a finished banner with Reply, and New session (Claude Code, Codex) with an
   optional worktree.
 
@@ -116,7 +118,7 @@ Sources/MediaKit/             Now Playing (system and AppleScript), lyrics, audi
 Sources/Assistant/            chat providers, tools, voice input, message banners
 Sources/CalendarKit/          EventKit, read only
 Sources/BrowserBridge/        the channel to a companion Chrome extension (in progress)
-Sources/chirkut-hook/         the command agents run; translates Kiro and Cursor events
+Sources/chirkut-hook/         the command agents run; translates Kiro, Cursor and Copilot events
 Sources/chirkut-cli/          hook status, install and uninstall per agent; model downloads
 ThirdParty/                   vendored permissive code (see THIRD_PARTY.md)
 Tests/                        Swift Testing suites per module

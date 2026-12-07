@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the app needs from any agent's installer (Claude Code and Codex share `HookInstaller`;
-/// Kiro and Cursor keep their hooks in other formats).
+/// Kiro, Cursor and Copilot keep their hooks in other formats).
 public protocol AgentHookInstalling: Sendable {
     var settingsURL: URL { get }
     func status() -> HookInstaller.Status
@@ -19,6 +19,7 @@ extension AgentKind {
         case .codex: HookInstaller.codex(home: home)
         case .kiro: KiroHookInstaller(home: home)
         case .cursor: CursorHookInstaller(home: home)
+        case .copilot: CopilotHookInstaller(home: home)
         }
     }
 }

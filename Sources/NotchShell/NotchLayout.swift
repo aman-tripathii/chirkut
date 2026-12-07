@@ -222,6 +222,9 @@ extension NotchState {
     }
 
 
+    /// The plan usage meters beside the notch on the selected tab.
+    var stripGauges: [IslandGauge] { appearance.showMeters && selectedTab.showsAgentStrip ? gauges : [] }
+
     /// True while the open island shows its floating tab bar.
     var showsTabBar: Bool { mode == .expanded && presentation == .panel && visibleTabs.count > 1 }
 

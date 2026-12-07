@@ -357,6 +357,8 @@ public final class NotchController {
     public var onReplySend: ((String, String) -> String?)?
     /// Called when the user presses a media button.
     public var onMediaAction: ((IslandMedia.Action) -> Void)?
+    /// Called when the user flips a setting from the island (the Music tab's lyrics buttons).
+    public var onToggleSetting: ((WritableKeyPath<IslandAppearance, Bool>) -> Void)?
 
     private var panel: NotchPanel?
     private var screenObserver: NSObjectProtocol?
@@ -819,6 +821,7 @@ public final class NotchController {
                     else if self.state.hoveredItemID == itemID { self.state.hoveredItemID = nil }
                 },
                 onMediaAction: { [weak self] action in self?.onMediaAction?(action) },
+                onToggleSetting: { [weak self] setting in self?.onToggleSetting?(setting) },
                 onBannerAction: { [weak self] actionID in self?.pressBanner(actionID) },
                 onBulkReview: { [weak self] in self?.toggleBulkReview() },
                 onItemStop: { [weak self] id in self?.pressStop(itemID: id) },

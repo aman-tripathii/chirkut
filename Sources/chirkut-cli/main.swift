@@ -8,7 +8,7 @@ import Foundation
 //   chirkut-cli hooks preview    [--settings PATH] [--hook PATH]   show the change, write nothing
 //   chirkut-cli hooks install    [--settings PATH] [--hook PATH]   copy the hook binary, edit settings
 //   chirkut-cli hooks uninstall  [--settings PATH]
-//   any hooks command also takes --agent claude|codex|kiro|cursor (default claude)
+//   any hooks command also takes --agent claude|codex|kiro|cursor|copilot (default claude)
 //   chirkut-cli models list                     catalogue, fit for this Mac, what is installed
 //   chirkut-cli models download <id>            same downloader and checksum check as the app
 //

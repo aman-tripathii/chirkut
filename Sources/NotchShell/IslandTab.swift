@@ -30,6 +30,9 @@ public enum IslandTab: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Plan usage and New session sit beside the notch only where agents are the subject.
+    public var showsAgentStrip: Bool { self == .agents || self == .home }
+
     /// Tabs the user can hide; Agents and Settings always stay.
     public var canHide: Bool { self != .agents && self != .settings }
 }

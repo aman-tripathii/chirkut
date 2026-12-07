@@ -10,6 +10,9 @@ public enum AgentKind: String, Sendable, CaseIterable {
     /// Cursor's own agent: sessions and their state only (its hooks cannot tell which commands
     /// Cursor would ask about, so approvals stay in Cursor).
     case cursor
+    /// GitHub Copilot: its CLI and VS Code's agent share one hooks folder. Sessions and their state
+    /// only (its permission hook fires before Copilot's own rules, so it would ask about everything).
+    case copilot
 
     public var displayName: String {
         switch self {
@@ -17,6 +20,7 @@ public enum AgentKind: String, Sendable, CaseIterable {
         case .codex: "Codex"
         case .kiro: "Kiro"
         case .cursor: "Cursor"
+        case .copilot: "GitHub Copilot"
         }
     }
 
@@ -24,7 +28,7 @@ public enum AgentKind: String, Sendable, CaseIterable {
     public var canStartFromNotch: Bool { self == .claude || self == .codex }
 
     /// Whether the notch can answer this agent's permission prompts.
-    public var answersPermissions: Bool { self != .cursor }
+    public var answersPermissions: Bool { self != .cursor && self != .copilot }
 }
 
 /// Codex edits files with `apply_patch`, whose input is one patch text:

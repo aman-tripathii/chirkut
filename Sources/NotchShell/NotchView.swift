@@ -25,6 +25,7 @@ struct NotchView: View {
     let onOtherSubmit: (String) -> Void
     let onItemHover: (String, Bool) -> Void
     let onMediaAction: (IslandMedia.Action) -> Void
+    let onToggleSetting: (WritableKeyPath<IslandAppearance, Bool>) -> Void
     let onBannerAction: (String) -> Void
     let onBulkReview: () -> Void
     let onItemStop: (String) -> Void
@@ -113,8 +114,8 @@ struct NotchView: View {
                     .transition(contentTransition)
             } else if isExpanded {
                 // The band beside the cutout: status that would otherwise leave it empty.
-                NotchStrip(gauges: IslandStyle.current.showMeters ? state.gauges : [], cutoutWidth: state.geometry?.restingFrame.width ?? 200,
-                           canStartSession: state.launcher.map { !$0.agents.isEmpty } ?? false,
+                NotchStrip(gauges: state.stripGauges, cutoutWidth: state.geometry?.restingFrame.width ?? 200,
+                           canStartSession: state.selectedTab.showsAgentStrip && state.launcher.map { !$0.agents.isEmpty } ?? false,
                            onNewSession: onOpenLauncher)
                     .frame(height: restingHeight)
                     .padding(.horizontal, 22 + NotchLayout.openShoulder)
@@ -360,7 +361,8 @@ struct NotchView: View {
                 }
             }
         case .music:
-            MusicTab(media: state.media, lyrics: IslandStyle.current.lyrics ? state.lyrics : nil, onAction: onMediaAction)
+            MusicTab(media: state.media, lyrics: IslandStyle.current.lyrics ? state.lyrics : nil, onAction: onMediaAction,
+                     onToggle: onToggleSetting)
         case .home, .chat, .calendar, .prompter, .settings:
             if let view = tabContent(state.selectedTab) {
                 view.environment(\.colorScheme, .dark)
@@ -1288,6 +1290,7 @@ private struct MusicTab: View {
     let media: IslandMedia?
     let lyrics: IslandLyrics?
     let onAction: (IslandMedia.Action) -> Void
+    let onToggle: (WritableKeyPath<IslandAppearance, Bool>) -> Void
 
     var body: some View {
         if let media {
@@ -1342,8 +1345,16 @@ private struct MusicTab: View {
                 }
                 .frame(height: 46)
                 if let lyrics {
-                    LyricLines(lyrics: lyrics, media: media)
-                        .frame(height: lyrics.status == .found ? 70 : 18)
+                    HStack(spacing: 6) {
+                        toggle(\.lyricsUnderNotch, "Lyric line under the notch", id: "music-lyric-line") {
+                            Image(systemName: "quote.bubble").font(.island(14, weight: .semibold))
+                        }
+                        LyricLines(lyrics: lyrics, media: media)
+                        toggle(\.romanizeLyrics, "Lyrics in English letters", id: "music-english-letters") {
+                            Text("Aa").font(.island(14, weight: .semibold))
+                        }
+                    }
+                    .frame(height: lyrics.status == .found ? 70 : 18)
                         .padding(.top, 2)
                 }
             }
@@ -1380,6 +1391,24 @@ private struct MusicTab: View {
         } else {
             Color.clear.frame(height: 16)
         }
+    }
+
+    /// A lyrics setting beside the lyrics: lit while on, the same value as in Settings.
+    private func toggle(_ setting: WritableKeyPath<IslandAppearance, Bool>, _ name: String, id: String,
+                        @ViewBuilder icon: () -> some View) -> some View {
+        let isOn = IslandStyle.current[keyPath: setting]
+        return Button { onToggle(setting) } label: {
+            icon()
+                .foregroundStyle(isOn ? IslandStyle.current.accent.color : .white.opacity(0.45))
+                .frame(width: 36, height: 24)
+                .background(Capsule().fill(.white.opacity(isOn ? 0.12 : 0)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressScaleStyle())
+        .help("\(name): \(isOn ? "on" : "off")")
+        .accessibilityLabel(name)
+        .accessibilityValue(isOn ? "On" : "Off")
+        .accessibilityIdentifier(id)
     }
 
     private func control(_ symbol: String, _ action: IslandMedia.Action, _ label: String,

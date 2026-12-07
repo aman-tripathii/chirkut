@@ -100,7 +100,7 @@ struct AppearancePane: View {
                     Text("On a display without a notch the island floats as a glass card below the top edge.")
                         .font(.caption).foregroundStyle(.secondary)
                     Toggle("Show the selected tab's name in the tab bar", isOn: settings.binding(\.tabLabels))
-                    Toggle("Show plan usage beside the notch", isOn: settings.binding(\.showMeters))
+                    Toggle("Show plan usage beside the notch (Agents and Home)", isOn: settings.binding(\.showMeters))
                 }
                 .padding(6)
             }

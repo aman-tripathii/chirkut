@@ -7,6 +7,7 @@ import Foundation
 /// Formats verified from the vendors' docs (docs/research/more-agents.md):
 /// - Kiro (kiro.dev/docs/hooks, Nov 2026): Claude-like field names; its own tool names.
 /// - Cursor (~/.cursor/hooks.json, version 1): camelCase events, `conversation_id`.
+/// - GitHub Copilot (~/.copilot/hooks, version 1): PascalCase event names select Claude-like fields.
 public enum AgentWire {
     /// The event as the app expects it, tagged with the agent. Nil when Chirkut has nothing to do
     /// with it (the hook then answers with `passThrough`).
@@ -14,9 +15,9 @@ public enum AgentWire {
         switch agent {
         case .claude: return input
         case .codex: return HookClient.tagged(input, agent: agent.rawValue)
-        case .kiro, .cursor:
+        case .kiro, .cursor, .copilot:
             guard case .object(let object)? = try? JSONDecoder().decode(JSONValue.self, from: input),
-                  let mapped = agent == .kiro ? kiro(object) : cursor(object),
+                  let mapped = agent == .kiro ? kiro(object) : agent == .cursor ? cursor(object) : copilot(object),
                   let data = try? JSONEncoder().encode(JSONValue.object(mapped)) else { return nil }
             return data
         }
@@ -70,6 +71,27 @@ public enum AgentWire {
             out["tool_input"] = .object(input)
         }
         out.removeValue(forKey: "permission")
+        return out
+    }
+
+    // MARK: GitHub Copilot
+
+    /// Events registered under PascalCase names arrive with Claude's field and tool names. Only the
+    /// fields the app uses go through (Copilot's transcript is in its own format, so it stays out).
+    static func copilot(_ object: [String: JSONValue]) -> [String: JSONValue]? {
+        guard let event = object["hook_event_name"]?.stringValue, CopilotHookInstaller.events.contains(event),
+              object["session_id"]?.stringValue != nil else { return nil }
+        var out = object.filter { ["hook_event_name", "session_id", "cwd", "prompt", "source", "reason", "tool_name"].contains($0.key) }
+        out["chirkut_agent"] = .string(AgentKind.copilot.rawValue)
+        if event == "PostToolUse" {
+            // Documented as "parsed from JSON string when possible", so it may still be text.
+            var value = object["tool_input"]
+            if let text = value?.stringValue { value = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)) }
+            var input: [String: JSONValue] = [:]
+            if case .object(let fields)? = value { input = fields }
+            if input["file_path"] == nil, let path = input["path"] { input["file_path"] = path }
+            out["tool_input"] = .object(input)
+        }
         return out
     }
 
