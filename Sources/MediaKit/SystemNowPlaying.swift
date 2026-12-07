@@ -1,4 +1,5 @@
 import AppKit
+import BundleTools
 import Foundation
 
 /// macOS's system Now Playing record, the one Control Center shows: any app or browser tab that
@@ -95,46 +96,17 @@ public final class SystemMediaStream {
 
     /// The adapter bundled in the app (Contents/Resources/MediaRemote), or nil in a bare debug build.
     public static func bundled(_ bundle: Bundle = .main) -> SystemMediaStream? {
-        guard var resources = bundle.resourceURL?.appendingPathComponent("MediaRemote") else { return nil }
-        // In a downloaded copy the framework carries macOS's quarantine flag, and Apple's perl
-        // refuses to load it. Use a copy without the flag in Application Support instead.
-        if isQuarantined(resources.appendingPathComponent("MediaRemoteAdapter.framework/Versions/A/MediaRemoteAdapter")),
-           let clean = cleanCopy(of: resources, version: bundle.infoDictionary?["CFBundleVersion"] as? String ?? "0") {
-            resources = clean
-        }
+        guard let folder = bundle.resourceURL?.appendingPathComponent("MediaRemote") else { return nil }
+        // Apple's perl refuses to load a quarantined framework.
+        let resources = RunnableCopy.of(folder, probe: "MediaRemoteAdapter.framework/Versions/A/MediaRemoteAdapter",
+                                        name: "MediaRemote",
+                                        version: bundle.infoDictionary?["CFBundleVersion"] as? String ?? "0")
         let paths = Paths(script: resources.appendingPathComponent("mediaremote-adapter.pl"),
                           framework: resources.appendingPathComponent("MediaRemoteAdapter.framework"))
         let files = FileManager.default
         guard files.fileExists(atPath: paths.script.path), files.fileExists(atPath: paths.framework.path),
               files.isExecutableFile(atPath: perl.path) else { return nil }
         return SystemMediaStream(paths: paths)
-    }
-
-    static func isQuarantined(_ url: URL) -> Bool {
-        getxattr(url.path, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) >= 0
-    }
-
-    /// `~/Library/Application Support/Chirkut/MediaRemote-<build>`, copied once per build, every
-    /// file's quarantine flag removed. Nil if the copy fails (then the bundled one is tried).
-    static func cleanCopy(of source: URL, version: String) -> URL? {
-        let files = FileManager.default
-        let support = files.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Chirkut")
-        let target = support.appendingPathComponent("MediaRemote-\(version)")
-        let marker = target.appendingPathComponent(".clean")
-        if files.fileExists(atPath: marker.path) { return target }
-        do {
-            try? files.removeItem(at: target)
-            try files.createDirectory(at: support, withIntermediateDirectories: true)
-            try files.copyItem(at: source, to: target)
-            for case let url as URL in files.enumerator(at: target, includingPropertiesForKeys: nil) ?? FileManager.DirectoryEnumerator() {
-                removexattr(url.path, "com.apple.quarantine", XATTR_NOFOLLOW)
-            }
-            removexattr(target.path, "com.apple.quarantine", XATTR_NOFOLLOW)
-            try Data().write(to: marker)
-            return target
-        } catch {
-            return nil
-        }
     }
 
     /// The current track, its position advanced to now.

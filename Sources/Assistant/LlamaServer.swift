@@ -1,3 +1,4 @@
+import BundleTools
 import Darwin
 import Foundation
 
@@ -6,7 +7,7 @@ import Foundation
 ///
 /// Security: it listens on 127.0.0.1 only, on a random free port, behind a random key made per
 /// start, so other software on the Mac cannot use it; the web UI is off.
-/// Flags verified against `llama-server` build 12359 (Homebrew) on 2026-12-02.
+/// Flags verified against `llama-server` build 12359 (Homebrew) on 2026-12-02 and the bundled b12977 on 2026-12-07.
 @MainActor
 public final class LlamaServer {
     public enum Failure: LocalizedError, Equatable {
@@ -16,7 +17,7 @@ public final class LlamaServer {
 
         public var errorDescription: String? {
             switch self {
-            case .notInstalled: "llama.cpp is not installed. For now: brew install llama.cpp (the packaged app will include it)."
+            case .notInstalled: "The model engine is missing. Reinstall Chirkut, or run: brew install llama.cpp"
             case .exited(let detail): "The model stopped while loading. \(detail)"
             case .timedOut: "The model took too long to load."
             }
@@ -41,19 +42,31 @@ public final class LlamaServer {
     private var idleTask: Task<Void, Never>?
 
     public static func findBinary() -> URL? {
-        let bundled = Bundle.main.url(forAuxiliaryExecutable: "llama-server")
+        // Packaged by scripts/fetch-llama.sh; Homebrew's serves bare debug builds.
+        let bundled = Bundle.main.resourceURL.map { resources in
+            RunnableCopy.of(resources.appendingPathComponent("llama"), probe: "llama-server", name: "llama",
+                            version: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0")
+                .appendingPathComponent("llama-server")
+        }
         let candidates = [bundled?.path, "/opt/homebrew/bin/llama-server", "/usr/local/bin/llama-server"].compactMap { $0 }
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }.map(URL.init(fileURLWithPath:))
     }
 
     /// The arguments for one start. Kept apart so tests can check them.
     ///
-    /// `--reasoning-budget 0`: the small Qwen models think before answering by default; measured
+    /// `--reasoning off`: the small Qwen models think before answering by default; measured
     /// live, 60 tokens all went to hidden reasoning and the reply was empty. With thinking off,
-    /// Qwen3.5 0.8B answered in about 0.1 s at 148 tokens/s on this M5.
+    /// Qwen3.5 0.8B answered in about 0.1 s at 148 tokens/s on this M5. Not `--reasoning-budget 0`:
+    /// it left a stray `</think>` in 29 of 300 replies; `off` in none.
     static func arguments(model: String, port: Int, key: String) -> [String] {
         ["-m", model, "--host", "127.0.0.1", "--port", String(port), "--api-key", key,
-         "--no-webui", "-np", "1", "-c", String(contextSize), "--log-disable", "--reasoning-budget", "0"]
+         "--no-webui", "-np", "1", "-c", String(contextSize), "--log-disable", "--reasoning", "off"]
+    }
+
+    /// The user's environment without llama.cpp's own variables: `LLAMA_ARG_TOOLS`, for one, would
+    /// turn on the server's shell tools.
+    static func environment(from parent: [String: String]) -> [String: String] {
+        parent.filter { !$0.key.hasPrefix("LLAMA_") }
     }
 
     /// Starts the server for `model` (or reuses it) and returns where to talk to it.
@@ -67,6 +80,7 @@ public final class LlamaServer {
         let process = Process()
         process.executableURL = binary
         process.arguments = Self.arguments(model: model.path, port: port, key: key)
+        process.environment = Self.environment(from: ProcessInfo.processInfo.environment)
         process.standardOutput = FileHandle.nullDevice
         let errors = Pipe()
         process.standardError = errors

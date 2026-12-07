@@ -12,7 +12,7 @@ struct LlamaServerTests {
         #expect(value("--host") == "127.0.0.1")
         #expect(value("--port") == "4242")
         #expect(value("--api-key") == "k")
-        #expect(value("--reasoning-budget") == "0")
+        #expect(value("--reasoning") == "off")
         #expect(args.contains("--no-webui"))
     }
 
@@ -33,5 +33,10 @@ struct LlamaServerTests {
             Issue.record("expected unavailable"); return
         }
         #expect(reason.contains("Download Missing"))
+    }
+
+    @Test("llama.cpp variables in the user's environment never reach the server")
+    func environment() {
+        #expect(LlamaServer.environment(from: ["PATH": "/bin", "LLAMA_ARG_TOOLS": "all"]) == ["PATH": "/bin"])
     }
 }

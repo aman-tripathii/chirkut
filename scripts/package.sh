@@ -64,6 +64,11 @@ cp -R .build/mediaremote/MediaRemoteAdapter.framework "$APP/Contents/Resources/M
 cp ThirdParty/mediaremote-adapter/bin/mediaremote-adapter.pl ThirdParty/mediaremote-adapter/LICENSE \
     "$APP/Contents/Resources/MediaRemote/"
 
+echo "==> Model engine (llama.cpp, MIT)"
+ENGINE=$(scripts/fetch-llama.sh)
+mkdir -p "$APP/Contents/Resources/llama"
+cp "$ENGINE"/* "$APP/Contents/Resources/llama/"
+
 echo "==> Icon"
 swift scripts/make-icon.swift "$DIST/AppIcon.iconset"
 iconutil -c icns "$DIST/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
@@ -74,6 +79,14 @@ TIMESTAMP="--timestamp"
 [ "$IDENTITY" = "-" ] || [ "$IDENTITY" = "$LOCAL_IDENTITY" ] && TIMESTAMP=""
 # Inside out: helpers first, then the bundle (which seals them).
 codesign --force $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/Resources/MediaRemote/MediaRemoteAdapter.framework"
+# The hardened runtime only loads libraries from the same Apple team, and ad-hoc and self-signed
+# builds have no team, so there the engine goes without it.
+ENGINE_RUNTIME="--options runtime"
+[ "$IDENTITY" = "-" ] || [ "$IDENTITY" = "$LOCAL_IDENTITY" ] && ENGINE_RUNTIME=""
+for library in "$APP"/Contents/Resources/llama/*.dylib; do
+    codesign --force $TIMESTAMP --sign "$IDENTITY" "$library"
+done
+codesign --force $ENGINE_RUNTIME $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/Resources/llama/llama-server"
 for helper in chirkut-hook chirkut-cli chirkut-browser-host; do
     codesign --force --options runtime $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/MacOS/$helper"
 done

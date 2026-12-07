@@ -15,6 +15,12 @@ Every file that copies or adapts code from another project gets a row here and a
 |---|---|---|---|
 | ThirdParty/mediaremote-adapter | github.com/ungive/mediaremote-adapter @ 9e9dcbe4f05e322a35e818c256b3e960c3a74f28 | BSD-3-Clause, (c) 2025 Jonas van den Berg and contributors | Reading macOS's Now Playing record (browsers, any app). Built by scripts/build-mediaremote.sh, bundled in Contents/Resources/MediaRemote with its LICENSE. Removed from the copy: .git, .vscode, scripts/. |
 
+## Prebuilt binaries (downloaded when packaging, bundled)
+
+| Binary | Source and version | Licence | Used for |
+|---|---|---|---|
+| llama-server and its libraries | github.com/ggml-org/llama.cpp v1.1.1 (build b12977), official macos-arm64 archive, sha256 pinned in scripts/fetch-llama.sh | MIT, (c) 2023-2026 The ggml authors | Running downloaded chat models on this Mac. Bundled in Contents/Resources/llama with its LICENSE, re-signed with Chirkut's identity. |
+
 ## SwiftPM dependencies
 
 | Package | Version | Licence | Used for |

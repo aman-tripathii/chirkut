@@ -53,16 +53,20 @@ let package = Package(
         .target(name: "AgentBridge"),
 
         // Now playing: Music and Spotify through their public AppleScript dictionaries.
-        .target(name: "MediaKit"),
+        .target(name: "MediaKit", dependencies: ["BundleTools"]),
 
         // The assistant: chat providers (Apple's on-device model first) and the conversation.
-        .target(name: "Assistant"),
+        .target(name: "Assistant", dependencies: ["BundleTools"]),
+
+        // Runs helpers bundled in a downloaded app (the media adapter, the model engine).
+        .target(name: "BundleTools"),
 
         // Upcoming events through EventKit, read only.
         .target(name: "CalendarKit"),
 
         .testTarget(name: "NotchShellTests", dependencies: ["NotchShell"]),
         .testTarget(name: "AgentBridgeTests", dependencies: ["AgentBridge"]),
+        .testTarget(name: "BundleToolsTests", dependencies: ["BundleTools"]),
         .testTarget(name: "MediaKitTests", dependencies: ["MediaKit"]),
         .testTarget(name: "AssistantTests", dependencies: ["Assistant"]),
         .testTarget(name: "CalendarKitTests", dependencies: ["CalendarKit"]),

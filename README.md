@@ -33,8 +33,8 @@ testers are signed with a free Apple Development certificate, so they are not no
 **More tabs**
 - Calendar (read only): today, the week ahead, Join for video calls, and a heads-up banner
   before each meeting.
-- Chat: an assistant on Apple Intelligence or your own API key (models that run on your Mac are
-  in progress). It can read your Mac and take actions you approve one by one on a card.
+- Chat: an assistant on Apple Intelligence, your own API key, or a model you download that runs
+  on your Mac (no Homebrew needed). It can read your Mac and take actions you approve one by one on a card.
 - Prompter: a teleprompter that scrolls at your speed or follows your voice.
 
 **Notifications**
@@ -74,7 +74,7 @@ the app builds with the Command Line Tools.
 swift build                                    # compile
 scripts/test.sh                                # unit tests (retries a Command Line Tools macro flake)
 swift run Chirkut                              # launch; quit from the bird icon in the menu bar
-scripts/package.sh                             # dist/Chirkut.app and a DMG
+scripts/package.sh                             # dist/Chirkut.app and a DMG (first run downloads llama.cpp, 17 MB)
 CHIRKUT_SIGN_IDENTITY=dev scripts/package.sh   # a DMG for testers (see below)
 ```
 
@@ -117,6 +117,7 @@ Sources/AgentBridge/          coding agents: hook protocol, socket server, insta
 Sources/MediaKit/             Now Playing (system and AppleScript), lyrics, audio devices
 Sources/Assistant/            chat providers, tools, voice input, message banners
 Sources/CalendarKit/          EventKit, read only
+Sources/BundleTools/          runs helpers bundled in a downloaded app
 Sources/BrowserBridge/        the channel to a companion Chrome extension (in progress)
 Sources/chirkut-hook/         the command agents run; translates Kiro, Cursor and Copilot events
 Sources/chirkut-cli/          hook status, install and uninstall per agent; model downloads

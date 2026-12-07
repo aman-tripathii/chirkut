@@ -32,14 +32,15 @@ WHAT GOES ONLINE
 - Lyrics: the song's title, artist and length go to lrclib.net, a free lyrics database.
   You can turn lyrics off in Settings > Appearance.
 - Weather: only if you add the Weather widget and type a city. The city goes to open-meteo.com.
-- Coding agents: if you press Connect for Claude Code or Codex, Chirkut adds its hooks to that
-  tool's settings file on your Mac (and keeps a backup). Nothing is sent anywhere.
+- Coding agents: if you press Connect for Claude Code, Codex, Kiro, Cursor or GitHub Copilot,
+  Chirkut adds its hooks to that tool's settings on your Mac. Nothing is sent anywhere.
 - The AI assistant uses models on your Mac, or a provider only if you add your own API key.
+- Model downloads: only if you download a model in Settings. The file comes from huggingface.co.
 Nothing else leaves your Mac. There is no account, no tracking and no analytics.
 
 UNINSTALL
 Quit Chirkut from the bird icon, then drag it from Applications to the Bin. If you connected
-Claude Code or Codex, press Disconnect in Settings first so their settings files are cleaned up.
+any coding agents, press Disconnect for each in Settings first, so their settings are cleaned up.
 
 FEEDBACK
 Please send bugs, ideas and anything that felt confusing to the person who shared this with

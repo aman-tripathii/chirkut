@@ -280,11 +280,14 @@ Engines (checked 2026-12-02 on this Mac, Command Line Tools only):
       `chirkut-cli models download` (same downloader), 532,517,120 bytes in 62 s, sha256 verified
 - [x] 2.5 llama.cpp runtime: `llama-server` as a separate process (a model that runs out of
       memory takes down only that process), loopback only, random port and key per start, web
-      UI off, thinking off (`--reasoning-budget 0`); unloaded after 10 idle minutes, on provider
+      UI off, thinking off (`--reasoning off`); unloaded after 10 idle minutes, on provider
       switch and on quit, and an orphan from a crash is stopped at launch. Downloaded models
       appear in Chat's provider picker. Live: Qwen3.5 0.8B answered in ~0.1 s at 148 tok/s;
       401 without the key. Uses Homebrew's llama-server for now
-- [ ] 2.5b Bundle llama-server (MIT) in the packaged app; live check of Chat with a local model
+- [x] 2.5b llama-server (MIT, v1.1.1 build b12977) bundled in the packaged app, pinned by sha256
+      (scripts/fetch-llama.sh); DMG 4 MB to 18 MB. Live: Qwen3.5 0.8B answered through it under the
+      local and the Apple Development signing, with no Homebrew files loaded
+- [ ] Live check: a downloaded model in the Chat tab, here and on a tester's Mac
 - [x] 2.7 Assistant with tools (docs/ASSISTANT-PLAN.md A + B): one loop for Claude, OpenAI,
       Gemini, OpenRouter and downloaded models (25-step cap, 20 s per tool, 20 KB output, strict
       argument checks, orphan repair, history echoed unchanged); read-only tools: front app,
