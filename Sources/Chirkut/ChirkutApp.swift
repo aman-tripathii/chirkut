@@ -168,6 +168,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         attention.isLookingAt = { [sessions] id in AttentionPresenter.isFrontmost(sessions.origin(of: id)) }
         sessions.onGaugesChange = { [notch] gauges in notch.setGauges(gauges) }
         sessions.publishGauges()
+        notch.onToggleMute = { [notch, sessions] id in
+            if let result = sessions.toggleMute(id) { notch.flash("\(result.name) \(result.muted ? "muted" : "unmuted")") }
+        }
         notch.onItemTap = { [sessions] sessionID in
             TerminalController.focus(sessions.origin(of: sessionID))
         }
@@ -620,7 +623,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Every card the island shows: the assistant's approvals, then the coding agents'.
     private func currentPrompts() -> [IslandPrompt] {
-        assistantApprovals.prompts + approvals.pending.map { ApprovalPresenter.prompt(for: $0, waitLimit: approvals.waitLimit) }
+        assistantApprovals.prompts + approvals.pending.map { pending in
+            var prompt = ApprovalPresenter.prompt(for: pending, waitLimit: approvals.waitLimit)
+            prompt.muted = SessionStore.isMuted(sessions.tracker.sessions[pending.envelope.sessionID])
+            return prompt
+        }
     }
 
     private func refreshPrompts() { notch.setPrompts(currentPrompts()) }

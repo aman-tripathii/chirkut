@@ -75,6 +75,8 @@ public struct IslandPrompt: Identifiable, Equatable, Sendable {
     /// The card's state colour (docs/DESIGN.md: a thin edge and the dot, never a fill).
     public enum Tint: Equatable, Sendable { case approval, question }
     public var tint: Tint = .approval
+    /// From a muted project: the card waits without opening the island.
+    public var muted = false
     /// The item (session) the request came from, so the Agents tab can show its steps beside it.
     public var itemID: String?
     /// When the card hands back to the agent's own dialog; drawn as a countdown bar.

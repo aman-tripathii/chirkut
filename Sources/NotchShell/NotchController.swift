@@ -365,6 +365,8 @@ public final class NotchController {
     public var onReplySend: ((String, String) -> String?)?
     /// Called when the user presses a media button.
     public var onMediaAction: ((IslandMedia.Action) -> Void)?
+    /// Called with an item's id when the user mutes or unmutes its project.
+    public var onToggleMute: ((String) -> Void)?
     /// Called with the position, in seconds, the user moved the song to.
     public var onSeek: ((Double) -> Void)?
     /// Called when the user flips a setting from the island (the Music tab's lyrics buttons).
@@ -635,7 +637,7 @@ public final class NotchController {
     public func setPrompts(_ prompts: [IslandPrompt]) {
         guard prompts != state.prompts else { return }
         let known = Set(state.prompts.map(\.id))
-        let arrived = prompts.contains { !known.contains($0.id) }
+        let arrived = prompts.contains { !known.contains($0.id) && !$0.muted }
         state.prompts = prompts
         if arrived {
             selectTab(.agents) // an alert always wins
@@ -946,6 +948,7 @@ public final class NotchController {
                 onToggleSetting: { [weak self] setting in self?.onToggleSetting?(setting) },
                 onBannerAction: { [weak self] actionID in self?.pressBanner(actionID) },
                 onBulkReview: { [weak self] in self?.toggleBulkReview() },
+                onItemMute: { [weak self] id in self?.onToggleMute?(id) },
                 onItemStop: { [weak self] id in self?.pressStop(itemID: id) },
                 onOpenLauncher: { [weak self] in self?.openLauncher() },
                 onCloseLauncher: { [weak self] in self?.closeLauncher() },

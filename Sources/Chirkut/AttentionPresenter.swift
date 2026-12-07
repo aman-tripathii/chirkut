@@ -31,7 +31,7 @@ final class AttentionPresenter {
     /// already looking at a session's app; a finish there needs no sound.
     func update(from old: [IslandItem], to new: [IslandItem], isFrontmost: (String) -> Bool = { _ in false }) {
         scheduleReminder()
-        let attention = Attention.between(old, new)
+        let attention = Attention.between(old, new.filter { !$0.muted })
         let unseenFinishes = attention.finished.filter { !isFrontmost($0.id) }
         if !attention.needsYou.isEmpty {
             play("Glass")
@@ -65,7 +65,7 @@ final class AttentionPresenter {
                 try? await Task.sleep(for: .seconds(max(0.1, next.timeIntervalSinceNow)))
                 guard !Task.isCancelled, let self else { return }
                 let due = self.reminder.due(self.notch.state.items, at: .now)
-                guard UserDefaults.standard.bool(forKey: Self.remindKey), due.contains(where: { !self.isLookingAt($0.id) }) else { continue }
+                guard UserDefaults.standard.bool(forKey: Self.remindKey), due.contains(where: { !$0.muted && !self.isLookingAt($0.id) }) else { continue }
                 self.play("Glass")
                 self.notch.peek(for: .seconds(8))
             }

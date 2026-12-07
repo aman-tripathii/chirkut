@@ -146,7 +146,7 @@ Batch B (next, by visibility):
       tokens in use from the transcript for VS Code and Cursor sessions (window size unknown there)
 - [x] Unanswered-wait reminder: a chime and a peek at 2 and 5 minutes, unless you are in that app
 - [x] Quiet: for an hour (⌃⌥Q) or on a daily schedule; no sounds, no message banners, no opening by itself
-- [ ] Mute a session or folder
+- [x] Mute a project from its row: no sounds, and its cards wait without opening the island
 - [ ] Sessions started with `--dangerously-skip-permissions` pass through without a card
 
 Batch C:

@@ -126,6 +126,25 @@ final class SessionStore {
         if tracker != before { publish() }
     }
 
+    /// Muted project folders, remembered between launches.
+    static let mutedKey = "attention.mutedProjects"
+
+    static func isMuted(_ session: AgentSession?) -> Bool {
+        guard let session else { return false }
+        return (UserDefaults.standard.stringArray(forKey: mutedKey) ?? []).contains(session.cwd ?? session.id)
+    }
+
+    /// Mutes or unmutes the session's project, every session in that folder included. Returns the
+    /// project's name and whether it is muted now.
+    func toggleMute(_ sessionID: String) -> (name: String, muted: Bool)? {
+        guard let session = tracker.sessions[sessionID] else { return nil }
+        let key = session.cwd ?? session.id, muted = !Self.isMuted(session)
+        let others = (UserDefaults.standard.stringArray(forKey: Self.mutedKey) ?? []).filter { $0 != key }
+        UserDefaults.standard.set(muted ? others + [key] : others, forKey: Self.mutedKey)
+        publish()
+        return (session.projectName ?? session.agent.displayName, muted)
+    }
+
     private func publish() {
         onChange?(tracker.ordered.map(Self.item))
         publishGauges()
@@ -198,7 +217,8 @@ final class SessionStore {
             canCompact: target.acceptsReplies && (session.state == .idle || session.state == .done),
             context: contextLabel(percent: session.contextPercent, tokens: session.contextTokens),
             contextHigh: (session.contextPercent ?? 0) >= 80,
-            helpers: session.subagents.map { "\(helperName($0.type)) · \($0.lastStep ?? "Starting")" }
+            helpers: session.subagents.map { "\(helperName($0.type)) · \($0.lastStep ?? "Starting")" },
+            muted: isMuted(session)
         )
     }
 

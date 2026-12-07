@@ -20,6 +20,8 @@ public struct IslandItem: Identifiable, Equatable, Sendable {
     public let since: Date
     /// A short figure shown before the timer, e.g. a cost.
     public let trailing: String?
+    /// Its project is muted: it never makes a sound or opens the island.
+    public let muted: Bool
     /// What its running helpers are doing ("Explore · Read Auth.swift").
     public let helpers: [String]
     /// How full the session's context is ("62%" or "272k"), and whether it is nearly full.
@@ -49,8 +51,10 @@ public struct IslandItem: Identifiable, Equatable, Sendable {
         id: String, title: String, detail: String?, status: Status, since: Date, trailing: String? = nil,
         iconBundleID: String? = nil, canReply: Bool = false, diff: IslandDiff? = nil, steps: [String] = [],
         answer: String? = nil, canStop: Bool = false, canCompact: Bool = false,
-        context: String? = nil, contextHigh: Bool = false, helpers: [String] = []
+        context: String? = nil, contextHigh: Bool = false, helpers: [String] = [],
+        muted: Bool = false
     ) {
+        self.muted = muted
         self.helpers = helpers
         self.context = context
         self.contextHigh = contextHigh

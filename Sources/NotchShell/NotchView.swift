@@ -30,6 +30,7 @@ struct NotchView: View {
     let onToggleSetting: (WritableKeyPath<IslandAppearance, Bool>) -> Void
     let onBannerAction: (String) -> Void
     let onBulkReview: () -> Void
+    let onItemMute: (String) -> Void
     let onItemStop: (String) -> Void
     let onOpenLauncher: () -> Void
     let onCloseLauncher: () -> Void
@@ -414,7 +415,7 @@ struct NotchView: View {
             VStack(spacing: 0) {
                 ForEach(state.items.prefix(NotchController.maxVisibleRows)) { item in
                     ItemRow(item: item, isHovered: state.hoveredItemID == item.id, onTap: onItemTap, onReply: onItemReply, onDiff: onItemDiff, onHover: onItemHover,
-                            compactArmed: state.compactArmedID == item.id, onStop: onItemStop, onCompact: onItemCompact)
+                            compactArmed: state.compactArmedID == item.id, onStop: onItemStop, onCompact: onItemCompact, onMute: onItemMute)
                         .frame(height: NotchController.rowHeight)
                     HelperLines(lines: item.helperLines)
                     if state.replyingItemID == item.id {
@@ -772,6 +773,7 @@ private struct ItemRow: View {
     var compactArmed = false
     var onStop: (String) -> Void = { _ in }
     var onCompact: (String) -> Void = { _ in }
+    var onMute: ((String) -> Void)?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -848,6 +850,19 @@ private struct ItemRow: View {
                 .help("Reply to this session")
                 .accessibilityLabel("Reply")
                 .accessibilityIdentifier("notch-reply-\(item.id)")
+            }
+            if let onMute, item.muted || isHovered {
+                Button { onMute(item.id) } label: {
+                    Image(systemName: item.muted ? "bell.slash.fill" : "bell")
+                        .font(.island(10, weight: .semibold))
+                        .foregroundStyle(.white.opacity(isHovered ? 0.9 : 0.45))
+                        .frame(width: 24, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .help(item.muted ? "Unmute this project" : "Mute this project: no sounds, and the notch does not open for it")
+                .accessibilityLabel(item.muted ? "Unmute project" : "Mute project")
+                .accessibilityIdentifier("notch-mute-\(item.id)")
             }
             if let context = item.context {
                 Label(context, systemImage: "gauge.with.dots.needle.50percent")

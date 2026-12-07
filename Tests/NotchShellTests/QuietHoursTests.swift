@@ -55,4 +55,15 @@ struct QuietHoursTests {
         controller.revealWaiting()
         #expect(controller.state.mode == .expanded)
     }
+
+    @Test("A muted project's card waits without opening the island; another project's opens it")
+    func mutedCard() {
+        let controller = NotchController()
+        var muted = IslandPrompt(id: "m", title: "t", headline: "Run command", body: "ls", actions: [])
+        muted.muted = true
+        controller.setPrompts([muted])
+        #expect(controller.state.mode == .resting && controller.state.prompts.count == 1)
+        controller.setPrompts([muted, IslandPrompt(id: "n", title: "t", headline: "Run command", body: "ls", actions: [])])
+        #expect(controller.state.mode == .expanded)
+    }
 }
