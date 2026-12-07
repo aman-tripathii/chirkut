@@ -212,7 +212,7 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
 - [x] Hide tabs from the Island pane; remembered across launches
 - [x] Launch at login: Settings > General, through SMAppService.mainApp (macOS login items);
       shows when macOS needs approval, with a button to Login Items
-- [ ] Settings window: chat history
+- [x] Chat history: the last 100 chats on this Mac, reopened and continued from the clock in Chat
 - [x] Agents layout: the asking session and its steps (ending "Waiting for you") beside the card;
       the finished session shows its ticked steps, "Done" and a Reply shortcut
 - [x] Music artwork: Spotify's `artwork url` (downloaded once per track), Music's

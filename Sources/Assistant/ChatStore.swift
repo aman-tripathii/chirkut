@@ -15,13 +15,56 @@ public final class ChatStore {
 
     public private(set) var provider: any ChatProvider
     private var replyTask: Task<Void, Never>?
+    /// The reply being written.
+    @ObservationIgnored private var replyID: UUID?
     /// The complete answer to a question asked by voice. Not called for stopped or failed replies.
     @ObservationIgnored public var onVoiceAnswer: ((String) -> Void)?
     /// Called when a new question, Stop or New chat makes an answer being read aloud out of date.
     @ObservationIgnored public var onInterrupt: (() -> Void)?
 
-    public init(provider: any ChatProvider) {
+    /// Past chats, newest first; empty while history is off.
+    public private(set) var history: [SavedChat] = []
+    /// The saved chat being shown or written.
+    public private(set) var chatID = UUID()
+    @ObservationIgnored private let archive: ChatArchive?
+    public var keepsHistory: Bool { didSet { history = keepsHistory ? archive?.all() ?? [] : [] } }
+
+    public init(provider: any ChatProvider, archive: ChatArchive? = nil, keepsHistory: Bool = true) {
         self.provider = provider
+        self.archive = archive
+        self.keepsHistory = keepsHistory
+        if keepsHistory { history = archive?.all() ?? [] }
+    }
+
+    /// Shows a past chat; the next question continues it with the current provider.
+    public func open(_ id: UUID) {
+        guard let chat = history.first(where: { $0.id == id }), id != chatID || messages.isEmpty else { return }
+        newChat()
+        chatID = chat.id
+        messages = chat.messages
+        provider.restore(messages.answered)
+    }
+
+    public func deleteChat(_ id: UUID) {
+        archive?.delete(id)
+        history.removeAll { $0.id == id }
+        if id == chatID { newChat() }
+    }
+
+    public func deleteHistory() {
+        for chat in archive?.all() ?? [] { archive?.delete(chat.id) }
+        history = []
+        newChat()
+    }
+
+    private func saveChat() {
+        guard keepsHistory, let archive, !messages.answered.isEmpty else { return }
+        let chat = SavedChat(id: chatID, updated: .now, messages: messages)
+        archive.save(chat)
+        history.removeAll { $0.id == chatID }
+        history.insert(chat, at: 0)
+        for old in history.dropFirst(ChatArchive.limit) { archive.delete(old.id) }
+        history = Array(history.prefix(ChatArchive.limit))
     }
 
     public var status: ProviderStatus { provider.status() }
@@ -44,6 +87,7 @@ public final class ChatStore {
         let reply = ChatMessage(role: .assistant, text: "")
         messages.append(reply)
         isResponding = true
+        replyID = reply.id
 
         let stream = provider.reply(to: prompt)
         replyTask = Task { [weak self] in
@@ -74,6 +118,8 @@ public final class ChatStore {
     public func newChat() {
         stop()
         messages = []
+        chatID = UUID()
+        replyID = nil
         errorText = nil
         isResponding = false
         provider.reset()
@@ -92,6 +138,7 @@ public final class ChatStore {
     }
 
     private func fail(_ id: UUID, _ error: Error) {
+        guard replyID == id else { return }
         errorText = Self.describe(error)
         // Drop an empty reply bubble; keep a partial one.
         if let index = messages.firstIndex(where: { $0.id == id }), messages[index].text.isEmpty {
@@ -100,11 +147,15 @@ public final class ChatStore {
     }
 
     private func finish(_ id: UUID) {
+        // A reply to a chat that was closed meanwhile changes nothing here.
+        guard replyID == id else { return }
+        replyID = nil
         isResponding = false
         replyTask = nil
         if let index = messages.firstIndex(where: { $0.id == id }), messages[index].text.isEmpty, errorText == nil {
             messages.remove(at: index)
         }
+        saveChat()
     }
 
     static func describe(_ error: Error) -> String {

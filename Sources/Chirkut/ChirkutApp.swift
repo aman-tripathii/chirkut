@@ -87,7 +87,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var attention = AttentionPresenter(notch: notch)
     let providers = ProviderSettings()
     let calendar = CalendarStore()
-    private lazy var chatStore = ChatStore(provider: providers.makeProvider())
+    static let chatHistoryKey = "assistant.keepHistory"
+    private(set) lazy var chatStore = ChatStore(
+        provider: providers.makeProvider(),
+        archive: ChatArchive(folder: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Chirkut/Chats")),
+        keepsHistory: UserDefaults.standard.object(forKey: Self.chatHistoryKey) as? Bool ?? true
+    )
 
     private let approvals = ApprovalQueue()
     let claudeCode = AgentConnection(agent: .claude)

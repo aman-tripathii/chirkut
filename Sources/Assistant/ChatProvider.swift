@@ -1,8 +1,8 @@
 import Foundation
 
 /// One turn in a conversation.
-public struct ChatMessage: Identifiable, Equatable, Sendable {
-    public enum Role: String, Sendable {
+public struct ChatMessage: Codable, Identifiable, Equatable, Sendable {
+    public enum Role: String, Codable, Sendable {
         case user
         case assistant
     }
@@ -45,6 +45,10 @@ public protocol ChatProvider: AnyObject {
 
     /// Forgets the conversation.
     func reset()
+
+    /// Replaces the conversation with an earlier one, so it can be continued: questions and
+    /// answers in turn.
+    func restore(_ messages: [ChatMessage])
 }
 
 /// The instructions every provider starts from.

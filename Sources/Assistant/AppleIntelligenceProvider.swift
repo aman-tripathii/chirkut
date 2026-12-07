@@ -50,6 +50,13 @@ public final class AppleIntelligenceProvider: ChatProvider {
         }
     }
 
+    /// The session takes no earlier turns as such, so they go into its instructions, newest kept:
+    /// the on-device model's window is small.
+    public func restore(_ messages: [ChatMessage]) {
+        let earlier = messages.map { "\($0.role == .user ? "User" : "You"): \($0.text)" }.joined(separator: "\n")
+        session = LanguageModelSession(instructions: AssistantInstructions.base + "\n\nEarlier in this conversation:\n" + earlier.suffix(4000))
+    }
+
     public func reset() {
         session = LanguageModelSession(instructions: AssistantInstructions.base)
     }

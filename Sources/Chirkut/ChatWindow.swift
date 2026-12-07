@@ -49,6 +49,25 @@ struct ChatView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            if !store.history.isEmpty {
+                Menu {
+                    ForEach(store.history.prefix(15)) { chat in
+                        Button("\(chat.title)  ·  \(chat.updated.formatted(.relative(presentation: .named)))") { store.open(chat.id) }
+                    }
+                    if store.history.contains(where: { $0.id == store.chatID }) {
+                        Divider()
+                        Button("Delete this chat", role: .destructive) { store.deleteChat(store.chatID) }
+                    }
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath").font(.system(size: 12))
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Past chats")
+                .accessibilityLabel("Past chats")
+                .accessibilityIdentifier("chat-history")
+            }
             Button("New chat") { store.newChat() }
                 .buttonStyle(.borderless)
                 .font(.system(size: 11))

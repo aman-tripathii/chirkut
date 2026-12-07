@@ -241,6 +241,10 @@ public final class LocalModelProvider: ChatProvider {
 
     public func reset() { history = [] }
 
+    public func restore(_ messages: [ChatMessage]) {
+        history = messages.map { .init(role: $0.role.rawValue, text: $0.text) }
+    }
+
     public func reply(to prompt: String) -> AsyncThrowingStream<String, Error> {
         history.append(.init(role: "user", text: prompt))
         let turns = history

@@ -169,11 +169,13 @@ struct ProvidersPane: View {
     let settings: ProviderSettings
     var voice: VoiceSettings?
     var browser: BrowserSettings?
+    var chat: ChatStore?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let voice { VoiceSection(voice: voice) }
             if let browser { BrowserSection(settings: browser) }
+            if let chat { ChatHistorySection(store: chat) }
             Text("Apple Intelligence runs on this Mac and needs nothing. To use a cloud model, add your own API key: it is stored in your Keychain and sent only to that provider.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -182,6 +184,42 @@ struct ProvidersPane: View {
                 ServiceSection(service: service, settings: settings)
             }
         }
+    }
+}
+
+private struct ChatHistorySection: View {
+    let store: ChatStore
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Keep past chats", isOn: Binding(get: { store.keepsHistory }, set: {
+                    UserDefaults.standard.set($0, forKey: AppDelegate.chatHistoryKey)
+                    store.keepsHistory = $0
+                }))
+                .accessibilityIdentifier("settings-keep-chats")
+                HStack {
+                    Text("The last \(ChatArchive.limit) chats are saved on this Mac only. Reopen one from the clock in Chat. Turning this off stops saving and hides them; it does not delete them.")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("Delete all…", role: .destructive, action: confirmDelete)
+                        .accessibilityIdentifier("settings-delete-chats")
+                }
+            }
+            .padding(4)
+        } label: {
+            Text("Chat history")
+        }
+    }
+
+    private func confirmDelete() {
+        let alert = NSAlert()
+        alert.messageText = "Delete all past chats?"
+        alert.informativeText = "They are removed from this Mac and cannot be brought back."
+        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { store.deleteHistory() }
     }
 }
 

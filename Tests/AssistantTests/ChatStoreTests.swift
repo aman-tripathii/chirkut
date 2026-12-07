@@ -36,6 +36,8 @@ final class FakeProvider: ChatProvider {
     }
 
     func reset() { resets += 1 }
+    private(set) var restored: [ChatMessage] = []
+    func restore(_ messages: [ChatMessage]) { restored = messages }
 }
 
 struct Boom: LocalizedError { var errorDescription: String? { "model crashed" } }

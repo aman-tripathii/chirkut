@@ -45,7 +45,18 @@ public final class AgentChatProvider: ChatProvider {
 
     public func status() -> ProviderStatus { statusCheck() }
 
-    public func reset() { runner?.reset() }
+    public func reset() {
+        restored = []
+        runner?.reset()
+    }
+
+    /// Given to the runner when it is next made.
+    private var restored: [AgentMessage] = []
+
+    public func restore(_ messages: [ChatMessage]) {
+        runner = nil
+        restored = messages.map { $0.role == .user ? .user($0.text) : .assistant(text: $0.text, calls: [], rawAnthropic: nil) }
+    }
 
     public func reply(to prompt: String) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
@@ -54,7 +65,14 @@ public final class AgentChatProvider: ChatProvider {
                 do {
                     let backend = try await self.makeBackend()
                     // A local model may restart on a new port: keep the conversation, swap the link.
-                    let runner = self.runner.map { $0.withBackend(backend) } ?? AgentRunner(backend: backend, tools: self.tools)
+                    let runner: AgentRunner
+                    if let current = self.runner {
+                        runner = current.withBackend(backend)
+                    } else {
+                        runner = AgentRunner(backend: backend, tools: self.tools)
+                        runner.restore(self.restored)
+                        self.restored = []
+                    }
                     runner.approve = self.approve
                     self.runner = runner
                     var steps: [String] = []

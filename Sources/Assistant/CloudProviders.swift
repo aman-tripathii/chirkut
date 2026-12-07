@@ -267,6 +267,10 @@ public final class CloudChatProvider: ChatProvider {
 
     public func reset() { history = [] }
 
+    public func restore(_ messages: [ChatMessage]) {
+        history = messages.map { .init(role: $0.role.rawValue, text: $0.text) }
+    }
+
     public func reply(to prompt: String) -> AsyncThrowingStream<String, Error> {
         let service = service, model = model, session = session
         let key = keychain.read(service.rawValue)
