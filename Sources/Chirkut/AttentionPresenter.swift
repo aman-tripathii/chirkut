@@ -6,6 +6,7 @@ import NotchShell
 @MainActor
 final class AttentionPresenter {
     static let soundsKey = "attention.soundsEnabled"
+    static let remindKey = "attention.remind"
     /// No two sounds closer than this, so a burst of events chimes once.
     static let soundCooldown: TimeInterval = 2
     /// A finish banner stays this long on hover after its peek.
@@ -13,10 +14,12 @@ final class AttentionPresenter {
 
     private let notch: NotchController
     private var lastSound: Date = .distantPast
+    private var reminder = WaitReminder()
+    private var reminderTask: Task<Void, Never>?
 
     init(notch: NotchController) {
         self.notch = notch
-        UserDefaults.standard.register(defaults: [Self.soundsKey: true])
+        UserDefaults.standard.register(defaults: [Self.soundsKey: true, Self.remindKey: true])
     }
 
     var soundsEnabled: Bool {
@@ -27,6 +30,7 @@ final class AttentionPresenter {
     /// React to what changed between two item lists. `isFrontmost` says whether the user is
     /// already looking at a session's app; a finish there needs no sound.
     func update(from old: [IslandItem], to new: [IslandItem], isFrontmost: (String) -> Bool = { _ in false }) {
+        scheduleReminder()
         let attention = Attention.between(old, new)
         let unseenFinishes = attention.finished.filter { !isFrontmost($0.id) }
         if !attention.needsYou.isEmpty {
@@ -42,6 +46,25 @@ final class AttentionPresenter {
             notch.showBanner(banner, peek: .seconds(5))
         } else if !attention.finished.isEmpty {
             notch.peek(for: .seconds(3))
+        }
+    }
+
+    /// Whether the user is looking at a session's app right now (set by the app).
+    var isLookingAt: (String) -> Bool = { _ in false }
+
+    /// Sleeps until the next reminder is due, then chimes and peeks, unless the user is already in
+    /// that session's app. Nothing runs while no agent waits.
+    private func scheduleReminder() {
+        reminderTask?.cancel()
+        reminderTask = Task { [weak self] in
+            while !Task.isCancelled, let next = self.flatMap({ $0.reminder.next($0.notch.state.items) }) {
+                try? await Task.sleep(for: .seconds(max(0.1, next.timeIntervalSinceNow)))
+                guard !Task.isCancelled, let self else { return }
+                let due = self.reminder.due(self.notch.state.items, at: .now)
+                guard UserDefaults.standard.bool(forKey: Self.remindKey), due.contains(where: { !self.isLookingAt($0.id) }) else { continue }
+                self.play("Glass")
+                self.notch.peek(for: .seconds(8))
+            }
         }
     }
 

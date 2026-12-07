@@ -69,6 +69,17 @@ public final class MediaController {
         }
     }
 
+    /// Moves `track` to `seconds` from its start.
+    public func seek(to seconds: Double, in track: NowPlaying) {
+        if let player = track.player, isRunning(player) {
+            // Not through `run`: every position is a new script, and its cache would keep them all.
+            var error: NSDictionary?
+            NSAppleScript(source: player.seekScript(to: seconds))?.executeAndReturnError(&error)
+        } else {
+            system?.seek(to: seconds)
+        }
+    }
+
     private func runningPlayers() -> [MediaPlayer] {
         MediaPlayer.allCases.filter(isRunning)
     }

@@ -231,6 +231,12 @@ private struct GeneralPane: View {
                 LaunchAtLoginRow()
                 Divider()
                 QuickToggles(app: app)
+                Toggle("Remind me when an agent keeps waiting", isOn: Binding(
+                    get: { UserDefaults.standard.bool(forKey: AttentionPresenter.remindKey) },
+                    set: { UserDefaults.standard.set($0, forKey: AttentionPresenter.remindKey) }
+                ))
+                .help("After 2 minutes and again after 5, unless you are already in that app")
+                .accessibilityIdentifier("toggle-remind")
                 Text("Shortcuts: ⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open or close · ⌃⌥C type in Chat · hold ⌃⌥V to talk · ⌃⌥1 to 4 pick an answer · ⌃⌥Return main button · ⌃⌥M mute")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -175,10 +175,15 @@ public final class SystemMediaStream {
     }
 
     /// Sends a playback command to the Now Playing app.
-    public func send(_ command: SystemNowPlaying.Command) {
+    public func send(_ command: SystemNowPlaying.Command) { run(["send", String(command.rawValue)]) }
+
+    /// Moves the Now Playing app to `seconds` (the adapter takes microseconds).
+    public func seek(to seconds: Double) { run(["seek", String(Int(max(0, seconds) * 1_000_000))]) }
+
+    private func run(_ command: [String]) {
         let process = Process()
         process.executableURL = Self.perl
-        process.arguments = [paths.script.path, paths.framework.path, "send", String(command.rawValue)]
+        process.arguments = [paths.script.path, paths.framework.path] + command
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try? process.run()

@@ -143,7 +143,8 @@ Batch B (next, by visibility):
       hooks are partial (done in 1.7 / 1.11)
 - [x] Context per session row: Claude's percentage from the status line (orange from 80%), or the
       tokens in use from the transcript for VS Code and Cursor sessions (window size unknown there)
-- [ ] Unanswered-wait reminder; quiet hours; mute a session or folder
+- [x] Unanswered-wait reminder: a chime and a peek at 2 and 5 minutes, unless you are in that app
+- [ ] Quiet hours; mute a session or folder
 - [ ] Sessions started with `--dangerously-skip-permissions` pass through without a card
 
 Batch C:
@@ -246,6 +247,8 @@ Spec: docs/ISLAND-V2.md. No separate windows: hovering opens one island with tab
 - [ ] Live check: a Copilot CLI and a VS Code Copilot session in the notch
 - [ ] Cursor approvals from the notch, once it can tell which commands Cursor would ask about
 - [ ] Live check: a Kiro permission prompt answered from the notch
+- [x] Click or drag the Music tab's bar to move the song (AppleScript, or the system record)
+- [ ] Live check: seek in Spotify, Music and a browser tab
 - [ ] Lyric line under the notch at lower CPU without changing how it looks
 
 ## Phase 2: models and the chat panel

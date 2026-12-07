@@ -48,6 +48,11 @@ public enum MediaPlayer: String, CaseIterable, Sendable {
         """
     }
 
+    func seekScript(to seconds: Double) -> String {
+        // Interpolated, so always a decimal point whatever the user's locale.
+        "tell application \"\(displayName)\" to set player position to \((max(0, seconds) * 10).rounded() / 10)"
+    }
+
     func commandScript(_ command: MediaCommand) -> String {
         let app = self == .music ? "Music" : "Spotify"
         let verb: String
@@ -119,6 +124,12 @@ public struct NowPlaying: Equatable, Sendable {
         self.isPlaying = isPlaying
         self.position = position
         self.duration = duration
+    }
+
+    /// The same track at another position, shown at once after a seek.
+    public func moved(to seconds: Double) -> NowPlaying {
+        NowPlaying(bundleID: bundleID, appName: appName, title: title, artist: artist, album: album, isPlaying: isPlaying,
+                   position: seconds, duration: duration, artworkURL: artworkURL, shuffle: shuffle)
     }
 
     /// Parses the output of `MediaPlayer.stateScript`. Nil for "stopped" or anything malformed.

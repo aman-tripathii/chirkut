@@ -25,6 +25,8 @@ struct NotchView: View {
     let onOtherSubmit: (String) -> Void
     let onItemHover: (String, Bool) -> Void
     let onMediaAction: (IslandMedia.Action) -> Void
+    let onScrub: (Double?) -> Void
+    let onScrubEnd: () -> Void
     let onToggleSetting: (WritableKeyPath<IslandAppearance, Bool>) -> Void
     let onBannerAction: (String) -> Void
     let onBulkReview: () -> Void
@@ -362,7 +364,7 @@ struct NotchView: View {
             }
         case .music:
             MusicTab(media: state.media, lyrics: IslandStyle.current.lyrics ? state.lyrics : nil, onAction: onMediaAction,
-                     onToggle: onToggleSetting)
+                     scrub: state.scrub, onScrub: onScrub, onScrubEnd: onScrubEnd, onToggle: onToggleSetting)
         case .home, .chat, .calendar, .prompter, .settings:
             if let view = tabContent(state.selectedTab) {
                 view.environment(\.colorScheme, .dark)
@@ -1300,6 +1302,9 @@ private struct MusicTab: View {
     let media: IslandMedia?
     let lyrics: IslandLyrics?
     let onAction: (IslandMedia.Action) -> Void
+    let scrub: Double?
+    let onScrub: (Double?) -> Void
+    let onScrubEnd: () -> Void
     let onToggle: (WritableKeyPath<IslandAppearance, Bool>) -> Void
 
     var body: some View {
@@ -1380,24 +1385,39 @@ private struct MusicTab: View {
     private func progress(_ media: IslandMedia) -> some View {
         if media.position != nil, let duration = media.duration, duration > 0 {
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                let position = media.position(at: context.date) ?? 0
+                let position = scrub.map { $0 * duration } ?? media.position(at: context.date) ?? 0
                 HStack(spacing: 10) {
-                    Text(Self.time(position))
+                    Text(Self.time(position)).foregroundStyle(.white.opacity(scrub == nil ? 0.5 : 1))
                     GeometryReader { proxy in
+                        let filled = proxy.size.width * min(max(position / duration, 0), 1)
                         ZStack(alignment: .leading) {
-                            Capsule().fill(.white.opacity(0.16))
-                            Capsule().fill(.white.opacity(0.7))
-                                .frame(width: proxy.size.width * min(max(position / duration, 0), 1))
+                            Capsule().fill(.white.opacity(0.16)).frame(height: scrub == nil ? 5 : 8)
+                            Capsule().fill(.white.opacity(scrub == nil ? 0.7 : 1))
+                                .frame(width: filled, height: scrub == nil ? 5 : 8)
                         }
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        // A click jumps there; a drag moves the song when let go.
+                        .gesture(DragGesture(minimumDistance: 0)
+                            .onChanged { onScrub($0.location.x / max(proxy.size.width, 1)) }
+                            .onEnded { _ in onScrubEnd() })
                     }
-                    .frame(height: 5)
                     Text("-" + Self.time(max(duration - position, 0)))
                 }
                 .font(.island(11, weight: .medium, design: .rounded)).monospacedDigit()
                 .foregroundStyle(.white.opacity(0.5))
-                .animation(.linear(duration: 1), value: position)
+                .animation(scrub == nil ? .linear(duration: 1) : nil, value: position)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Song position")
+                .accessibilityValue("\(Self.time(position)) of \(Self.time(duration))")
+                .accessibilityAdjustableAction { direction in
+                    onScrub((position + (direction == .increment ? 10 : -10)) / duration)
+                    onScrubEnd()
+                }
+                .accessibilityIdentifier("music-position")
             }
             .frame(height: 16)
+            .onDisappear { onScrub(nil) }
         } else {
             Color.clear.frame(height: 16)
         }

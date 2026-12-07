@@ -147,6 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AttentionPresenter.isFrontmost(sessions.origin(of: id))
             }
         }
+        attention.isLookingAt = { [sessions] id in AttentionPresenter.isFrontmost(sessions.origin(of: id)) }
         sessions.onGaugesChange = { [notch] gauges in notch.setGauges(gauges) }
         sessions.publishGauges()
         notch.onItemTap = { [sessions] sessionID in
@@ -270,6 +271,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         notch.onMediaAction = { [weak self] action in self?.handleMedia(action) }
+        notch.onSeek = { [weak self] seconds in
+            guard let self, let track = self.nowPlaying else { return }
+            self.media.seek(to: seconds, in: track)
+            // Show it at once; the player needs a moment before it reports the new position.
+            self.nowPlaying = track.moved(to: seconds)
+            self.mediaReadAt = Date()
+            self.publishMedia()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                self?.refreshMedia()
+            }
+        }
         notch.onToggleSetting = { [weak self] setting in self?.appearance.value[keyPath: setting].toggle() }
         // Everything lives in the island (docs/ISLAND-V2.md): chat and settings are tabs.
         notch.setTabContent(.chat, AnyView(ChatView(store: chatStore, providers: providers, inIsland: true,

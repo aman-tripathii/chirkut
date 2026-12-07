@@ -99,6 +99,8 @@ public final class NotchState {
     public internal(set) var isKey = false
     /// Opened from the menu or a shortcut: stays open until the pointer has visited and left.
     public internal(set) var pinnedOpen = false
+    /// Where the user is dragging the song's bar to, 0...1; nil when not dragging.
+    public internal(set) var scrub: Double?
 
     func isShownInFull(_ prompt: IslandPrompt) -> Bool { shownInFull.contains(prompt.id) }
 
@@ -356,6 +358,8 @@ public final class NotchController {
     public var onReplySend: ((String, String) -> String?)?
     /// Called when the user presses a media button.
     public var onMediaAction: ((IslandMedia.Action) -> Void)?
+    /// Called with the position, in seconds, the user moved the song to.
+    public var onSeek: ((Double) -> Void)?
     /// Called when the user flips a setting from the island (the Music tab's lyrics buttons).
     public var onToggleSetting: ((WritableKeyPath<IslandAppearance, Bool>) -> Void)?
 
@@ -373,7 +377,25 @@ public final class NotchController {
         tabViews[tab] = view
     }
 
+    /// The song's bar is being dragged: the island stays open and the bar follows the pointer.
+    /// Nil drops the drag without seeking.
+    func setScrub(_ fraction: Double?) {
+        let fraction = fraction.map { min(max($0, 0), 1) }
+        guard fraction != state.scrub else { return }
+        let edge = (fraction == nil) != (state.scrub == nil)
+        state.scrub = fraction
+        if edge { refreshMode() }
+    }
+
+    /// The drag ended: move the song there.
+    func finishScrub() {
+        guard let fraction = state.scrub else { return }
+        if let duration = state.media?.duration, duration > 0 { onSeek?(fraction * duration) }
+        setScrub(nil)
+    }
+
     public func selectTab(_ tab: IslandTab) {
+        if tab != .music { state.scrub = nil }
         // Leaving a typing tab with nothing else typing: the keyboard goes back.
         if !Self.tabTypes(tab) && state.replyingItemID == nil && !state.launcherOpen && state.otherOpen.isEmpty {
             releaseKeyboard()
@@ -783,7 +805,7 @@ public final class NotchController {
     /// the pointer arriving turns it into the full panel.
     private func refreshMode() {
         let peeking = peekUntil.map { $0 > Date() } ?? false
-        let held = isHovering || holdOpen || state.pinnedOpen || state.isKey
+        let held = isHovering || holdOpen || state.pinnedOpen || state.isKey || state.scrub != nil
             || state.replyingItemID != nil || state.diffItemID != nil
         let open = held || peeking
         if !open { peekShowsPanel = false }
@@ -864,6 +886,8 @@ public final class NotchController {
                     else if self.state.hoveredItemID == itemID { self.state.hoveredItemID = nil }
                 },
                 onMediaAction: { [weak self] action in self?.onMediaAction?(action) },
+                onScrub: { [weak self] fraction in self?.setScrub(fraction) },
+                onScrubEnd: { [weak self] in self?.finishScrub() },
                 onToggleSetting: { [weak self] setting in self?.onToggleSetting?(setting) },
                 onBannerAction: { [weak self] actionID in self?.pressBanner(actionID) },
                 onBulkReview: { [weak self] in self?.toggleBulkReview() },
