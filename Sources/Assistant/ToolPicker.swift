@@ -39,6 +39,7 @@ public enum ToolPicker {
         "scroll": ["scroll", "page down", "page up", "स्क्रॉल"],
         "move_character": ["go sit", "sit", "come here", "come out", "go home", "go away", "go play", "go to the left", "go to the right", "left side", "right side", "dance", "sleep", "jump", "wave", "hide", "idhar aao", "nacho", "baith*", "so jao", "इधर आओ", "नाचो", "बैठ"],
         "list_shortcuts": ["shortcut*"],
+        "calculate": ["percent*", "plus", "minus", "times", "multipl*", "divided", "calculate", "how much is", "jod*"],
         "remember": ["remember", "call me", "from now on", "my name is", "yaad rakh*", "याद रखो", "याद रखना"],
         "forget": ["forget"],
         "music_control": ["music", "song*", "track", "playback", "pause", "resume", "skip", "next song", "gaana", "gana", "gaane", "गाना", "गाने"],

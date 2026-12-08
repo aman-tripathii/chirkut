@@ -140,6 +140,13 @@ final class ProviderSettings {
                 let endpoint = try await LlamaServer.shared.endpoint(for: file)
                 return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model.id)
             }
+            // Smaller ones decide worse than the word matching they would replace.
+            if model.sizeBytes > 4_000_000_000 {
+                provider.mind = {
+                    let endpoint = try await LlamaServer.shared.endpoint(for: file)
+                    return (endpoint.baseURL, endpoint.key)
+                }
+            }
             provider.approve = approve
             provider.hidden = hiddenTools
             return provider

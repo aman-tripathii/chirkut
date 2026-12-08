@@ -81,8 +81,15 @@ struct VoiceSection: View {
     let voice: VoiceSettings
     let hey: HeyChirkut
     private let packs = VoicePack.all
-    @AppStorage(SpokenReply.pitchKey) private var pitch = 0
+    /// The owner's picks first (2026-12-08), then the other voices as they are. "@4" is four semitones up.
+    private static let picks: [(id: String, name: String)] = [
+        ("supertonic:M1@4", "M1 Cartoon (Supertonic, most emotion)"), ("supertonic:M1", "M1 (Supertonic, most emotion)"), ("supertonic:M1@-2", "M1 Deep (Supertonic, most emotion)"),
+        ("mithi:anirban", "Anirban (Mithi, best Hindi)"), ("mithi:anirban@4", "Anirban Cartoon (Mithi)"), ("mithi:anirban@-2", "Anirban Deep (Mithi)"),
+        ("mithi:satvik", "Satvik (Mithi, best Hindi)"), ("mithi:satvik@4", "Satvik Cartoon (Mithi)"), ("mithi:satvik@-2", "Satvik Deep (Mithi)"),
+    ]
     @AppStorage(HeyChirkut.siriKey) private var siri = false
+
+    @AppStorage(Hinglish.key) private var hinglish = true
 
     var body: some View {
         GroupBox {
@@ -122,20 +129,23 @@ struct VoiceSection: View {
                 Toggle("Read the answer aloud when I ask by voice", isOn: Binding(get: { voice.spokenReplies }, set: { voice.spokenReplies = $0 }))
                     .help("Uses your Mac's own voices. Talking again, Stop or ⌃⌥M (mute) ends it.")
                     .accessibilityIdentifier("settings-spoken-replies")
+                Toggle("Show Hindi in English letters (Hinglish)", isOn: $hinglish)
+                    .help("\u{201C}Ek din\u{201D} instead of \u{201C}एक दिन\u{201D}, in Chat and beside the character. The voice is not affected.")
+                    .accessibilityIdentifier("settings-hinglish")
                 HStack {
                     Picker("Voice", selection: Binding(get: { voice.voiceID }, set: { voice.voiceID = $0 })) {
                         Text("Most natural installed" + (voice.voices.first.map { ": " + $0.name.replacingOccurrences(of: #" \((Premium|Enhanced)\)"#, with: "", options: .regularExpression) } ?? "")).tag("")
-                        ForEach(packs.filter(\.isReady), id: \.kindName) { pack in
-                            ForEach(pack.voices, id: \.self) { Text("\($0.capitalized) (\(pack.kindName))").tag(pack.prefix + $0) }
+                        let ready = packs.filter(\.isReady)
+                        ForEach(Self.picks.filter { pick in ready.contains { pick.id.hasPrefix($0.prefix) } }, id: \.id) { Text($0.name).tag($0.id) }
+                        Divider()
+                        ForEach(ready, id: \.kindName) { pack in
+                            ForEach(pack.voices.filter { name in !Self.picks.contains { $0.id == pack.prefix + name } }, id: \.self) { Text("\($0.capitalized) (\(pack.kindName))").tag(pack.prefix + $0) }
                         }
+                        Divider()
                         ForEach(voice.voices, id: \.identifier) { Text(VoiceSettings.label($0)).tag($0.identifier) }
                     }
                     .accessibilityIdentifier("settings-voice-choice")
                     Button("Play") { voice.playSample() }.accessibilityIdentifier("settings-voice-sample")
-                }
-                if packs.contains(where: { voice.voiceID.hasPrefix($0.prefix) }) {
-                    Picker("Pitch", selection: $pitch) { Text("Deeper").tag(-2); Text("Normal").tag(0); Text("Lighter").tag(2); Text("Cartoon").tag(4) }
-                        .pickerStyle(.segmented).accessibilityIdentifier("settings-voice-pitch")
                 }
                 ForEach(packs, id: \.kindName) { row($0) }
                 Text("The others are your Mac's own voices. More natural ones are a free download: System Settings, Accessibility, Spoken Content (or Live Speech), Voice, Manage Voices. Pick one marked Premium or Enhanced and it appears here.")

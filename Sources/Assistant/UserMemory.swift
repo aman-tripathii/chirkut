@@ -119,7 +119,7 @@ extension AssistantInstructions {
     @MainActor static var isSpoken = false
     /// Added to every brain's instructions.
     @MainActor static var aboutUser: String {
-        facts + (isSpoken ? "\n\nThis question was spoken and your answer is read aloud. Start with the answer itself, in one to four plain spoken sentences. No greeting, no filler, no closing question, and do not mention the date unless asked. No lists, headings, symbols, links or email addresses. The words may be slightly misheard: go by what was likely meant." : "")
+        facts + (isSpoken ? "\n\nThis question was spoken and your answer is read aloud. Start with the answer itself, in one or two short spoken sentences, more only when asked to explain, summarise or tell a story. No greeting, no filler, no closing question, and do not mention the date unless asked. No lists, headings, symbols, links or email addresses. The words may be slightly misheard: go by what was likely meant." : "")
     }
 }
 

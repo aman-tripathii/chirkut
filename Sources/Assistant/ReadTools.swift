@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Foundation
+import JavaScriptCore
 import Vision
 
 // Read-only tools (docs/ASSISTANT-PLAN.md, step B). They run without asking, keep their data on
@@ -11,7 +12,7 @@ public enum ReadTools {
     @MainActor
     public static func all() -> [AgentTool] {
         [FrontAppTool(), WindowTextTool(), ScreenTextTool(), ClipboardTool(),
-         SpotlightTool(), RecentFilesTool(), CurrentTimeTool()]
+         SpotlightTool(), RecentFilesTool(), CurrentTimeTool(), CalculateTool()]
     }
 }
 
@@ -280,6 +281,21 @@ final class MetadataSearch {
         query.stop()
         if let observer { NotificationCenter.default.removeObserver(observer) }
         continuation.resume(returning: paths)
+    }
+}
+
+/// Small models get sums wrong and say them with confidence.
+@MainActor
+final class CalculateTool: AgentTool {
+    let spec = ToolSpec(name: "calculate", description: "Works out a sum exactly. Use it for every calculation.",
+                        parameters: [ToolParameter("expression", .string, "Only numbers and + - * / ( ), for example 4500 * 18 / 100")])
+
+    func run(_ arguments: [String: Any]) async throws -> String {
+        let text = (arguments["expression"] as? String ?? "").replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "×", with: "*").replacingOccurrences(of: "÷", with: "/")
+        // Nothing but a sum ever reaches the script engine.
+        guard text.count <= 200, text.range(of: #"^[0-9+\-*/(). ]+$"#, options: .regularExpression) != nil, !text.contains("//"), !text.contains("/*"), !text.contains("**"),
+              let value = JSContext()?.evaluateScript(text), value.isNumber, value.toDouble().isFinite else { throw ToolFailure("Give only numbers and + - * / ( ). For 18 percent of 4500 write 4500 * 18 / 100.") }
+        return "\(text) = " + value.toDouble().formatted(.number.precision(.fractionLength(0...4)))
     }
 }
 

@@ -52,7 +52,7 @@ struct ChatView: View {
             if !store.history.isEmpty {
                 Menu {
                     ForEach(store.history.prefix(15)) { chat in
-                        Button("\(chat.title)  ·  \(chat.updated.formatted(.relative(presentation: .named)))") { store.open(chat.id) }
+                        Button("\(hinglish ? Hinglish.write(chat.title) : chat.title)  ·  \(chat.updated.formatted(.relative(presentation: .named)))") { store.open(chat.id) }
                     }
                     if store.history.contains(where: { $0.id == store.chatID }) {
                         Divider()
@@ -77,6 +77,8 @@ struct ChatView: View {
         .padding(.top, inIsland ? 2 : 30)
         .padding(.bottom, 8)
     }
+
+    @AppStorage(Hinglish.key) private var hinglish = true
 
     private var transcript: some View {
         ScrollViewReader { proxy in
@@ -116,7 +118,7 @@ struct ChatView: View {
         let isUser = message.role == .user
         return HStack {
             if isUser { Spacer(minLength: 40) }
-            Text(message.text.isEmpty ? "…" : message.text)
+            Text(message.text.isEmpty ? "…" : hinglish ? Hinglish.write(message.text) : message.text)
                 .font(.system(size: 13))
                 .textSelection(.enabled)
                 .padding(.horizontal, 10)

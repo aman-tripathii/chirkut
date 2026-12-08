@@ -25,7 +25,7 @@ extension AssistantInstructions {
 /// Chat with tools for any provider that supports them: wraps the agent loop in the
 /// `ChatProvider` interface the chat tab already drives. The streamed text shows each step as a
 /// line, then the answer.
-public final class AgentChatProvider: ChatProvider {
+public final class AgentChatProvider: ChatProvider, JudgingProvider {
     public let id: String
     public let displayName: String
     public let isOnDevice: Bool
@@ -38,6 +38,10 @@ public final class AgentChatProvider: ChatProvider {
     private var backendKey: ObjectIdentifier?
     /// What the last request was offered, for short follow-ups.
     private var offered: [String] = []
+    /// The model is able enough to decide for itself what a request needs (`Mind`). Gives its address.
+    public var mind: (() async throws -> (baseURL: URL, key: String))?
+    /// What was decided about the latest sentence, so answering it does not decide again.
+    private var judged: (heard: String, decision: Mind.Decision)?
     /// Tools not to offer now (the browser's, while no browser is connected).
     public var hidden: () -> Set<String> = { [] }
 
@@ -92,14 +96,26 @@ public final class AgentChatProvider: ChatProvider {
                     }
                     // A small local model chooses well among a few tools and badly among thirty.
                     var only: [String]?
-                    if self.isOnDevice {
+                    var system = AssistantInstructions.agent
+                    let known = self.judged?.heard == prompt ? self.judged?.decision : nil
+                    let made = known == nil ? await self.judge(prompt, wasCalled: true) : nil
+                    if let decision = known ?? made {
+                        let hidden = self.hidden()
+                        let names = decision.need.tools.filter { name in !hidden.contains(name) && self.tools.contains { $0.spec.name == name } }
+                        only = names
+                        // Kept only while the talk is still about it.
+                        if !ToolPicker.pointsBack(prompt) { runner.forgetReadings() }
+                        (backend as? OpenAIAgentBackend)?.mustCall = decision.need.mustLook && !names.isEmpty
+                        system = AssistantInstructions.companion + (names.isEmpty ? AssistantInstructions.companionTalks : AssistantInstructions.companionActs) + (decision.isHindi ? AssistantInstructions.hindi : "\n- Answer in English.") + "\n" + AssistantInstructions.now
+                    } else if self.isOnDevice {
                         let hidden = self.hidden()
                         let names = ToolPicker.pick(for: prompt, from: self.tools.map(\.spec.name).filter { !hidden.contains($0) }, earlier: self.offered)
                         self.offered = names
                         only = names
+                        if names.isEmpty { system = AssistantInstructions.base }
                     }
                     // With nothing to offer, the prompt must not describe tools, or the model makes calls up.
-                    _ = try await runner.send(prompt, system: (only?.isEmpty == true ? AssistantInstructions.base : AssistantInstructions.agent) + AssistantInstructions.aboutUser, only: only, window: self.isOnDevice ? 14_000 : nil) { event in
+                    _ = try await runner.send(prompt, system: system + AssistantInstructions.aboutUser, only: only, window: self.isOnDevice ? 14_000 : nil) { event in
                         switch event {
                         case .text(let turnText):
                             text = turnText
@@ -118,6 +134,29 @@ public final class AgentChatProvider: ChatProvider {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    public var canJudge: Bool { mind != nil }
+
+    public func judge(_ heard: String, wasCalled: Bool) async -> Mind.Decision? {
+        guard let mind else { return nil }
+        var turns: [(user: String, answer: String)] = []
+        for message in runner?.messages ?? restored {
+            switch message {
+            case .user(let text): turns.append((text, ""))
+            case .assistant(let text, _, _): if !turns.isEmpty, !text.isEmpty { turns[turns.count - 1].answer = text }
+            case .results: break
+            }
+        }
+        guard let place = try? await mind(), let request = try? Mind.request(heard, turns: turns.filter { !$0.answer.isEmpty }, wasCalled: wasCalled, baseURL: place.baseURL, key: place.key),
+              let (data, _) = try? await URLSession.shared.data(for: request), let decision = Mind.decision(from: data) else { return nil }
+        judged = (heard, decision)
+        return decision
+    }
+
+    public func warm() {
+        guard mind != nil else { return }
+        Task { _ = await judge("hello", wasCalled: true) }
     }
 
     static func label(_ tool: String) -> String {

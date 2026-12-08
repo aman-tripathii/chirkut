@@ -152,6 +152,18 @@ public final class AgentRunner {
 
     public func reset() { messages = [] }
 
+    /// Drops what tools returned, keeping what was said. A page or the clipboard, left in the
+    /// conversation, goes on colouring how a small model talks.
+    func forgetReadings() {
+        messages = messages.compactMap { message in
+            switch message {
+            case .user: message
+            case .assistant(let text, _, _): text.isEmpty ? nil : .assistant(text: text, calls: [], rawAnthropic: nil)
+            case .results: nil
+            }
+        }
+    }
+
     /// Runs one request to completion. Returns the final answer text.
     /// - Parameter window: about how many characters of earlier conversation the model can hold.
     /// - Parameter only: the tools offered for this request (by name); nil offers all of them.

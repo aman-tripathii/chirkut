@@ -8,8 +8,6 @@ public final class SpokenReply {
     public static let enabledKey = "voice.spokenReplies"
     /// The voice the user chose (its identifier); none means the most natural one installed.
     public static let voiceKey = "voice.identifier"
-    /// Semitones a pack voice is moved: -2 deeper, 2 lighter.
-    public static let pitchKey = "voice.pitch"
     /// Past this, the rest of the answer is for reading.
     nonisolated static let limit = 700
 
@@ -47,7 +45,7 @@ public final class SpokenReply {
             // One voice for the whole answer, chosen once there is enough to tell the language.
             if voice == nil, isComplete || text.count > 40 { voice = Self.voice(for: text) }
             said = Self.joined(said, next, in: text)
-            if let (pack, name) = Self.packVoice { for sentence in Self.sentences(next) { speak(sentence, as: name, from: pack) } } else { speak(next, with: voice ?? Self.voice(for: text)) }
+            if let chosen = Self.packVoice { for sentence in Self.sentences(next) { speak(sentence, as: chosen) } } else { speak(next, with: voice ?? Self.voice(for: text)) }
         }
         if isComplete { said = ""; voice = nil; if waiting.isEmpty { onFinished?() } }
     }
@@ -61,7 +59,7 @@ public final class SpokenReply {
 
     /// A voice from the pack: each sentence is made after the one before it, and played in order.
     /// One it cannot say is read by a Mac voice.
-    private func speak(_ sentence: String, as name: String, from pack: VoicePack) {
+    private func speak(_ sentence: String, as chosen: (pack: VoicePack, name: String, semitones: Float)) {
         let token = Token(), id = ObjectIdentifier(token)
         tokens[id] = token
         waiting.insert(id)
@@ -70,9 +68,9 @@ public final class SpokenReply {
             await before?.value
             guard let self, self.waiting.contains(id) else { return }
             do {
-                let sound = try await pack.engine.speech(sentence, voice: name)
+                let sound = try await chosen.pack.engine.speech(sentence, voice: chosen.name)
                 guard self.waiting.contains(id) else { return }
-                try self.player.play(sound, rate: pack.rate, semitones: Float(UserDefaults.standard.integer(forKey: Self.pitchKey))) { [weak self] in self?.ended(id) }
+                try self.player.play(sound, rate: chosen.pack.rate, semitones: chosen.semitones) { [weak self] in self?.ended(id) }
             } catch {
                 guard self.waiting.contains(id) else { return }
                 self.speak(sentence, with: Self.voice(for: sentence))
@@ -86,13 +84,14 @@ public final class SpokenReply {
     private let player = SpeechPlayer()
 
     /// The chosen pack voice, when the pack is installed.
-    static var packVoice: (VoicePack, String)? {
+    static var packVoice: (pack: VoicePack, name: String, semitones: Float)? {
         guard let id = UserDefaults.standard.string(forKey: voiceKey), let pack = VoicePack.all.first(where: { id.hasPrefix($0.prefix) }), pack.isReady else { return nil }
-        return (pack, String(id.dropFirst(pack.prefix.count)))
+        let parts = id.dropFirst(pack.prefix.count).split(separator: "@")
+        return (pack, String(parts[0]), parts.count > 1 ? Float(parts[1]) ?? 0 : 0)
     }
 
     /// Starts the pack's engine ahead of the first answer.
-    public func warm() { Self.packVoice?.0.engine.warm() }
+    public func warm() { Self.packVoice?.pack.engine.warm() }
 
     nonisolated static func sentences(_ text: String) -> [String] {
         var out: [String] = []
@@ -200,8 +199,8 @@ public final class SpokenReply {
     /// Says a short line in one voice, for choosing.
     public func preview(_ voice: AVSpeechSynthesisVoice?) {
         stop()
-        if let (pack, name) = Self.packVoice {
-            for line in ["Hello, I am Chirkut. This is how I sound.", "अरे वाह, मैं हिंदी भी बोलता हूँ।"] { speak(line, as: name, from: pack) }
+        if let chosen = Self.packVoice {
+            for line in ["Hello, I am Chirkut. This is how I sound.", "अरे वाह, मैं हिंदी भी बोलता हूँ।"] { speak(line, as: chosen) }
             return
         }
         let utterance = AVSpeechUtterance(string: "Hello, I am Chirkut. This is how I sound.")

@@ -219,6 +219,8 @@ public final class AnthropicAgentBackend: AgentBackend {
 /// Any OpenAI-format server with tools: OpenAI, Gemini, OpenRouter, or the local llama-server.
 @MainActor
 public final class OpenAIAgentBackend: AgentBackend {
+    /// The next turn has to call a tool.
+    var mustCall = false
     private let baseURL: URL
     private let key: String
     private let model: String
@@ -236,7 +238,11 @@ public final class OpenAIAgentBackend: AgentBackend {
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         var body: [String: Any] = ["model": model, "stream": true,
                                    "messages": AgentWire.openAIMessages(messages, system: system)]
-        if !tools.isEmpty { body["tools"] = AgentWire.openAITools(tools) }
+        if !tools.isEmpty {
+            body["tools"] = AgentWire.openAITools(tools)
+            if mustCall { body["tool_choice"] = "required" }
+        }
+        mustCall = false
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
         var accumulator = AgentWire.OpenAIAccumulator()
         try await AgentStreaming.events(request, session: session) { event in

@@ -650,7 +650,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             do {
                 try await self.voice.start { [weak self] text in
                     guard let self else { return }
-                    if self.withCharacter { self.notch.characterSay(text, doing: .listen, seconds: nil) } else { self.chatStore.draft = VoiceTranscript.join(base, text) }
+                    if self.withCharacter { self.notch.characterSay(Hinglish.shown(text), doing: .listen, seconds: nil) } else { self.chatStore.draft = VoiceTranscript.join(base, text) }
                 }
                 if !self.voice.isListening { self.chatStore.isListening = false; self.heyChirkut.isPaused = false }
             } catch {
@@ -691,7 +691,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         spokenReply.hear(answer, isComplete: isComplete)
     }
 
-    func warmVoice() { if voiceSettings.spokenReplies { spokenReply.warm() } }
+    func warmVoice() {
+        if voiceSettings.spokenReplies { spokenReply.warm() }
+        (chatStore.provider as? JudgingProvider)?.warm()
+    }
 
     /// Stops the answer being thought of or read out.
     func hushAnswer() {
@@ -782,8 +785,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// When `nowPlaying` was read, so a later republish (artwork arriving) keeps the bar in place.
     private var mediaReadAt = Date()
 
+    private var mediaRead: Task<Void, Never>?
+    private var mediaAgain = false
+
+    /// One reading at a time; asked for meanwhile, one more follows.
     private func refreshMedia() {
-        nowPlaying = media.current()
+        guard mediaRead == nil else { mediaAgain = true; return }
+        mediaRead = Task { [weak self] in
+            guard let self else { return }
+            let track = await self.media.current()
+            self.mediaRead = nil
+            self.show(track)
+            if self.mediaAgain { self.mediaAgain = false; self.refreshMedia() }
+        }
+    }
+
+    private func sendMedia(_ command: MediaCommand, for track: NowPlaying) {
+        Task { [weak self] in
+            await self?.media.send(command, for: track)
+            self?.refreshMedia()
+        }
+    }
+
+    private func show(_ track: NowPlaying?) {
+        nowPlaying = track
         mediaReadAt = Date()
         refreshLyrics()
         if let track = nowPlaying, track.trackKey != artworkKey {
@@ -863,13 +888,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func holdMusic(_ hold: Bool) {
         if hold, let track = nowPlaying, track.isPlaying {
             heldMusic = true
-            media.send(.playPause, for: track)
+            sendMedia(.playPause, for: track)
         } else if !hold, heldMusic {
             heldMusic = false
-            refreshMedia()
-            if let track = nowPlaying, !track.isPlaying { media.send(.playPause, for: track) }
+            Task { [weak self] in
+                // Asked now: the user may have started it again meanwhile.
+                guard let self, let track = await self.media.current(), !track.isPlaying else { return }
+                self.sendMedia(.playPause, for: track)
+            }
         }
-        refreshMedia()
     }
 
     /// chirkut://talk, from the user's own shortcut.
@@ -892,12 +919,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch order {
         case .pause:
             guard track.isPlaying else { return "It is already paused." }
-            media.send(.playPause, for: track)
+            sendMedia(.playPause, for: track)
         case .play:
             guard !track.isPlaying else { return "It is already playing." }
-            media.send(.playPause, for: track)
-        case .next: media.send(.next, for: track)
-        case .previous: media.send(.previous, for: track)
+            sendMedia(.playPause, for: track)
+        case .next: sendMedia(.next, for: track)
+        case .previous: sendMedia(.previous, for: track)
         }
         refreshMedia()
         return ["pause": "Paused.", "play": "Playing.", "next": "Next one.", "previous": "Going back one."][order.rawValue] ?? "Done."
@@ -912,8 +939,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .shuffle: .toggleShuffle
         case .open: .open
         }
-        media.send(command, for: track)
-        refreshMedia()
+        sendMedia(command, for: track)
     }
 
     func applicationWillTerminate(_ notification: Notification) {

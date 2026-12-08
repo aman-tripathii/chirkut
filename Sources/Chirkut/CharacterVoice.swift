@@ -110,11 +110,12 @@ extension AppDelegate {
         heyChirkut.isAnswering = { [weak self] in self.map { $0.notch.characterIsSpeaking() || $0.chatStore.isResponding } ?? false }
         heyChirkut.onInterrupt = { [weak self] in self?.hushAnswer() }
         heyChirkut.onHearing = { [weak self] order in
-            if order != nil { self?.warmVoice() }
+            if order == "" { self?.warmVoice() }
             guard let self, self.notch.characterIsOut else { return }
-            if let order { self.notch.characterSay(order.isEmpty ? "Yes?" : order, doing: .listen, seconds: 12) } else { self.notch.characterHush() }
+            if let order { self.notch.characterSay(order.isEmpty ? "Yes?" : Hinglish.shown(order), doing: .listen, seconds: 12) } else { self.notch.characterHush() }
         }
-        heyChirkut.onOrder = { [weak self] order in
+        heyChirkut.canJudge = { [weak self] in (self?.chatStore.provider as? JudgingProvider)?.canJudge ?? false }
+        heyChirkut.onOrder = { [weak self] order, wasCalled in
             guard let self else { return }
             self.withCharacter = self.notch.characterIsOut
             // "Hey Chirkut, stop": only that.
@@ -124,6 +125,8 @@ extension AppDelegate {
                 return self.notch.characterHush()
             }
             Task {
+                // People talk to each other too: the brain decides whether this was for Chirkut.
+                if !wasCalled, let judge = self.chatStore.provider as? JudgingProvider, let decision = await judge.judge(order, wasCalled: false), !decision.isForMe { return self.heyChirkut.ignored() }
                 if await self.runSpoken(order) {
                     // Done without the assistant: listen for the next thing. (Its answers say so themselves.)
                     if !self.chatStore.isResponding, !self.notch.characterIsSpeaking() { self.heyChirkut.answered() }
@@ -159,7 +162,7 @@ extension AppDelegate {
 
     func characterAnswers(_ problem: String?) {
         guard withCharacter, !voice.isListening else { return }
-        let answer = problem ?? SpokenReply.speakable(chatStore.messages.last { $0.role == .assistant }?.text ?? "")
+        let answer = problem ?? Hinglish.shown(SpokenReply.speakable(chatStore.messages.last { $0.role == .assistant }?.text ?? ""))
         guard !answer.isEmpty else { return notch.characterHush() }
         // An approval card may have sent it into the notch: show the answer there instead.
         guard notch.characterIsOut else { return notch.open(tab: .chat) }

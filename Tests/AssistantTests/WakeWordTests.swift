@@ -40,6 +40,13 @@ struct WakeWordTests {
         #expect(!WakeMatcher.isEcho("open YouTube", of: "") && !WakeMatcher.isEcho("", of: "Hello"))
     }
 
+    @Test("Its own Hindi answer, written by the recogniser in Latin letters, is no question either")
+    func hindiEcho() {
+        let story = "एक था जंगल, जिसमें एक छोटा सा खरगोश रहता था। एक दिन उसे एक जादुई गाजर मिली, जिसने उसका जीवन बदल दिया।"
+        #expect(WakeMatcher.isEcho("ek Tha Jungle Chhota Tha ek Din Use ek Jaadu Gali jisne uska Jeevan Badal Diya", of: story))
+        for question in ["aur ek", "aur ek kahani sunao", "phir kya hua", "what is the time", "khargosh ka naam kya tha"] { #expect(!WakeMatcher.isEcho(question, of: story), "\(question)") }
+    }
+
     @Test("A sentence that stops on a joining word is not finished", arguments: ["scroll up to the", "open my", "remind me to call mom and", "mujhe batao ki"])
     func unfinished(heard: String) { #expect(WakeMatcher.isUnfinished(heard)) }
 

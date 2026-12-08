@@ -47,7 +47,6 @@ Licences below come from each LICENSE file where marked, otherwise CLAUDE.md's r
 | [mediar-ai/fazm](https://github.com/mediar-ai/fazm) | Mac control and assistant (also listed below) | No LICENSE file: ideas only |
 | [Louis-CFM/coucou](https://github.com/Louis-CFM/coucou) | Agent UX (also listed above) | MIT code |
 
-
 ## Design and product (reference only, no assets)
 
 | Source | Look at it for |

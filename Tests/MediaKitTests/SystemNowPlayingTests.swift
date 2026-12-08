@@ -94,4 +94,12 @@ struct SystemNowPlayingTests {
         #expect(MediaController.merge(system: pausedChrome, scripted: [spotifyScript]) == spotifyScript)
         #expect(MediaController.merge(system: nil, scripted: [pausedSpotify]) == pausedSpotify)
     }
+
+    @Test("A player that does not answer is given up on; artwork data is read from osascript's text")
+    func scripts() async {
+        let began = Date()
+        #expect(await MediaController.run("delay 20", limit: 0.5) == nil && Date().timeIntervalSince(began) < 5)
+        #expect(await MediaController.run("return \"a\" & linefeed & \"b\"") == "a\nb")
+        #expect(MediaController.data("«data tdta89504E47»") == Data([0x89, 0x50, 0x4E, 0x47]) && MediaController.data("no") == nil)
+    }
 }

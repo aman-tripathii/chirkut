@@ -15,10 +15,10 @@ public final class MediaController {
     public init(system: SystemMediaStream? = nil) { self.system = system }
 
     /// The track to show, or nil when nothing is playing or loaded anywhere.
-    public func current() -> NowPlaying? {
-        let scripted = runningPlayers().compactMap { player -> NowPlaying? in
-            guard let output = run(player.stateScript) else { return nil }
-            return NowPlaying.parse(output, player: player)
+    public func current() async -> NowPlaying? {
+        var scripted: [NowPlaying] = []
+        for player in runningPlayers() {
+            if let output = await Self.run(player.stateScript), let track = NowPlaying.parse(output, player: player) { scripted.append(track) }
         }
         guard let system, system.isAvailable else { return NowPlaying.choose(scripted) }
         return Self.merge(system: system.current(), scripted: scripted)
@@ -38,10 +38,8 @@ public final class MediaController {
     public func artwork(for track: NowPlaying) async -> Data? {
         guard let player = track.player else { return await system?.artwork() }
         if let script = player.artworkScript, isRunning(player) {
-            var error: NSDictionary?
-            guard let result = NSAppleScript(source: script)?.executeAndReturnError(&error), error == nil else { return nil }
-            let data = result.data
-            return data.isEmpty || NSImage(data: data) == nil ? nil : data
+            guard let data = await Self.run(script).flatMap(Self.data) else { return nil }
+            return NSImage(data: data) == nil ? nil : data
         }
         guard let url = track.artworkURL else { return nil }
         var request = URLRequest(url: url, timeoutInterval: 10)
@@ -54,9 +52,9 @@ public final class MediaController {
 
     /// Sends a command to the app playing `track`: AppleScript for Music and Spotify, the system
     /// Now Playing record for everything else.
-    public func send(_ command: MediaCommand, for track: NowPlaying) {
+    public func send(_ command: MediaCommand, for track: NowPlaying) async {
         if let player = track.player, isRunning(player) {
-            _ = run(player.commandScript(command))
+            _ = await Self.run(player.commandScript(command))
             return
         }
         switch command {
@@ -72,9 +70,7 @@ public final class MediaController {
     /// Moves `track` to `seconds` from its start.
     public func seek(to seconds: Double, in track: NowPlaying) {
         if let player = track.player, isRunning(player) {
-            // Not through `run`: every position is a new script, and its cache would keep them all.
-            var error: NSDictionary?
-            NSAppleScript(source: player.seekScript(to: seconds))?.executeAndReturnError(&error)
+            Task { _ = await Self.run(player.seekScript(to: seconds)) }
         } else {
             system?.seek(to: seconds)
         }
@@ -88,25 +84,43 @@ public final class MediaController {
         !NSRunningApplication.runningApplications(withBundleIdentifier: player.bundleID).isEmpty
     }
 
-    /// Compiled scripts by source: compiling is most of an AppleScript call's cost, and the
-    /// state query runs on every refresh.
-    private var compiled: [String: NSAppleScript] = [:]
-
-    /// Runs a script; nil on any error (including "not authorised").
-    private func run(_ source: String) -> String? {
-        var error: NSDictionary?
-        let script: NSAppleScript
-        if let cached = compiled[source] {
-            script = cached
-        } else {
-            guard let fresh = NSAppleScript(source: source) else { return nil }
-            fresh.compileAndReturnError(&error)
-            guard error == nil else { return nil }
-            compiled[source] = fresh
-            script = fresh
+    /// Runs a script in its own process; nil on any error (including "not authorised") or when the
+    /// player does not answer in time. Never in the app: a player that hangs, or macOS's permission
+    /// question waiting behind a locked screen, froze all of Chirkut (2026-12-08).
+    nonisolated static func run(_ source: String, limit: Double = 8) async -> String? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let process = Process(), output = Pipe()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+                process.arguments = ["-e", source]
+                process.standardOutput = output
+                process.standardError = FileHandle.nullDevice
+                process.standardInput = FileHandle.nullDevice
+                do { try process.run() } catch { return continuation.resume(returning: nil) }
+                let timer = DispatchWorkItem { process.terminate() }
+                DispatchQueue.global().asyncAfter(deadline: .now() + limit, execute: timer)
+                let data = output.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                timer.cancel()
+                guard process.terminationStatus == 0 else { return continuation.resume(returning: nil) }
+                var text = String(decoding: data, as: UTF8.self)
+                if text.hasSuffix("\n") { text.removeLast() }
+                continuation.resume(returning: text)
+            }
         }
-        let result = script.executeAndReturnError(&error)
-        guard error == nil else { return nil }
-        return result.stringValue ?? ""
+    }
+
+    /// Raw data as osascript prints it: «data tdta89504E47…».
+    nonisolated static func data(_ printed: String) -> Data? {
+        guard printed.hasPrefix("«data "), printed.hasSuffix("»") else { return nil }
+        let hex = Array(printed.dropFirst(10).dropLast().utf8)
+        guard !hex.isEmpty, hex.count % 2 == 0 else { return nil }
+        func value(_ c: UInt8) -> UInt8? { Character(UnicodeScalar(c)).hexDigitValue.map(UInt8.init) }
+        var bytes = Data(capacity: hex.count / 2)
+        for index in stride(from: 0, to: hex.count, by: 2) {
+            guard let high = value(hex[index]), let low = value(hex[index + 1]) else { return nil }
+            bytes.append(high << 4 | low)
+        }
+        return bytes
     }
 }
