@@ -178,6 +178,11 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     /// Show Chirkut's character: its face on the closed island, its poses in banners and empty tabs.
     /// Off until the user turns it on (the owner's rule, 2026-12-07).
     public var character = false
+    /// Let the character out: it lives in the notch, walks the menu bar beside it and reacts to
+    /// agents, music and Quiet. Off until the user turns it on.
+    public var creature = false
+    /// How tall the character stands, 72…200 pt.
+    public var creatureSize: Double = 96
     /// Which display the island lives on.
     public var display: Display = .automatic
     /// A banner when headphones or a speaker connect, with the battery.
@@ -213,6 +218,8 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         animatedMeter = try c.decodeIfPresent(Bool.self, forKey: .animatedMeter) ?? d.animatedMeter
         beatMeter = try c.decodeIfPresent(Bool.self, forKey: .beatMeter) ?? d.beatMeter
         character = try c.decodeIfPresent(Bool.self, forKey: .character) ?? d.character
+        creatureSize = min(max(try c.decodeIfPresent(Double.self, forKey: .creatureSize) ?? d.creatureSize, 72), 200)
+        creature = try c.decodeIfPresent(Bool.self, forKey: .creature) ?? d.creature
         display = (try? c.decodeIfPresent(Display.self, forKey: .display)) ?? d.display
         deviceBanners = try c.decodeIfPresent(Bool.self, forKey: .deviceBanners) ?? d.deviceBanners
         downloads = try c.decodeIfPresent(Bool.self, forKey: .downloads) ?? d.downloads
@@ -225,11 +232,11 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     // session count in `closedBothWing`).
 
     /// One thing showing: an icon each side.
-    var closedSlot: CGFloat { 38 + 16 * closedWidth }
+    var closedSlot: CGFloat { 34 + 20 * closedWidth }
     /// Agents and music together.
-    var closedBothWing: CGFloat { 72 + 14 * closedWidth }
+    var closedBothWing: CGFloat { 66 + 20 * closedWidth }
     /// With the lyric line under it: wider fits longer lines at full size.
-    var closedLyricWing: CGFloat { 72 + 57 * closedWidth }
+    var closedLyricWing: CGFloat { 66 + 63 * closedWidth }
 
     /// Room for half a lyric line on each side, past the icons.
     var closedLyricText: CGFloat { 136 + 40 * closedWidth }

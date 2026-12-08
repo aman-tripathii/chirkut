@@ -2037,7 +2037,7 @@ private struct CompactGlyph: View {
     let status: IslandItem.Status
 
     var body: some View {
-        if IslandStyle.current.character { CharacterFace(status: status) } else { symbol }
+        symbol
     }
 
     @ViewBuilder

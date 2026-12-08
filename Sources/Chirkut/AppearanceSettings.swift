@@ -126,7 +126,19 @@ struct AppearancePane: View {
                     }
                     Text("On a display without a notch the island floats as a glass card below the top edge.")
                         .font(.caption).foregroundStyle(.secondary)
-                    Toggle("Show Chirkut, the character", isOn: settings.binding(\.character))
+                    Toggle("Let Chirkut out", isOn: settings.binding(\.creature))
+                        .help("The character lives in your notch. It swings out of it, walks about, types while your agents work, waves when one needs you, cheers when one finishes, dances to your music, and floats down to the bottom of the screen on a balloon. Click to tickle it, or pick it up.")
+                        .accessibilityIdentifier("appearance-creature")
+                    if settings.value.creature {
+                        row("Its size") {
+                            HStack {
+                                Slider(value: settings.binding(\.creatureSize), in: 72...200, step: 4)
+                                    .accessibilityIdentifier("appearance-creature-size")
+                                Text("\(Int(settings.value.creatureSize)) pt").monospacedDigit().frame(width: 52, alignment: .trailing)
+                            }
+                        }
+                    }
+                    Toggle("Show Chirkut's pictures in banners and empty tabs", isOn: settings.binding(\.character))
                         .help("Its face on the closed notch shows how your agents are doing, and it turns up in banners and empty tabs.")
                         .accessibilityIdentifier("appearance-character")
                     Toggle("Show the selected tab's name in the tab bar", isOn: settings.binding(\.tabLabels))

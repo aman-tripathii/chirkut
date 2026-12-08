@@ -73,6 +73,8 @@ cp "$ENGINE"/* "$APP/Contents/Resources/llama/"
 
 mkdir -p "$APP/Contents/Resources/Character"
 cp design/character/*.jpg "$APP/Contents/Resources/Character/"
+mkdir -p "$APP/Contents/Resources/Character/parts"
+cp design/character/puppet/parts/*.png "$APP/Contents/Resources/Character/parts/"
 
 echo "==> Icon"
 swift scripts/make-icon.swift "$DIST/AppIcon.iconset"

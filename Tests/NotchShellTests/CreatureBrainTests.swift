@@ -1,0 +1,189 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import SpriteKit
+import Testing
+@testable import NotchShell
+
+@Suite("The living character")
+struct CreatureBrainTests {
+    private func world(_ mood: CreatureBrain.Mood, covered: Bool = false) -> CreatureBrain.World {
+        var world = CreatureBrain.World()
+        world.mood = mood; world.covered = covered; world.groundY = 80
+        return world
+    }
+    private func run(_ brain: inout CreatureBrain, _ mood: CreatureBrain.Mood, _ seconds: Double, covered: Bool = false) -> [CreatureFrame] {
+        (0..<Int(seconds * 24)).map { _ in brain.step(1.0 / 24, world(mood, covered: covered)) }
+    }
+
+    @Test("Whatever happens its joints stay sane and it stays on screen", arguments: Array(1...12) as [UInt64])
+    func sane(seed: UInt64) {
+        var brain = CreatureBrain(seed: seed)
+        let moods: [CreatureBrain.Mood] = [.idle, .working, .needsYou, .music, .idle, .failed, .working, .asleep, .idle, .needsYou, .asleep, .music]
+        for (index, mood) in moods.enumerated() {
+            if index % 3 == 1 { brain.celebrate() }
+            let frames = run(&brain, mood, 47 + Double(seed))
+            #expect(frames.allSatisfy { $0.body.value.allSatisfy { $0.isFinite && abs($0) < 1200 } })
+            #expect(frames.allSatisfy { $0.feet.x >= 60 && $0.feet.x <= 1440 && $0.feet.y >= 79 })
+        }
+    }
+
+    @Test("A slow frame does not blow up the springs")
+    func slowFrames() {
+        var body = CreatureBody(), dice = CreatureDice(seed: 4)
+        for act in CreatureAct.allCases { for beat in act.beats(&dice) { body.play(beat); body.step(0.1) } }
+        #expect(body.value.allSatisfy { $0.isFinite && abs($0) < 1200 })
+    }
+
+    @Test("It swings out of the notch, hides behind its edge on the way, and stands under it")
+    func comesOut() throws {
+        var brain = CreatureBrain(seed: 3)
+        let frames = run(&brain, .idle, 8)
+        #expect(frames.first { $0.opacity > 0 }?.ceiling == 950)
+        let last = try #require(frames.last)
+        #expect(brain.level == .upper && abs(last.feet.y - world(.idle).upperY) < 1)
+    }
+
+    @Test("Each mood has its own activities")
+    func moods() {
+        var brain = CreatureBrain(seed: 5)
+        _ = run(&brain, .idle, 8)
+        func acts(_ mood: CreatureBrain.Mood, _ seconds: Double) -> Set<CreatureAct> { Set(run(&brain, mood, seconds).map(\.act)) }
+        #expect(acts(.needsYou, 25).isSuperset(of: [.needsYou, .impatient]))
+        #expect(acts(.working, 60).contains(.work))
+        #expect(acts(.music, 25).contains(.dance))
+        #expect(acts(.failed, 15).contains(.shock))
+        brain.celebrate()
+        #expect(acts(.working, 20).contains(.cheer))
+    }
+
+    @Test("Left alone it lives a varied life, different every time")
+    func idleLife() {
+        var lives: Set<[CreatureAct]> = []
+        for seed in 1...6 as ClosedRange<UInt64> {
+            var brain = CreatureBrain(seed: seed &* 7919), acts: [CreatureAct] = []
+            for frame in run(&brain, .idle, 280) where acts.last != frame.act { acts.append(frame.act) }
+            #expect(Set(acts).count >= 8, "\(acts)")
+            lives.insert(acts)
+        }
+        #expect(lives.count == 6)
+        var brain = CreatureBrain(seed: 2)
+        #expect(run(&brain, .idle, 500).last?.act == .sleep)
+    }
+
+    @Test("It drops what it is doing the moment a session needs you", arguments: [.work, .walk] as [CreatureAct])
+    func interrupts(doing: CreatureAct) {
+        var brain = CreatureBrain(seed: 11)
+        var steps = 0
+        while brain.act != doing || brain.level == .home, steps < 24 * 400 { _ = brain.step(1.0 / 24, world(.working)); steps += 1 }
+        #expect(brain.act == doing)
+        #expect(run(&brain, .needsYou, 0.2).last?.act == .needsYou)
+    }
+
+    @Test("Walking moves it; its feet stay put in everything else on the ground", arguments: [2, 4, 6] as [UInt64])
+    func walking(seed: UInt64) {
+        var brain = CreatureBrain(seed: seed)
+        _ = run(&brain, .working, 8)
+        let frames = run(&brain, .working, 240)
+        #expect(frames.contains { $0.act == .walk })
+        for (a, b) in zip(frames, frames.dropFirst()) where a.act == b.act {
+            let moved = abs(b.feet.x - a.feet.x)
+            #expect(moved < 5)
+            if b.act != .walk, b.act != .fly { #expect(moved == 0) }
+        }
+    }
+
+    @Test("It travels by balloon, and comes up at once when needed")
+    func trips() {
+        var brain = CreatureBrain(seed: 8)
+        var steps = 0
+        while brain.level != .ground, steps < 24 * 290 { _ = brain.step(1.0 / 24, world(.idle)); steps += 1 }
+        #expect(brain.level == .ground)
+        _ = run(&brain, .needsYou, 25)
+        #expect(brain.level == .upper)
+    }
+
+    @Test("Under an open island it is gone in a moment, then comes out again; Quiet keeps it in")
+    func hides() {
+        var brain = CreatureBrain(seed: 9)
+        _ = run(&brain, .working, 12)
+        #expect(run(&brain, .working, 0.5, covered: true).last?.opacity == 0)
+        #expect(brain.framesPerSecond <= 2)
+        #expect(run(&brain, .working, 8).last?.opacity == 1)
+        #expect(run(&brain, .asleep, 60).last?.opacity == 0)
+    }
+
+    @Test("Picked up it dangles; dropped it falls, lands and goes on")
+    func carried() {
+        var brain = CreatureBrain(seed: 7)
+        _ = run(&brain, .music, 10)
+        brain.grab(at: CGPoint(x: 400, y: 600), world(.music))
+        #expect(brain.step(1.0 / 24, world(.needsYou)).act == .held)
+        brain.drop(world(.music))
+        let frames = run(&brain, .music, 6)
+        #expect(frames.contains { $0.act == .land } && brain.level == .ground)
+        #expect(frames.last?.feet == CGPoint(x: 400, y: 80))
+    }
+
+    @Test("It looks at the moving pointer")
+    func pointer() {
+        for (x, sign) in [(200.0, -1.0), (1300.0, 1.0)] {
+            var brain = CreatureBrain(seed: 21)
+            var steps = 0, world = world(.idle)
+            while brain.act != .rest, steps < 24 * 60 { _ = brain.step(1.0 / 24, world); steps += 1 }
+            world.pointer = CGPoint(x: x, y: 800)
+            for _ in 0..<12 { _ = brain.step(1.0 / 24, world) }
+            #expect(brain.body[.lookX] * sign > 0.5)
+        }
+    }
+
+    private var folder: URL { URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../design/character/puppet/parts").standardized }
+
+    @Test("Every part of the artwork is there") @MainActor
+    func parts() { #expect(CreaturePuppet(folder: folder) != nil) }
+
+    /// Development: CHIRKUT_SHEET=<file.png> draws six moments of every activity, to look at.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CHIRKUT_SHEET"] != nil)) @MainActor
+    func sheet() throws {
+        let puppet = try #require(CreaturePuppet(folder: folder)), device = try #require(MTLCreateSystemDefaultDevice()), queue = try #require(device.makeCommandQueue())
+        let renderer = SKRenderer(device: device), w = 176, h = 258, acts = CreatureAct.allCases, columns = 12, rows = (acts.count + 1) / 2
+        renderer.scene = puppet.stage(CGSize(width: w, height: h))
+        let format = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+        format.usage = [.renderTarget, .shaderRead]
+        let target = try #require(device.makeTexture(descriptor: format)), space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        let page = try #require(CGContext(data: nil, width: w * columns, height: h * rows, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info))
+        page.setFillColor(CGColor(srgbRed: 0.33, green: 0.42, blue: 0.55, alpha: 1))
+        page.fill(CGRect(x: 0, y: 0, width: w * columns, height: h * rows))
+        var dice = CreatureDice(seed: 12), clock = 0.0
+        for (n, act) in acts.enumerated() {
+            var body = CreatureBody(), beats = act.beats(&dice)
+            if act == .walk { beats = [Beat(pose: [.stride: 1, .turn: -1, .lookX: -0.45], seconds: 2)] }
+            let total = beats.reduce(0) { $0 + $1.seconds }, length = min(total, act == .sleep ? 9 : 4)
+            var time: CGFloat = 0, left: CGFloat = 0, shot = 0
+            while shot < 6 {
+                if left <= 0, !beats.isEmpty { let beat = beats.removeFirst(); body.play(beat); left += beat.seconds }
+                body.step(1 / 48, speed: act == .walk ? -430 : 0)
+                time += 1 / 48; left -= 1 / 48
+                guard time >= length * (CGFloat(shot) + 0.8) / 6 else { continue }
+                puppet.draw(body)
+                for _ in 0..<2 {
+                    clock += 1
+                    renderer.update(atTime: clock)
+                    let buffer = try #require(queue.makeCommandBuffer()), pass = MTLRenderPassDescriptor()
+                    pass.colorAttachments[0].texture = target; pass.colorAttachments[0].loadAction = .clear; pass.colorAttachments[0].storeAction = .store
+                    pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+                    renderer.render(withViewport: CGRect(x: 0, y: 0, width: w, height: h), commandBuffer: buffer, renderPassDescriptor: pass)
+                    buffer.commit(); buffer.waitUntilCompleted()
+                }
+                var bytes = [UInt8](repeating: 0, count: w * h * 4)
+                target.getBytes(&bytes, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+                let image = CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space, bitmapInfo: info)?.makeImage()
+                page.draw(try #require(image), in: CGRect(x: (n % 2 * 6 + shot) * w, y: (rows - 1 - n / 2) * h, width: w, height: h))
+                shot += 1
+            }
+        }
+        let png = NSBitmapImageRep(cgImage: try #require(page.makeImage())).representation(using: .png, properties: [:])
+        try png?.write(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["CHIRKUT_SHEET"]!))
+    }
+}

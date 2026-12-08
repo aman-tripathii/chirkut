@@ -1,0 +1,281 @@
+import CoreGraphics
+import Foundation
+
+/// One moment on screen: the body, and where its floor line is.
+struct CreatureFrame: Sendable {
+    var act = CreatureAct.rest
+    var body = CreatureBody()
+    var feet = CGPoint.zero
+    var opacity: CGFloat = 0
+    /// Nothing above this is drawn: it hangs out of the notch from behind its edge.
+    var ceiling: CGFloat?
+}
+
+/// Decides what the character does: an idle life of its own, and reactions to what Chirkut knows.
+/// Pure logic with its own clock and random numbers, so every rule can be tested.
+///
+/// It hangs out of the notch, drops to stand just under the menu bar, strolls beside the island,
+/// and travels to the bottom of the screen and back on a balloon. Its body can go from any pose to
+/// any other, so a session that needs you interrupts whatever it was doing.
+struct CreatureBrain: Sendable {
+    enum Mood: Equatable, Sendable { case asleep, needsYou, failed, working, music, idle }
+    enum Level: Equatable, Sendable { case home, upper, ground }
+
+    struct World: Equatable, Sendable {
+        var mood = Mood.idle
+        /// The island is open: up there it goes out of the way.
+        var covered = false
+        var fullscreen = false
+        /// The closed island's bottom centre, and half its width.
+        var door = CGPoint(x: 756, y: 950)
+        var houseHalf: CGFloat = 100
+        var groundY: CGFloat = 0
+        var minX: CGFloat = 60
+        var maxX: CGFloat = 1440
+        /// The pointer, while it is being moved.
+        var pointer: CGPoint?
+        /// Points per pixel of the drawing.
+        var scale: CGFloat = 96 / CreatureBody.height
+
+        /// The floor line when it hangs from the door, which is also where it then stands.
+        var upperY: CGFloat { door.y - 1012 * scale }
+    }
+
+    private(set) var act = CreatureAct.hang
+    private(set) var level = Level.home
+    private(set) var body: CreatureBody
+    private var beats: [Beat] = [], left: CGFloat = 0
+    private var clock: CGFloat = 0
+    private var feet = CGPoint.zero
+    /// Sliding out of the notch, 0 (inside) to 1 (hanging out).
+    private var out: CGFloat = 0
+    private var goingIn = false
+    private var fade: CGFloat = 1
+    private var walkTo: CGFloat = 0, flyTo = CGPoint.zero, pace: CGFloat = 1
+    private var falling: CGFloat?
+    private var cheers = false, greet = true, failureShown = false
+    private var mood = Mood.idle, moodSince: CGFloat = 0, tripAt: CGFloat
+    private var recent: [CreatureAct] = []
+    private var dice: CreatureDice
+
+    init(seed: UInt64 = 1) {
+        dice = CreatureDice(seed: seed)
+        body = CreatureBody(time: dice.roll(0...500))
+        tripAt = dice.roll(70...150)
+        goInside()
+    }
+
+    // MARK: What happens to it
+
+    /// A session just finished.
+    mutating func celebrate() { cheers = true }
+
+    /// Clicked: it giggles.
+    mutating func pet() { if level != .home, !act.isCommitted { play(.giggle) } }
+
+    mutating func grab(at point: CGPoint, _ world: World) {
+        guard level != .home else { return }
+        falling = nil
+        play(.held)
+        drag(to: point, world)
+    }
+
+    /// Held by the scribble on its head.
+    mutating func drag(to point: CGPoint, _ world: World) {
+        if act == .held, falling == nil { feet = CGPoint(x: point.x, y: point.y - 800 * world.scale) }
+    }
+
+    /// Let go: near the island it stays up there, anywhere else it falls to the ground.
+    mutating func drop(_ world: World) {
+        guard act == .held, falling == nil else { return }
+        feet.x = min(max(feet.x, world.minX), world.maxX)
+        level = !world.covered && feet.y > world.upperY - 60 && abs(feet.x - world.door.x) < world.houseHalf + 320 ? .upper : .ground
+        falling = 0
+    }
+
+    // MARK: One step
+
+    /// Frames per second it needs now. Almost nothing while it is home, less while it sleeps.
+    var framesPerSecond: Double { level == .home && out == 0 ? 2 : act == .sleep ? 12 : 24 }
+
+    mutating func step(_ dt: CGFloat, _ world: World) -> CreatureFrame {
+        clock += dt
+        if world.mood != mood {
+            mood = world.mood
+            moodSince = clock
+            if mood != .failed { failureShown = false }
+            // Springs join any two poses, so it can react at once.
+            if act != .walk || isUrgent { interrupt() }
+        }
+        // Up there under an open island it fades out, and later comes out of the notch again.
+        if world.covered, level == .upper || (level == .home && out > 0), act != .held {
+            fade -= dt / 0.2
+            if fade <= 0 { goInside() }
+            return frame(world)
+        }
+        fade = min(1, fade + dt / 0.2)
+        if level == .home, !stepHome(dt, world) { return frame(world) }
+        if cheers, act != .cheer { interrupt() }
+
+        var speed: CGFloat = 0
+        let hurry: CGFloat = isUrgent ? 1.6 : 1
+        switch act {
+        case .held:
+            if let fall = falling {
+                let floor = level == .ground ? world.groundY : world.upperY
+                falling = fall + 2600 * dt
+                feet.y -= (fall + 2600 * dt) * dt
+                if feet.y <= floor { feet.y = floor; falling = nil; play(.land) }
+            }
+        case .walk:
+            let gap = walkTo - feet.x
+            // It turns first and only then moves, so the feet do not slide.
+            if body[.turn] * gap > 0, abs(body[.turn]) > 0.4 {
+                speed = CreatureBody.walkSpeed * pace * hurry * min(1, max(0, body[.stride])) * (gap > 0 ? 1 : -1)
+                let step = speed * world.scale * dt
+                feet.x = abs(step) >= abs(gap) ? walkTo : feet.x + step
+            }
+        case .fly:
+            let dx = flyTo.x - feet.x, dy = flyTo.y - feet.y, far = hypot(dx, dy), step = min(far, (isUrgent ? 300 : 105) * dt * min(1, body[.dangle]))
+            if far > 0.5 { feet.x += dx / far * step; feet.y += dy / far * step } else { feet = flyTo }
+        default: break
+        }
+
+        left -= dt
+        while left <= 0 {
+            if beats.isEmpty { finish(world) }
+            guard !beats.isEmpty else { break }
+            let beat = beats.removeFirst()
+            left += max(beat.seconds, 0.05)
+            body.play(beat)
+        }
+        if body.beat.watches, let pointer = world.pointer {
+            let dx = pointer.x - feet.x, dy = pointer.y - feet.y - 520 * world.scale, far = max(hypot(dx, dy), 1)
+            if far < 700 { let reach = min(1, far / (500 * world.scale)); body.look(dx / far * reach, dy / far * reach) }
+        }
+        body.step(dt, speed: speed, nextBlink: dice.roll(1.3...4.8))
+        return frame(world)
+    }
+
+    private var isUrgent: Bool { mood == .needsYou || mood == .failed || cheers }
+
+    /// Stops what it is doing, unless it is in the air or in the notch.
+    private mutating func interrupt() {
+        guard level != .home, !act.isCommitted else { return }
+        beats = []
+        left = 0
+        walkTo = feet.x
+    }
+
+    private mutating func play(_ next: CreatureAct) {
+        act = next
+        beats = next.beats(&dice)
+        left = 0
+    }
+
+    private mutating func goInside() {
+        level = .home; out = 0; fade = 1; goingIn = false
+        play(.hang)
+        // Already hanging when it next shows.
+        body.play(beats[0])
+        body.step(1.5)
+    }
+
+    /// Inside the notch, or sliding in or out of it. True once its body should move.
+    private mutating func stepHome(_ dt: CGFloat, _ world: World) -> Bool {
+        feet = CGPoint(x: world.door.x, y: world.upperY)
+        let wantsOut = mood != .asleep && !goingIn && !world.covered
+        out = min(max(out + (wantsOut ? dt : -dt) / 0.6, 0), 1)
+        if out == 0 { goingIn = false }
+        return out > 0
+    }
+
+    /// The activity ended: what now?
+    private mutating func finish(_ world: World) {
+        switch act {
+        case .hang where level == .home:
+            if out >= 1, !goingIn { level = .upper; play(.drop) } else { play(.hang) }
+        case .climb:
+            level = .home; out = 1; goingIn = true
+            play(.hang)
+        case .held: play(.held)
+        case .walk where abs(walkTo - feet.x) > 1: stride()
+        case .fly:
+            if hypot(flyTo.x - feet.x, flyTo.y - feet.y) > 2 { return play(.fly) }
+            level = abs(feet.y - world.groundY) < abs(feet.y - world.upperY) ? .ground : .upper
+            play(.land)
+        case .sleep where mood == .asleep || (mood == .idle && !cheers):
+            play(.sleep)
+            beats.removeFirst(2) // it is asleep already: no second yawn
+        case .sleep: play(.stretch)
+        default: choose(world)
+        }
+    }
+
+    private mutating func stride() {
+        act = .walk
+        let side: CGFloat = walkTo > feet.x ? 1 : -1
+        beats = [Beat(pose: [.stride: 1, .turn: side, .lookX: 0.45 * side, .lean: -3 * side], seconds: 0.1)]
+    }
+
+    private mutating func walk(to target: CGFloat) { walkTo = target; pace = dice.roll(0.85...1.25); stride() }
+    private mutating func fly(to target: CGPoint) { flyTo = target; play(.fly) }
+
+    /// Standing with nothing to do.
+    private mutating func choose(_ world: World) {
+        let range = level == .ground ? world.minX...max(world.minX, world.maxX)
+            : max(world.minX, world.door.x - world.houseHalf - 260)...min(world.maxX, world.door.x + world.houseHalf + 260)
+        func stroll() -> Bool {
+            let target = dice.roll(range)
+            guard abs(target - feet.x) > 500 * world.scale else { return false }
+            walk(to: target)
+            return true
+        }
+        if mood == .needsYou || mood == .failed, level == .ground, !world.covered {
+            return fly(to: CGPoint(x: world.door.x + (feet.x < world.door.x ? -1 : 1) * (world.houseHalf + 40), y: world.upperY))
+        }
+        if cheers { cheers = false; return play(.cheer) }
+        switch mood {
+        case .needsYou: play(act == .needsYou ? .impatient : act == .impatient ? .rest : .needsYou)
+        case .failed:
+            if !failureShown { failureShown = true; return play(.shock) }
+            play(act == .think ? .rest : .think)
+        case .asleep:
+            if level == .ground { return play(.sleep) }
+            if abs(feet.x - world.door.x) > 1 { return walk(to: world.door.x) }
+            play(.climb)
+        case .working:
+            if act != .work, dice.chance(0.75) { return play(.work) }
+            if dice.chance(0.5), stroll() { return }
+            play(pick([.think, .scratch, .stretch, .rest]))
+        case .music: play(act == .dance && dice.chance(0.25) ? pick([.rest, .listen]) : .dance)
+        case .idle:
+            if greet { greet = false; return play(.hello) }
+            if clock >= tripAt {
+                tripAt = clock + dice.roll(90...200)
+                return fly(to: level == .upper ? CGPoint(x: min(max(feet.x + dice.roll(-280...280), world.minX), world.maxX), y: world.groundY)
+                    : CGPoint(x: min(max(feet.x, world.door.x - world.houseHalf - 160), world.door.x + world.houseHalf + 160), y: world.upperY))
+            }
+            if clock - moodSince > 300 { return play(.sleep) }
+            // Being there, and between that something else, not what it did lately.
+            if act != .rest { return play(.rest) }
+            if dice.chance(0.35), stroll() { return }
+            play(pick([.scratch, .stretch, .think, .read, .sit, .listen, .read, .sit]))
+        }
+    }
+
+    private mutating func pick(_ acts: [CreatureAct]) -> CreatureAct {
+        let fresh = acts.filter { !recent.contains($0) }, from = fresh.isEmpty ? acts : fresh
+        let act = from[min(Int(dice.roll(0...CGFloat(from.count))), from.count - 1)]
+        recent = (recent + [act]).suffix(3)
+        return act
+    }
+
+    private func frame(_ world: World) -> CreatureFrame {
+        var frame = CreatureFrame(act: act, body: body, feet: feet)
+        frame.opacity = world.fullscreen || (level == .home && out == 0) ? 0 : max(0, min(1, fade))
+        if level == .home { frame.feet.y += (1 - out * out * (3 - 2 * out)) * 1060 * world.scale }
+        if level == .home || act == .drop || act == .climb { frame.ceiling = world.door.y }
+        return frame
+    }
+}

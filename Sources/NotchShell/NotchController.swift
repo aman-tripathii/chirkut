@@ -767,7 +767,9 @@ public final class NotchController {
     }
 
     /// While true the island never opens by itself.
-    public var isQuiet: () -> Bool = { false }
+    public var isQuiet: () -> Bool = { false } { didSet { creature.isQuiet = isQuiet } }
+
+    private lazy var creature = CreatureController(state: state)
 
     /// The current peek was asked for by the user and shows the full panel.
     private var peekShowsPanel = false
@@ -892,6 +894,7 @@ public final class NotchController {
     public func setAppearance(_ appearance: IslandAppearance) {
         let displayChanged = appearance.display != IslandStyle.current.display
         IslandStyle.current = appearance
+        creature.setOn(appearance.creature && panel != nil)
         if displayChanged && panel != nil { layout() }
         Self.hoverOpenDelay = appearance.hoverDuration
         state.appearance = appearance
@@ -964,6 +967,7 @@ public final class NotchController {
             panel.contentView = NSHostingView(rootView: root)
             panel.orderFrontRegardless()
             self.panel = panel
+            creature.setOn(IslandStyle.current.creature)
             observeSize()
             watchPosition()
         }

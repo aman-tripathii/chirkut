@@ -19,7 +19,7 @@ Every file that copies or adapts code from another project gets a row here and a
 
 | File | Made by | Notes |
 |---|---|---|
-| design/icon/app-icon.png, design/character/*.jpg | The owner, with Google Gemini (2026-12-07) | Check Gemini's terms for commercial use before a public launch |
+| design/icon/app-icon.png, design/character/*.jpg, design/character/puppet/parts | The owner, with Google Gemini (2026-12-07) | Check Gemini's terms for commercial use before a public launch |
 | design/icon/app-icon-small.svg, the menu bar mark (ChirkutMark.swift) | Drawn in this repository, after the same character | |
 
 ## Prebuilt binaries (downloaded when packaging, bundled)
