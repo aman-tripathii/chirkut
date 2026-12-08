@@ -1,7 +1,7 @@
 import Foundation
 
 /// A model Chirkut can download and run on the Mac (GGUF, for llama.cpp).
-public struct CatalogModel: Identifiable, Equatable, Sendable {
+public struct CatalogModel: Identifiable, Equatable, Sendable, Codable {
     public let id: String
     public let name: String
     public let maker: String
@@ -32,7 +32,7 @@ public struct CatalogModel: Identifiable, Equatable, Sendable {
         self.downloadURL = downloadURL ?? URL(string: "https://huggingface.co/\(repo)/resolve/main/\(file)")!
     }
 
-    public enum Tier: String, CaseIterable, Sendable {
+    public enum Tier: String, CaseIterable, Sendable, Codable {
         /// Under 2.5 GB: runs on any Apple Silicon Mac, starts fast, light on battery.
         case edge
         case standard

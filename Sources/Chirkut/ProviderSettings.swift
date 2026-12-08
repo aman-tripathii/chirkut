@@ -52,7 +52,55 @@ final class ProviderSettings {
     }
 
     private let store = ModelStore()
-    var installedModels: [CatalogModel] { ModelCatalog.builtIn.filter(store.isInstalled) }
+    var installedModels: [CatalogModel] { catalogue.filter(store.isInstalled) }
+
+    /// The built-in models and the ones the user added by link.
+    private(set) var catalogue = ModelCatalog.all()
+    /// What each model was measured to cost on this Mac.
+    private(set) var stats = ModelStatsStore.all()
+    private(set) var measuring: String?
+    var linkDraft = ""
+    private(set) var linkMessage: String?
+    private(set) var isLooking = false
+
+    /// Loads the model and asks it one short question, to show its real memory and speed.
+    func measure(_ model: CatalogModel) {
+        guard measuring == nil else { return }
+        measuring = model.id
+        Task {
+            let measured = try? await LlamaServer.shared.measure(store.installedURL(model))
+            ModelStatsStore.save(measured, for: model.id)
+            stats = ModelStatsStore.all()
+            measuring = nil
+            // Not the brain in use: give its memory back now.
+            if LocalModelProvider.id(for: model) != selectedID { LlamaServer.shared.stop() }
+        }
+    }
+
+    func addFromLink() {
+        let text = linkDraft
+        isLooking = true
+        linkMessage = nil
+        Task {
+            do {
+                let model = try await HuggingFaceLookup.find(text)
+                ModelCatalog.add(model)
+                catalogue = ModelCatalog.all()
+                downloader.catalogue = catalogue
+                linkDraft = ""
+                linkMessage = "Added \(model.name). Press Download below."
+            } catch { linkMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
+            isLooking = false
+        }
+    }
+
+    func removeCustom(_ model: CatalogModel) {
+        downloader.delete(model)
+        ModelCatalog.remove(model.id)
+        ModelStatsStore.save(nil, for: model.id)
+        catalogue = ModelCatalog.all()
+        downloader.catalogue = catalogue
+    }
 
     /// Read-only tools the assistant may use (docs/ASSISTANT-PLAN.md). Set by the app.
     var tools: [AgentTool] = []
@@ -230,7 +278,7 @@ private struct ChatHistorySection: View {
 struct ModelsPane: View {
     let settings: ProviderSettings
 
-    var body: some View { OnDeviceModelsSection(downloader: settings.downloader) }
+    var body: some View { OnDeviceModelsSection(settings: settings, downloader: settings.downloader) }
 }
 
 private struct ServiceSection: View {
@@ -290,6 +338,7 @@ private struct ServiceSection: View {
 
 /// The downloadable catalogue, with how each model fits this Mac.
 private struct OnDeviceModelsSection: View {
+    @Bindable var settings: ProviderSettings
     let downloader: ModelDownloader
     private let device = DeviceProfile.current
     private var recommendedID: String? { ModelCatalog.recommended(for: device)?.id }
@@ -301,7 +350,7 @@ private struct OnDeviceModelsSection: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ForEach(CatalogModel.Tier.allCases, id: \.self) { tier in
-                    let models = ModelCatalog.builtIn.filter { $0.tier == tier }
+                    let models = settings.catalogue.filter { $0.tier == tier }
                     if !models.isEmpty {
                         Text(tier.title.uppercased())
                             .font(.caption2.weight(.semibold))
@@ -313,6 +362,19 @@ private struct OnDeviceModelsSection: View {
                         }
                     }
                 }
+                Text("ADD A MODEL").font(.caption2.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+                HStack {
+                    TextField("Paste a Hugging Face link to a GGUF model", text: $settings.linkDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { settings.addFromLink() }
+                        .accessibilityIdentifier("model-link")
+                    if settings.isLooking { ProgressView().controlSize(.small) }
+                    Button("Add") { settings.addFromLink() }
+                        .disabled(settings.isLooking || settings.linkDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier("model-link-add")
+                }
+                Text(settings.linkMessage ?? "New models come out often. Chirkut reads the model's public page (file size, checksum, licence) and nothing else. Text models only.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(4)
         } label: {
@@ -340,15 +402,25 @@ private struct OnDeviceModelsSection: View {
             Text(model.summary).font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 12) {
                 Text("Download \(Self.gigabytes(model.sizeBytes))")
-                Text("Needs \(Self.gigabytes(model.memoryNeededBytes))")
+                if settings.stats[model.id] == nil { Text("Needs about \(Self.gigabytes(model.memoryNeededBytes))") }
                 Link(model.license.uppercased(), destination: model.pageURL)
+                if !ModelCatalog.openLicenses.contains(model.license.lowercased()) {
+                    Text("Read the licence before selling anything built on it").foregroundStyle(.orange)
+                }
                 Spacer()
                 actions(model, fit: fit)
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
+            if settings.measuring == model.id {
+                Label("Measuring on this Mac…", systemImage: "gauge.with.dots.needle.33percent").font(.caption2).foregroundStyle(.secondary)
+            } else if let stats = settings.stats[model.id] {
+                Label("Measured on this Mac: " + stats.summary, systemImage: "gauge.with.dots.needle.67percent")
+                    .font(.caption2).foregroundStyle(.primary)
+                    .accessibilityIdentifier("model-stats-\(model.id)")
+            }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("model-\(model.id)")
     }
 
@@ -356,6 +428,7 @@ private struct OnDeviceModelsSection: View {
     private func actions(_ model: CatalogModel, fit: ModelFit) -> some View {
         switch downloader.state(model) {
         case .notDownloaded:
+            if model.id.hasPrefix("hf-") { Button("Remove") { settings.removeCustom(model) }.accessibilityIdentifier("remove-\(model.id)") }
             Button("Download") { downloader.download(model) }
                 .disabled(fit == .tooLarge)
                 .accessibilityIdentifier("download-\(model.id)")
@@ -374,6 +447,10 @@ private struct OnDeviceModelsSection: View {
             Text("Checking…")
         case .installed:
             Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Button(settings.stats[model.id] == nil ? "Measure" : "Measure again") { settings.measure(model) }
+                .disabled(settings.measuring != nil)
+                .help("Loads the model and asks it one short question, to show its real memory and speed on this Mac.")
+                .accessibilityIdentifier("measure-\(model.id)")
             Button("Delete") { downloader.delete(model) }
                 .accessibilityIdentifier("delete-\(model.id)")
         case .failed(let message):

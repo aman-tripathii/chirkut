@@ -146,7 +146,7 @@ public final class ModelDownloader {
     }
 
     /// The models this downloader serves; tests replace it.
-    public var catalogue: [CatalogModel] = ModelCatalog.builtIn
+    public var catalogue: [CatalogModel] = ModelCatalog.all()
 
     static func gigabytes(_ bytes: Int64) -> String {
         String(format: "%.1f GB", Double(bytes) / 1_073_741_824)

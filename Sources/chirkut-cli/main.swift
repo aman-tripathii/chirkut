@@ -19,7 +19,7 @@ import Foundation
 func usage() -> Never {
     FileHandle.standardError.write(Data("""
     usage: chirkut-cli hooks <status|preview|install|uninstall> [--agent NAME] [--settings PATH] [--hook PATH]
-           chirkut-cli models <list|download ID>
+           chirkut-cli models <list|download ID|add LINK>
 
     """.utf8))
     exit(64)
@@ -60,6 +60,14 @@ if args[0] == "models" {
             print(String(format: "%-22@ %-9@ %6.2f GB  %-11@ %@%@", model.id as NSString, model.tier.rawValue as NSString,
                          Double(model.sizeBytes) / 1_073_741_824, "\(fit)" as NSString, mark as NSString, star as NSString))
         }
+    case "add":
+        // chirkut-cli models add <Hugging Face link>: the same lookup as Settings, On-device models, Add.
+        guard args.count >= 3 else { usage() }
+        do {
+            let model = try await HuggingFaceLookup.find(args[2])
+            ModelCatalog.add(model, to: UserDefaults(suiteName: "app.chirkut.Chirkut") ?? .standard)
+            print("added \(model.id): \(model.file), \(model.sizeBytes) bytes, licence \(model.license), sha256 \(model.sha256.prefix(12))…")
+        } catch { print("error: \((error as? LocalizedError)?.errorDescription ?? "\(error)")") }
     case "download":
         guard args.count >= 3, let model = ModelCatalog.builtIn.first(where: { $0.id == args[2] }) else {
             print("error: unknown model id; see chirkut-cli models list")

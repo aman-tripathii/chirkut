@@ -6,6 +6,8 @@ import NaturalLanguage
 @MainActor
 public final class SpokenReply {
     public static let enabledKey = "voice.spokenReplies"
+    /// The voice the user chose (its identifier); none means the most natural one installed.
+    public static let voiceKey = "voice.identifier"
     /// Past this, the rest of the answer is for reading.
     nonisolated static let limit = 700
 
@@ -108,6 +110,40 @@ public final class SpokenReply {
         return String(head[...end]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// The installed voices for a language ("en-IN", or just "hi"), most natural first. macOS
+    /// ships the small robotic ones; the natural ones are a free download in System Settings.
+    public static func voices(for language: String) -> [AVSpeechSynthesisVoice] {
+        let all = AVSpeechSynthesisVoice.speechVoices()
+        let exact = all.filter { $0.language == language }
+        let found = exact.isEmpty ? all.filter { $0.language.hasPrefix(language.prefix(2)) } : exact
+        var seen = Set<String>()
+        return found.filter { seen.insert($0.identifier).inserted }.sorted { ($0.quality.rawValue, $1.name) > ($1.quality.rawValue, $0.name) }
+    }
+
+    static func best(for language: String) -> AVSpeechSynthesisVoice? { voices(for: language).first }
+
+    /// The voices worth offering: every voice of the Mac's own language, and the natural
+    /// (enhanced or premium) ones of its other accents and of Hindi. Most natural first.
+    public static func choices(for language: String) -> [AVSpeechSynthesisVoice] {
+        var seen = Set<String>()
+        return AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language == language || $0.quality != .default && ($0.language.hasPrefix(language.prefix(2)) || $0.language.hasPrefix("hi")) }
+            .filter { seen.insert($0.identifier).inserted }
+            .sorted { a, b in
+                if a.quality.rawValue != b.quality.rawValue { return a.quality.rawValue > b.quality.rawValue }
+                if (a.language == language) != (b.language == language) { return a.language == language }
+                return a.name < b.name
+            }
+    }
+
+    /// Says a short line in one voice, for choosing.
+    public func preview(_ voice: AVSpeechSynthesisVoice?) {
+        stop()
+        let utterance = AVSpeechUtterance(string: "Hello, I am Chirkut. This is how I sound.")
+        utterance.voice = voice
+        synthesizer.speak(utterance)
+    }
+
     /// The language the answer is written in; nil when it is too short to tell.
     nonisolated static func language(of text: String) -> String? {
         let recognizer = NLLanguageRecognizer()
@@ -120,9 +156,10 @@ public final class SpokenReply {
     /// (a Hindi answer gets a Hindi voice).
     static func voice(for text: String) -> AVSpeechSynthesisVoice? {
         let own = AVSpeechSynthesisVoice.currentLanguageCode()
-        guard let language = language(of: text), !own.hasPrefix(language) else { return AVSpeechSynthesisVoice(language: own) }
-        return AVSpeechSynthesisVoice(language: language)
-            ?? AVSpeechSynthesisVoice.speechVoices().first { $0.language.hasPrefix(language) }
-            ?? AVSpeechSynthesisVoice(language: own)
+        guard let language = language(of: text), !own.hasPrefix(language) else {
+            if let chosen = UserDefaults.standard.string(forKey: voiceKey).flatMap(AVSpeechSynthesisVoice.init(identifier:)) { return chosen }
+            return best(for: own) ?? AVSpeechSynthesisVoice(language: own)
+        }
+        return best(for: language) ?? AVSpeechSynthesisVoice(language: own)
     }
 }

@@ -37,6 +37,7 @@ public final class LlamaServer {
     static let idleLimit: Duration = .seconds(600)
 
     private var process: Process?
+    var runningPID: pid_t? { process?.isRunning == true ? process?.processIdentifier : nil }
     private var modelPath: String?
     private var endpoint: Endpoint?
     private var idleTask: Task<Void, Never>?
@@ -86,7 +87,9 @@ public final class LlamaServer {
     /// it left a stray `</think>` in 29 of 300 replies; `off` in none.
     static func arguments(model: String, port: Int, key: String) -> [String] {
         ["-m", model, "--host", "127.0.0.1", "--port", String(port), "--api-key", key,
-         "--no-webui", "-np", "1", "-c", String(contextSize), "--log-disable", "--reasoning", "off"]
+         "--no-webui", "-np", "1", "-c", String(contextSize), "--log-disable", "--reasoning", "off",
+         // The engine keeps past prompts to answer faster, up to 8 GB by default: too much next to other apps.
+         "--cache-ram", "1024"]
     }
 
     /// The user's environment without llama.cpp's own variables: `LLAMA_ARG_TOOLS`, for one, would

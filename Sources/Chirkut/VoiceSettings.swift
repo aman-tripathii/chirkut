@@ -1,3 +1,4 @@
+import AVFoundation
 import Assistant
 import Foundation
 import Observation
@@ -23,6 +24,22 @@ final class VoiceSettings {
             else { UserDefaults.standard.set(newValue, forKey: VoiceInput.languageKey) }
             refresh()
         }
+    }
+
+    /// The voice for answers ("" = the most natural one installed).
+    var voiceID = UserDefaults.standard.string(forKey: SpokenReply.voiceKey) ?? "" {
+        didSet { if voiceID.isEmpty { UserDefaults.standard.removeObject(forKey: SpokenReply.voiceKey) } else { UserDefaults.standard.set(voiceID, forKey: SpokenReply.voiceKey) } }
+    }
+    /// Read again whenever Settings shows them: a voice downloaded a minute ago must be here.
+    private(set) var voices = SpokenReply.choices(for: AVSpeechSynthesisVoice.currentLanguageCode())
+    func refreshVoices() {
+        voices = SpokenReply.choices(for: AVSpeechSynthesisVoice.currentLanguageCode())
+        if !voiceID.isEmpty, !voices.contains(where: { $0.identifier == voiceID }) { voiceID = "" }
+    }
+    @ObservationIgnored private let sample = SpokenReply()
+    func playSample() { sample.preview(voices.first { $0.identifier == voiceID } ?? voices.first) }
+    static func label(_ voice: AVSpeechSynthesisVoice) -> String {
+        voice.name.replacingOccurrences(of: #" \((Premium|Enhanced)\)"#, with: "", options: .regularExpression) + (voice.language == AVSpeechSynthesisVoice.currentLanguageCode() ? "" : ", " + (Locale.current.localizedString(forIdentifier: voice.language) ?? voice.language)) + (voice.quality == .premium ? " (most natural)" : voice.quality == .enhanced ? " (natural)" : " (basic)")
     }
 
     /// Read answers aloud when the question was spoken. Off until the user turns it on.
@@ -102,6 +119,16 @@ struct VoiceSection: View {
                 Toggle("Read the answer aloud when I ask by voice", isOn: Binding(get: { voice.spokenReplies }, set: { voice.spokenReplies = $0 }))
                     .help("Uses your Mac's own voices. Talking again, Stop or ⌃⌥M (mute) ends it.")
                     .accessibilityIdentifier("settings-spoken-replies")
+                HStack {
+                    Picker("Voice", selection: Binding(get: { voice.voiceID }, set: { voice.voiceID = $0 })) {
+                        Text("Most natural installed" + (voice.voices.first.map { ": " + $0.name.replacingOccurrences(of: #" \((Premium|Enhanced)\)"#, with: "", options: .regularExpression) } ?? "")).tag("")
+                        ForEach(voice.voices, id: \.identifier) { Text(VoiceSettings.label($0)).tag($0.identifier) }
+                    }
+                    .accessibilityIdentifier("settings-voice-choice")
+                    Button("Play") { voice.playSample() }.accessibilityIdentifier("settings-voice-sample")
+                }
+                Text("These are your Mac's own voices. More natural ones are a free download: System Settings, Accessibility, Spoken Content (or Live Speech), Voice, Manage Voices. Pick one marked Premium or Enhanced and it appears here.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Divider()
                 heyChirkut
             }
@@ -109,7 +136,9 @@ struct VoiceSection: View {
         } label: {
             Text("Voice")
         }
-        .onAppear { voice.refresh(); hey.isWatched = true }
+        .onAppear { voice.refresh(); voice.refreshVoices(); hey.isWatched = true }
+        .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in voice.refreshVoices() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in voice.refreshVoices() }
         .onDisappear { hey.isWatched = false; if hey.lesson != nil { hey.stopTeaching() } }
     }
 
