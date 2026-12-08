@@ -44,13 +44,60 @@ public final class SpokenReply {
         if let next = Self.next(in: text, after: said, isComplete: isComplete) {
             // One voice for the whole answer, chosen once there is enough to tell the language.
             if voice == nil, isComplete || text.count > 40 { voice = Self.voice(for: text) }
-            let utterance = AVSpeechUtterance(string: next)
-            utterance.voice = voice ?? Self.voice(for: text)
             said = Self.joined(said, next, in: text)
-            waiting.insert(ObjectIdentifier(utterance))
-            synthesizer.speak(utterance)
+            if let name = Self.packVoice { for sentence in Self.sentences(next) { speak(sentence, as: name) } } else { speak(next, with: voice ?? Self.voice(for: text)) }
         }
         if isComplete { said = ""; voice = nil; if waiting.isEmpty { onFinished?() } }
+    }
+
+    private func speak(_ text: String, with voice: AVSpeechSynthesisVoice?) {
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = voice
+        waiting.insert(ObjectIdentifier(utterance))
+        synthesizer.speak(utterance)
+    }
+
+    /// A voice from the pack: each sentence is made after the one before it, and played in order.
+    /// One it cannot say is read by a Mac voice.
+    private func speak(_ sentence: String, as name: String) {
+        let token = Token(), id = ObjectIdentifier(token)
+        tokens[id] = token
+        waiting.insert(id)
+        let before = making
+        making = Task { [weak self] in
+            await before?.value
+            guard let self, self.waiting.contains(id) else { return }
+            do {
+                let sound = try await VoiceEngine.shared.speech(sentence, voice: name)
+                guard self.waiting.contains(id) else { return }
+                try self.player.play(sound) { [weak self] in self?.ended(id) }
+            } catch {
+                guard self.waiting.contains(id) else { return }
+                self.speak(sentence, with: Self.voice(for: sentence))
+                self.ended(id)
+            }
+        }
+    }
+    private final class Token {}
+    private var tokens: [ObjectIdentifier: Token] = [:]
+    private var making: Task<Void, Never>?
+    private let player = SpeechPlayer()
+
+    /// The chosen pack voice, when the pack is installed.
+    static var packVoice: String? {
+        guard let id = UserDefaults.standard.string(forKey: voiceKey), id.hasPrefix(VoicePack.prefix), VoicePack.shared.isReady else { return nil }
+        return String(id.dropFirst(VoicePack.prefix.count))
+    }
+
+    /// Starts the pack's engine ahead of the first answer.
+    public func warm() { if Self.packVoice != nil { VoiceEngine.shared.warm() } }
+
+    nonisolated static func sentences(_ text: String) -> [String] {
+        var out: [String] = []
+        text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { part, _, _, _ in
+            if let part = part?.trimmingCharacters(in: .whitespacesAndNewlines), !part.isEmpty { out.append(part) }
+        }
+        return out
     }
 
     /// The complete sentences of `text` not yet said; all the rest once it is complete. Nil when
@@ -78,6 +125,10 @@ public final class SpokenReply {
     public func stop() {
         said = ""; voice = nil; isWriting = false
         waiting = []
+        tokens = [:]
+        making?.cancel()
+        making = nil
+        player.stop()
         synthesizer.stopSpeaking(at: .immediate)
     }
 
@@ -87,6 +138,7 @@ public final class SpokenReply {
     private func ended(_ utterance: ObjectIdentifier) {
         // Not one of these: it was stopped, or a sample from Settings.
         guard waiting.remove(utterance) != nil else { return }
+        tokens[utterance] = nil
         if waiting.isEmpty, !isWriting { onFinished?() }
     }
 
@@ -146,6 +198,10 @@ public final class SpokenReply {
     /// Says a short line in one voice, for choosing.
     public func preview(_ voice: AVSpeechSynthesisVoice?) {
         stop()
+        if let name = Self.packVoice {
+            for line in ["Hello, I am Chirkut. This is how I sound.", "और मैं हिंदी भी बोलता हूँ।"] { speak(line, as: name) }
+            return
+        }
         let utterance = AVSpeechUtterance(string: "Hello, I am Chirkut. This is how I sound.")
         utterance.voice = voice
         synthesizer.speak(utterance)

@@ -44,4 +44,10 @@ struct SpokenReplyTests {
         #expect(SpokenReply.language(of: "भारत की राजधानी नई दिल्ली है।") == "hi")
         #expect(SpokenReply.language(of: "The capital of India is New Delhi.") == "en")
     }
+
+    @Test("An answer is cut into sentences for the voice pack, Hindi too")
+    func cuts() {
+        #expect(SpokenReply.sentences("It is 3.5 km away. Take an umbrella!\nBye.") == ["It is 3.5 km away.", "Take an umbrella!", "Bye."])
+        #expect(SpokenReply.sentences("नमस्ते। आज बारिश होगी।").count == 2)
+    }
 }

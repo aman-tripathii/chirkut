@@ -35,7 +35,14 @@ func expand(_ path: String) -> URL {
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
-guard args.count >= 2, ["hooks", "models", "pick-tools"].contains(args[0]) else { usage() }
+guard args.count >= 2, ["hooks", "models", "pick-tools", "voice"].contains(args[0]) else { usage() }
+
+// chirkut-cli voice install: the same as Settings, Assistant, Voice, Mithi, Download.
+if args[0] == "voice", args[1] == "install" {
+    await VoicePack.shared.install()
+    print(await VoicePack.shared.state)
+    exit(0)
+}
 
 // Development (scripts/brain-test.py): prompts on stdin, one per line; the picked tool names out, as JSON lines.
 if args.count >= 2, args[0] == "pick-tools" {

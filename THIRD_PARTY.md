@@ -27,6 +27,7 @@ Every file that copies or adapts code from another project gets a row here and a
 | Binary | Source and version | Licence | Used for |
 |---|---|---|---|
 | llama-server and its libraries | github.com/ggml-org/llama.cpp v1.1.1 (build b12977), official macos-arm64 archive, sha256 pinned in scripts/fetch-llama.sh | MIT, (c) 2023-2026 The ggml authors | Running downloaded chat models on this Mac. Bundled in Contents/Resources/llama with its LICENSE, re-signed with Chirkut's identity. |
+| Mithi v2 Flash voices (optional download, not in the app) | huggingface.co/Oomni/mithi-v2-flash @ 1fc0dd6, every file's sha256 pinned in Sources/Assistant/VoicePack.swift; Python packages pinned in packaging/voices/mithi/requirements.txt | Apache-2.0 (model and code). Its text reading uses espeak-ng (GPL-3.0), downloaded with it and run as a separate process. **Before selling Chirkut: have this arrangement checked, or replace espeak-ng** |
 
 ## SwiftPM dependencies
 

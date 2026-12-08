@@ -110,6 +110,7 @@ extension AppDelegate {
         heyChirkut.isAnswering = { [weak self] in self.map { $0.notch.characterIsSpeaking() || $0.chatStore.isResponding } ?? false }
         heyChirkut.onInterrupt = { [weak self] in self?.hushAnswer() }
         heyChirkut.onHearing = { [weak self] order in
+            if order != nil { self?.warmVoice() }
             guard let self, self.notch.characterIsOut else { return }
             if let order { self.notch.characterSay(order.isEmpty ? "Yes?" : order, doing: .listen, seconds: 12) } else { self.notch.characterHush() }
         }

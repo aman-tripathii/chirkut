@@ -34,7 +34,7 @@ final class VoiceSettings {
     private(set) var voices = SpokenReply.choices(for: AVSpeechSynthesisVoice.currentLanguageCode())
     func refreshVoices() {
         voices = SpokenReply.choices(for: AVSpeechSynthesisVoice.currentLanguageCode())
-        if !voiceID.isEmpty, !voices.contains(where: { $0.identifier == voiceID }) { voiceID = "" }
+        if !voiceID.isEmpty, !voiceID.hasPrefix(VoicePack.prefix), !voices.contains(where: { $0.identifier == voiceID }) { voiceID = "" }
     }
     @ObservationIgnored private let sample = SpokenReply()
     func playSample() { sample.preview(voices.first { $0.identifier == voiceID } ?? voices.first) }
@@ -80,6 +80,7 @@ final class VoiceSettings {
 struct VoiceSection: View {
     let voice: VoiceSettings
     let hey: HeyChirkut
+    private let pack = VoicePack.shared
 
     var body: some View {
         GroupBox {
@@ -122,12 +123,29 @@ struct VoiceSection: View {
                 HStack {
                     Picker("Voice", selection: Binding(get: { voice.voiceID }, set: { voice.voiceID = $0 })) {
                         Text("Most natural installed" + (voice.voices.first.map { ": " + $0.name.replacingOccurrences(of: #" \((Premium|Enhanced)\)"#, with: "", options: .regularExpression) } ?? "")).tag("")
+                        if pack.isReady || voice.voiceID.hasPrefix(VoicePack.prefix) {
+                            ForEach(VoicePack.voices, id: \.self) { Text($0.capitalized + " (Mithi, most natural)").tag(VoicePack.prefix + $0) }
+                        }
                         ForEach(voice.voices, id: \.identifier) { Text(VoiceSettings.label($0)).tag($0.identifier) }
                     }
                     .accessibilityIdentifier("settings-voice-choice")
                     Button("Play") { voice.playSample() }.accessibilityIdentifier("settings-voice-sample")
                 }
-                Text("These are your Mac's own voices. More natural ones are a free download: System Settings, Accessibility, Spoken Content (or Live Speech), Voice, Manage Voices. Pick one marked Premium or Enhanced and it appears here.")
+                HStack {
+                    switch pack.state {
+                    case .missing: Text("Mithi: five natural Indian male voices, for English and Hindi.")
+                    case .installing(let step): ProgressView().controlSize(.small); Text(step)
+                    case .ready: Label("Mithi voices installed", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                    case .failed(let problem): Text(problem).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    if pack.isReady { Button("Delete") { pack.remove(); voice.refreshVoices(); if voice.voiceID.hasPrefix(VoicePack.prefix) { voice.voiceID = "" } }.accessibilityIdentifier("settings-mithi-delete") }
+                    else if case .installing = pack.state {} else { Button("Download") { Task { await pack.install() } }.accessibilityIdentifier("settings-mithi-install") }
+                }
+                .font(.callout)
+                Text("A separate download of about 1.2 GB that runs on this Mac and uses about 1.3 GB of memory while talking. It includes espeak-ng (GPL-3.0) and needs uv.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("The others are your Mac's own voices. More natural ones are a free download: System Settings, Accessibility, Spoken Content (or Live Speech), Voice, Manage Voices. Pick one marked Premium or Enhanced and it appears here.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Divider()
                 heyChirkut

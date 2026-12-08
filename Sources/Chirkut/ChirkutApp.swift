@@ -635,6 +635,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func startVoice() {
         guard !voice.isListening else { return }
         spokenReply.stop() // or the microphone would hear it
+        warmVoice()
         heyChirkut.isPaused = true
         withCharacter = notch.characterIsOut
         if withCharacter { notch.characterSay("Listening…", doing: .listen, seconds: nil) } else { notch.open(tab: .chat) }
@@ -688,6 +689,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard voiceSettings.spokenReplies, attention.soundsEnabled, !quiet.isQuiet, !voice.isListening else { if isComplete { heyChirkut.answered(answer) }; return }
         spokenReply.hear(answer, isComplete: isComplete)
     }
+
+    func warmVoice() { if voiceSettings.spokenReplies { spokenReply.warm() } }
 
     /// Stops the answer being thought of or read out.
     func hushAnswer() {
@@ -890,6 +893,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usageTask?.cancel()
         recap.save()
         LlamaServer.shared.stop()
+        VoiceEngine.shared.stop()
         browserLink.stop()
         power.stop()
         audioDevices.stop()
