@@ -333,7 +333,7 @@ download, and none are GGUF, so they need their own runtime, e.g. ONNX Runtime):
 - [x] Push-to-talk (⌃⌥V) with macOS 26's on-device speech-to-text (ASSISTANT-PLAN E)
 - [x] Spoken replies to spoken questions with macOS's voices (off by default)
 - [ ] Live check: ask by voice and hear the answer, in English and Hindi
-- [ ] Hands-free mode with a wake word
+- [x] Hands-free mode with a wake word ("Hey Chirkut", off by default; live check with a real voice open)
 
 ## Phase 4: Mac control
 

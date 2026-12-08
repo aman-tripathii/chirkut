@@ -45,7 +45,10 @@ testers are signed with a free Apple Development certificate, so they are not no
 - Chirkut comes out of the notch and lives on your screen. It types while your agents work, waves
   when one needs you, cheers when one finishes, dances to your music, reads and naps.
 - Hold ⌃⌥V and tell it: "go sit on the left", "come here", "scroll down", "what's the weather",
-  "find the file invoice". Anything else it asks the assistant.
+  "find the file invoice", "open YouTube", "click on Pull requests", "check my email". Anything else
+  it asks the assistant.
+- Optional: say "Hey Chirkut" and no key is needed (off by default; keeps the Mac's microphone on,
+  heard on your Mac only, nothing saved).
 
 **Notifications**
 - Message banners (off by default): WhatsApp, Messages and other notifications shown in the

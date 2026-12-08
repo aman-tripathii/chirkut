@@ -23,8 +23,26 @@ public enum SpokenCommand: Equatable, Sendable {
     case scroll(Scroll, little: Bool)
     case weather(city: String?)
     case findFile(String)
+    /// Press the link or button with these words on it, in the front window.
+    case click(String)
+    /// A website or an app.
+    case open(String)
+    case search(String, on: String)
+    case email
 
+    /// With the key held, "Hey Chirkut" is often heard as other words ("Hey, chocolate. Go sit on
+    /// the left"), so a sentence that is no order is tried again without its greeting.
     public static func parse(_ heard: String) -> SpokenCommand? {
+        if let command = whole(heard) { return command }
+        for pattern in [#"^\s*(?:hey|hi|he|play|pay|ok|okay),?\s+[\p{L}]+[,.]?\s+"#, #"^\s*(?:hey|hi|he|play|pay|ok|okay),?\s+[\p{L}]+\s+[\p{L}]+[,.]\s+"#, #"^\s*[\p{L}]+,\s+"#] {
+            guard let greeting = heard.range(of: pattern, options: [.regularExpression, .caseInsensitive]),
+                  heard[greeting].range(of: #"\b(don't|don’t|do|not|never|no)\b"#, options: [.regularExpression, .caseInsensitive]) == nil else { continue }
+            if let command = whole(String(heard[greeting.upperBound...])) { return command }
+        }
+        return nil
+    }
+
+    private static func whole(_ heard: String) -> SpokenCommand? {
         var text = heard.lowercased().replacingOccurrences(of: "’", with: "'")
         text = text.replacingOccurrences(of: #"[.,!?।]+(\s|$)"#, with: " ", options: .regularExpression)
         // "Hey Chirkut", however the speech model spells it.
@@ -32,7 +50,7 @@ public enum SpokenCommand: Equatable, Sendable {
         text = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         text = text.replacingOccurrences(of: #"^((please|can you|could you|will you|just) )+|( please| for me| now)+$"#, with: "", options: .regularExpression)
         guard !text.isEmpty else { return nil }
-        return scroll(text) ?? weather(text) ?? file(text) ?? order(text).map(SpokenCommand.character)
+        return scroll(text) ?? weather(text) ?? file(text) ?? email(text) ?? order(text).map(SpokenCommand.character) ?? web(text)
     }
 
     private static func match(_ pattern: String, _ text: String) -> [String]? {
@@ -70,6 +88,23 @@ public enum SpokenCommand: Equatable, Sendable {
         for pattern in [verb + #" (?:the |my |a )?"# + kind + #" (?:called |named |for )?(.{2,60})"#, verb + #" (?:the |my |a )?(.{2,60}?) "# + kind] {
             if let m = match(pattern, text), !["this", "that", "a", "the", "my", "for"].contains(m[1]) { return .findFile(m[1]) }
         }
+        return nil
+    }
+
+    private static func email(_ text: String) -> SpokenCommand? {
+        let mail = "(?:e-?mails?|mails?|inbox|gmail|ईमेल|मेल)"
+        return match("(?:check|read|show|show me|tell me|what's in|any)(?: if i have)?(?: my| the| any)?(?: new| unread| latest)? \(mail)(?: to me)?", text) != nil
+            || match("do i have(?: any)?(?: new| unread)? \(mail)", text) != nil
+            || match("(?:mera |mere |मेरा |मेरे )?\(mail)(?: check| dikhao| चेक| दिखाओ)(?: karo| kar do| करो)?", text) != nil ? .email : nil
+    }
+
+    private static func web(_ text: String) -> SpokenCommand? {
+        if let m = match(#"(?:click|tap|press)(?: on)?(?: the)? (.{1,60}?)(?: button| link| tab)?"#, text), !["it", "this", "that", "here", "there"].contains(m[1]), m[1].range(of: #"^(this|that|first|second|third|last|next) "#, options: .regularExpression) == nil { return .click(m[1]) }
+        for pattern in [#"(?:search|look up)(?: on)? (google|youtube|amazon|wikipedia) for (.{2,80})"#] { if let m = match(pattern, text) { return .search(m[2], on: m[1]) } }
+        if let m = match(#"(?:search for|search|look up|google) (.{2,80}?)(?: on (google|youtube|amazon|wikipedia))?"#, text), m[1].range(of: #"^(my|this|the (page|file|folder|email))\b"#, options: .regularExpression) == nil { return .search(m[1], on: m[2].isEmpty ? "google" : m[2]) }
+        let site = text.replacingOccurrences(of: " dot ", with: ".")
+        if let m = match(#"(?:open|launch|go to|open up)(?: the)? ((?:[a-z0-9-]+\.)+[a-z]{2,})(?: website)?"#, site) { return .open(m[1]) }
+        if let m = match(#"(?:open|launch|open up) ((?:[\p{L}0-9]+)(?: [\p{L}0-9]+){0,2}?)(?: app| website)?"#, text), m[1].range(of: #"^(the|a|an|this|that|my|it|file|folder|up|new)\b"#, options: .regularExpression) == nil { return .open(m[1]) }
         return nil
     }
 

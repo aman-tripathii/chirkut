@@ -80,4 +80,17 @@ Hindi) runs whole-sentence orders at once, without a model: go, sit, sleep, danc
 home; scroll; the weather; find a file. Everything else goes to the assistant, and the answer shows
 in a paper bubble beside it. The assistant has the same abilities as tools (weather, scroll,
 move_character). Try it without a microphone: CHIRKUT_SAY="go sit on the left|come here".
-Next: a wake word, email, website clicks.
+
+## Hey Chirkut, clicks and mail (2026-12-08)
+
+- No Apple speech engine knows "Chirkut". SpeechTranscriber hears "chocolate" and ignores hints;
+  DictationTranscriber with hints hears "Chirkut", "Chiraku", "Chiku" or "Chaka". So WakeMatcher has
+  that family built in, and the user can teach it by saying it four times. Custom pronunciations
+  (SFCustomLanguageModelData) failed to build from a command line tool; not tried inside the app.
+- Dictation never ends a phrase by itself: WakeListener finalizes at each pause.
+- Cost of the recogniser: about 6% of a core while someone speaks. SpeechGate keeps it idle in quiet.
+- It always uses the Mac's own microphone, so Bluetooth headphones keep their music quality.
+- A spoken click presses only plain links and tabs at once; buttons, and labels that sound like
+  sending, paying, deleting or agreeing, are asked about in the bubble (SpokenClick.needsAsking).
+- "Check my email": Apple Mail when it is open, else Gmail through the extension (chirkut-chrome 0.2.0).
+- Try recorded speech: `CHIRKUT_WAKE=<file> scripts/test.sh --filter WakeWordTests`.

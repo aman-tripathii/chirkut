@@ -62,6 +62,7 @@ final class VoiceSettings {
 
 struct VoiceSection: View {
     let voice: VoiceSettings
+    let hey: HeyChirkut
 
     var body: some View {
         GroupBox {
@@ -101,11 +102,41 @@ struct VoiceSection: View {
                 Toggle("Read the answer aloud when I ask by voice", isOn: Binding(get: { voice.spokenReplies }, set: { voice.spokenReplies = $0 }))
                     .help("Uses your Mac's own voices. Talking again, Stop or ⌃⌥M (mute) ends it.")
                     .accessibilityIdentifier("settings-spoken-replies")
+                Divider()
+                heyChirkut
             }
             .padding(4)
         } label: {
             Text("Voice")
         }
         .onAppear { voice.refresh() }
+        .onDisappear { if hey.lesson != nil { hey.stopTeaching() } }
+    }
+
+    @ViewBuilder private var heyChirkut: some View {
+        Toggle("Listen for \u{201C}Hey Chirkut\u{201D}", isOn: Binding(get: { hey.isEnabled }, set: { hey.isEnabled = $0 }))
+            .accessibilityIdentifier("settings-hey-chirkut")
+        Text("Keeps your Mac's microphone on, so macOS shows its orange dot. Everything is heard on this Mac, nothing is saved, and it stops while the screen is locked.")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        HStack {
+            if let lesson = hey.lesson {
+                Text(lesson.count == 0 ? "Say \u{201C}Hey Chirkut\u{201D}, then pause." : "\(lesson.count) of \(HeyChirkut.lessons). Say it again.")
+                Spacer()
+                Button("Stop") { hey.stopTeaching() }.accessibilityIdentifier("settings-hey-teach-stop")
+            } else {
+                Text(hey.learned.isEmpty ? "Teach it your voice: say it four times." : "Knows how you say it.").foregroundStyle(.secondary)
+                Spacer()
+                if !hey.learned.isEmpty { Button("Forget") { hey.forget() }.accessibilityIdentifier("settings-hey-forget") }
+                Button("Teach") { hey.teach() }.accessibilityIdentifier("settings-hey-teach")
+            }
+        }
+        .font(.callout)
+        if let problem = hey.problem {
+            HStack {
+                Text(problem).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if hey.needsModel { Button(hey.isDownloading ? "Downloading…" : "Download from Apple") { hey.download() }.disabled(hey.isDownloading).accessibilityIdentifier("settings-hey-download") }
+            }
+        }
     }
 }

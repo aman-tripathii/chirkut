@@ -1,0 +1,53 @@
+import AVFoundation
+import Foundation
+import Testing
+@testable import Assistant
+
+@Suite("Hey Chirkut")
+struct WakeWordTests {
+    @Test("The ways Apple's dictation hears it wake it, with the order that follows", arguments: [
+        ("Hey Chirkut go sit on the left", "go sit on the left"), ("he Chiraku go sit on the left", "go sit on the left"), ("Hey Chiku what's the weather today", "what's the weather today"),
+        ("Hey Chaka come here", "come here"), ("Play Chirkoot scroll down", "scroll down"), ("tell everyone hey Chira Kuta, dance", "dance"), ("हे चिरकुट इधर आओ", "इधर आओ"), ("Hey Chirkut", ""),
+    ])
+    func wakes(heard: String, order: String) { #expect(WakeMatcher().command(in: heard) == order) }
+
+    @Test("Ordinary talk does not", arguments: ["hey Jack can you come here", "hey check this out", "hey Chuck", "he checked the list", "I like chicken", "hey Charlie", "play Coldplay", "the cheque is here", "hey Siri what's the weather", "Chirkut is an app"])
+    func sleeps(heard: String) { #expect(WakeMatcher().command(in: heard) == nil) }
+
+    @Test("It learns what it hears from you, but nothing too ordinary")
+    func learns() {
+        #expect(WakeMatcher.teachable("Hey, chocolate.") == "hey chocolate")
+        #expect(WakeMatcher.teachable("hey") == nil && WakeMatcher.teachable("Hey Siri") == nil && WakeMatcher.teachable("hey can you come over here") == nil)
+        let matcher = WakeMatcher(learned: ["hey chocolate"])
+        #expect(matcher.command(in: "Hey, chocolate. Go home") == "go home" && matcher.command(in: "hey chocolates") == nil)
+    }
+
+    @Test("The gate opens for a voice, pauses after it, and stays shut in a quiet or steadily noisy room")
+    func gate() {
+        var gate = SpeechGate()
+        func hear(_ level: Float, _ chunks: Int) -> Int { (0..<chunks).reduce(0) { n, _ in n + (gate.hear(level, seconds: 0.1) == .pause ? 1 : 0) } }
+        #expect(hear(0.001, 100) == 0 && !gate.isOpen)
+        #expect(hear(0.05, 10) == 0 && gate.isOpen)
+        #expect(hear(0.001, 30) == 1 && !gate.isOpen)
+        #expect(hear(0.05, 450) >= 2)
+        _ = hear(0.012, 600)
+        #expect(!gate.isOpen)
+    }
+
+    /// Development: CHIRKUT_WAKE=<audio file> plays it in real time into the real recogniser and prints what wakes it.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CHIRKUT_WAKE"] != nil)) @MainActor
+    func recording() async throws {
+        let listener = WakeListener(), file = try AVAudioFile(forReading: URL(fileURLWithPath: ProcessInfo.processInfo.environment["CHIRKUT_WAKE"]!))
+        var log: [String] = []
+        listener.onEvent = { if case .pause(let said) = $0 { log.append("said: \(said) | order: \(WakeMatcher().command(in: said) ?? "-")") } }
+        let ear = try await listener.listen(), size = AVAudioFrameCount(file.processingFormat.sampleRate * 0.1)
+        while file.framePosition < file.length, let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: size) {
+            try file.read(into: buffer, frameCount: size)
+            ear.hear(buffer)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try await Task.sleep(for: .seconds(1))
+        listener.stop()
+        try log.joined(separator: "\n").write(toFile: ProcessInfo.processInfo.environment["CHIRKUT_WAKE"]! + ".txt", atomically: true, encoding: .utf8)
+    }
+}

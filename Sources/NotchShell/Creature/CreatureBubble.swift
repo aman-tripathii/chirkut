@@ -57,6 +57,13 @@ private struct BubbleView: View {
     let text: String
     let choices: [CreatureBubble.Choice]
     let onPress: (() -> Void)?
+    /// As wide as its longest line, up to the limit. Given outright: left to find its own width,
+    /// SwiftUI measured long text at the wrong height and cut it off.
+    private var width: CGFloat {
+        let rounded = NSFont.systemFont(ofSize: 12.5, weight: .semibold), font = rounded.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 12.5) } ?? rounded
+        let lines = text.components(separatedBy: .newlines) + choices.map(\.title)
+        return min(CreatureBubble.width, (lines.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0).rounded(.up) + 28)
+    }
     private let ink = Color(red: 0.08, green: 0.06, blue: 0.05)
 
     var body: some View {
@@ -74,8 +81,8 @@ private struct BubbleView: View {
         .foregroundStyle(ink)
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .frame(maxWidth: CreatureBubble.width, alignment: .leading)
-        .fixedSize(horizontal: true, vertical: true)
+        .frame(width: width, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
         .background(Color(red: 0.984, green: 0.918, blue: 0.827), in: .rect(cornerRadius: 14))
         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(ink.opacity(0.75), lineWidth: 1.5) }
         .contentShape(.rect)

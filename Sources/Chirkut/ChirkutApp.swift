@@ -460,6 +460,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         chatStore.onVoiceEnd = { [weak self] problem in self?.characterAnswers(problem) }
         chatStore.onVoiceAnswer = { [weak self] answer in self?.speak(answer) }
         chatStore.onInterrupt = { [spokenReply] in spokenReply.stop() }
+        startHeyChirkut()
         // Development: CHIRKUT_SAY="go sit on the left|come here" acts as if these were spoken, 9 s apart.
         if let lines = ProcessInfo.processInfo.environment["CHIRKUT_SAY"] {
             Task { [weak self] in
@@ -582,6 +583,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let voice = VoiceInput()
     let voiceSettings = VoiceSettings()
+    let heyChirkut = HeyChirkut()
     private let spokenReply = SpokenReply()
     let browserLink = BrowserLink()
     lazy var browserSettings = BrowserSettings(link: browserLink)
@@ -595,6 +597,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func startVoice() {
         guard !voice.isListening else { return }
         spokenReply.stop() // or the microphone would hear it
+        heyChirkut.isPaused = true
         withCharacter = notch.characterIsOut
         if withCharacter { notch.characterSay("Listening…", doing: .listen, seconds: nil) } else { notch.open(tab: .chat) }
         voiceBase = chatStore.draft
@@ -609,9 +612,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     guard let self else { return }
                     if self.withCharacter { self.notch.characterSay(text, doing: .listen, seconds: nil) } else { self.chatStore.draft = VoiceTranscript.join(base, text) }
                 }
-                if !self.voice.isListening { self.chatStore.isListening = false }
+                if !self.voice.isListening { self.chatStore.isListening = false; self.heyChirkut.isPaused = false }
             } catch {
                 self.chatStore.isListening = false
+                self.heyChirkut.isPaused = false
                 let problem = (error as? LocalizedError)?.errorDescription ?? "\(error)"
                 self.chatStore.notice(problem)
                 if self.withCharacter { self.notch.characterSay(problem, doing: .shock, seconds: 8) }
@@ -625,6 +629,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { [weak self] in
             guard let self else { return }
             let heard = await self.voice.stop()
+            self.heyChirkut.isPaused = false
             self.chatStore.isListening = false
             if await self.runSpoken(heard) { return }
             guard !heard.isEmpty else { return }

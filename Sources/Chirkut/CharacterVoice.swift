@@ -39,9 +39,81 @@ extension AppDelegate {
                 notch.characterSay("Found \(files.count == 1 ? "it" : "these"). Press to show in Finder:", doing: .talk, seconds: 14,
                                    choices: files.map { file in ("\(file.lastPathComponent)  ·  \(file.deletingLastPathComponent().lastPathComponent)", { NSWorkspace.shared.activateFileViewerSelecting([file]) }) })
             }
+        case .open(let name):
+            do { if try await open(name) { notch.characterSay("Opening \(name).", doing: nil, seconds: 2) } else { ask(heard) } } catch { tell(error) }
+        case .search(let words, let site):
+            let pages = ["google": "https://www.google.com/search?q=", "youtube": "https://www.youtube.com/results?search_query=", "amazon": "https://www.amazon.in/s?k=", "wikipedia": "https://en.wikipedia.org/w/index.php?search="]
+            var allowed = CharacterSet.alphanumerics
+            allowed.insert(charactersIn: "-._~")
+            if let page = pages[site], let query = words.addingPercentEncoding(withAllowedCharacters: allowed), let url = URL(string: page + query) { NSWorkspace.shared.open(url) }
+            notch.characterSay("Searching \(site.capitalized) for \(words).", doing: nil, seconds: 2.5)
+        case .click(let words): await click(words)
+        case .email:
+            notch.characterSay("Checking your email…", doing: .think, seconds: 40)
+            do {
+                let mail = try await UnreadMail.check(browser: browserCall)
+                // Only the number aloud: others may be in the room.
+                speak("You have \(mail.count) unread.")
+                notch.characterSay(mail.words, doing: .talk, seconds: 14)
+            } catch { tell(error) }
         case nil: ask(heard)
         }
         return true
+    }
+
+    /// The browser extension, when it is connected.
+    private var browserCall: BrowserCall? {
+        guard browserLink.connectedBrowser != nil else { return nil }
+        return { [browserLink] method, params in try await browserLink.request(method, params: params) }
+    }
+
+    private func open(_ name: String) async throws -> Bool {
+        let sites = ["youtube": "youtube.com", "gmail": "mail.google.com", "google": "google.com", "github": "github.com", "linkedin": "linkedin.com", "instagram": "instagram.com", "twitter": "x.com", "reddit": "reddit.com", "chatgpt": "chatgpt.com", "claude": "claude.ai", "amazon": "amazon.in", "netflix": "netflix.com", "google maps": "maps.google.com", "google drive": "drive.google.com", "google calendar": "calendar.google.com", "whatsapp web": "web.whatsapp.com"]
+        let apps = ["settings": "System Settings", "chrome": "Google Chrome", "brave": "Brave Browser", "vs code": "Visual Studio Code"]
+        // An installed app first, so "open Claude" opens the app.
+        if !name.contains("."), try await openApp(named: apps[name] ?? name) { return true }
+        guard let host = name.contains(".") ? name : sites[name], let url = URL(string: "https://" + host) else { return false }
+        return NSWorkspace.shared.open(url)
+    }
+
+    private func click(_ words: String) async {
+        notch.characterSay("Looking for \u{201C}\(words)\u{201D}…", doing: .think, seconds: 20)
+        do {
+            let found = try await SpokenClick.find(words, browser: browserCall)
+            guard let first = found.first else { return notch.characterSay("I do not see \u{201C}\(words)\u{201D} in this window.", doing: .think, seconds: 5) }
+            if found.count == 1, !first.needsAsking {
+                try await first.press()
+                return notch.characterSay("Clicked \(first.label).", doing: nil, seconds: 2)
+            }
+            notch.characterSay(found.count == 1 ? "Press this in \(first.place)?" : "Which one in \(first.place)?", doing: .listen, seconds: 15,
+                               choices: found.map { target in (target.label, { [weak self] in self?.press(target) }) } + [("No", {})])
+        } catch { tell(error) }
+    }
+
+    private func press(_ target: SpokenClick) {
+        Task { @MainActor [weak self] in
+            do { try await target.press() } catch { self?.tell(error) }
+        }
+    }
+
+    /// Hands-free: the same as holding the key, started by "Hey Chirkut".
+    func startHeyChirkut() {
+        heyChirkut.isDeaf = { [weak self] in self.map { $0.notch.characterIsSpeaking() || $0.voice.isListening } ?? true }
+        heyChirkut.onHearing = { [weak self] order in
+            guard let self, self.notch.characterIsOut else { return }
+            if let order { self.notch.characterSay(order.isEmpty ? "Yes?" : order, doing: .listen, seconds: 12) } else { self.notch.characterHush() }
+        }
+        heyChirkut.onOrder = { [weak self] order in
+            guard let self else { return }
+            self.withCharacter = self.notch.characterIsOut
+            Task {
+                if await self.runSpoken(order) { return }
+                self.notch.open(tab: .chat)
+                self.chatStore.draft = VoiceTranscript.join(self.chatStore.draft, order)
+                self.chatStore.send(byVoice: true)
+            }
+        }
+        heyChirkut.start()
     }
 
     private func ask(_ question: String) {

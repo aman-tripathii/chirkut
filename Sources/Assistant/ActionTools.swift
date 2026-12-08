@@ -96,6 +96,14 @@ final class OpenAppTool: AgentTool {
     }
 }
 
+/// Opens an app by its name; false when there is none.
+@MainActor
+public func openApp(named name: String) async throws -> Bool {
+    guard let url = OpenAppTool.find(name) else { return false }
+    _ = try await NSWorkspace.shared.openApplication(at: url, configuration: .init())
+    return true
+}
+
 @MainActor
 final class OpenURLTool: AgentTool {
     let spec = ToolSpec(name: "open_url", description: "Opens a web link (https or http) or a mailto link in its default app.",

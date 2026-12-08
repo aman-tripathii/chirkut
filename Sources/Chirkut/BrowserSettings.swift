@@ -52,7 +52,7 @@ struct BrowserSection: View {
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
-                Text("With the Chirkut extension, the assistant can read the pages you open and click or type in them after you approve. Password and card fields are never touched.")
+                Text("With the Chirkut extension, the assistant can read the pages you open and click or type in them after you approve. A link you ask for by voice opens at once; buttons ask first. Password and card fields are never touched.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

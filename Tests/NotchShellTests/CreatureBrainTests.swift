@@ -190,13 +190,17 @@ struct CreatureBrainTests {
         ("बाएं तरफ जाकर बैठ जाओ", .character(.init(places: [.left], act: .sit))), ("चिरकुट इधर आओ", .character(.init(places: [.here]))),
         ("Scroll down", .scroll(.down, little: false)), ("scroll up a little", .scroll(.up, little: true)), ("Scroll to the bottom.", .scroll(.bottom, little: false)), ("नीचे स्क्रॉल करो", .scroll(.down, little: false)),
         ("What's the weather today?", .weather(city: nil)), ("How is the weather in New Delhi right now?", .weather(city: "New Delhi")), ("आज का मौसम कैसा है?", .weather(city: nil)),
+        ("Hey, chocolate. Go sit on the left.", .character(.init(places: [.left], act: .sit))), ("Jergunt, scroll down", .scroll(.down, little: false)), ("Pay chair code. What's the weather today?", .weather(city: nil)),
+        ("Check my email", .email), ("Read my new emails", .email), ("Do I have any unread mail?", .email), ("email check karo", .email),
+        ("Click on Sign in", .click("sign in")), ("click the pull requests tab", .click("pull requests")), ("Open YouTube", .open("youtube")), ("Go to github.com", .open("github.com")), ("open Visual Studio Code", .open("visual studio code")),
+        ("Search YouTube for lofi music", .search("lofi music", on: "youtube")), ("google best biryani in Pune", .search("best biryani in pune", on: "google")),
         ("Find the file invoice march", .findFile("invoice march")), ("find my resume pdf", .findFile("resume")),
     ] as [(String, SpokenCommand)])
     func spoken(heard: String, command: SpokenCommand) { #expect(SpokenCommand.parse(heard) == command) }
 
     @Test("Everything else is left to the assistant", arguments: [
-        "", "Hey Chirkut", "left", "What is on my calendar today?", "Open the file on the left", "Read my email", "read it to me", "What is left to do?", "Stop the music",
-        "Write a note about the weather", "will the weather in Pune ruin my trip tomorrow", "work on the report", "Go to github.com", "Find a good restaurant", "play some music", "Go to sleep mode settings",
+        "", "Hey Chirkut", "left", "What is on my calendar today?", "Open the file on the left", "read it to me", "What is left to do?", "Stop the music",
+        "Write a note about the weather", "will the weather in Pune ruin my trip tomorrow", "work on the report", "click on this", "hey don't scroll down", "Reply to the email from Suraj", "send an email to Mohit", "Find a good restaurant", "play some music", "Go to sleep mode settings",
     ])
     func notOrders(heard: String) { #expect(SpokenCommand.parse(heard) == nil) }
 
