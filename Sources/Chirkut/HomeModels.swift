@@ -1,3 +1,4 @@
+import Assistant
 import AppKit
 import Darwin
 import Foundation
@@ -305,11 +306,8 @@ final class WeatherStore {
     func choose(_ name: String) async {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        var components = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
-        components.queryItems = [.init(name: "name", value: trimmed), .init(name: "count", value: "1"),
-                                 .init(name: "language", value: "en"), .init(name: "format", value: "json")]
-        guard let data = await Self.get(components.url) else { error = "No connection"; return }
-        guard let found = WeatherPlace.parse(data) else { error = "No city called \(trimmed)"; return }
+        let found: WeatherPlace
+        do { found = try await Self.find(trimmed) } catch { self.error = error.localizedDescription; return }
         error = nil
         place = found
         weather = nil
@@ -320,6 +318,42 @@ final class WeatherStore {
     func refresh(force: Bool = false) async {
         guard let place else { return }
         if !force, let fetchedAt, Date().timeIntervalSince(fetchedAt) < 25 * 60 { return }
+        guard let parsed = await Self.forecast(place) else {
+            if weather == nil { error = "Weather unavailable" }
+            return
+        }
+        error = nil
+        weather = parsed
+        fetchedAt = Date()
+    }
+
+    /// The weather in words: for the saved city, or for another one without saving it.
+    func report(city: String? = nil) async throws -> String {
+        var now = weather
+        if let city {
+            now = await Self.forecast(try await Self.find(city))
+        } else {
+            guard place != nil else { throw ToolFailure("I do not know your city yet. Say it, like \"weather in Pune\", or set it in the Home tab's weather.") }
+            await refresh()
+            now = weather
+        }
+        guard let now else { throw ToolFailure("The weather is not available right now.") }
+        var text = "\(now.place): \(Int(now.temperature.rounded()))°C, \(IslandWeather.describe(now.code).text.lowercased())."
+        if let today = now.today { text += " Today \(Int(today.low.rounded()))° to \(Int(today.high.rounded()))°." }
+        if now.days.count > 1 { text += " Tomorrow \(IslandWeather.describe(now.days[1].code).text.lowercased()), up to \(Int(now.days[1].high.rounded()))°." }
+        return text
+    }
+
+    private static func find(_ name: String) async throws -> WeatherPlace {
+        var components = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
+        components.queryItems = [.init(name: "name", value: name), .init(name: "count", value: "1"),
+                                 .init(name: "language", value: "en"), .init(name: "format", value: "json")]
+        guard let data = await get(components.url) else { throw ToolFailure("No connection") }
+        guard let found = WeatherPlace.parse(data) else { throw ToolFailure("No city called \(name)") }
+        return found
+    }
+
+    private static func forecast(_ place: WeatherPlace) async -> IslandWeather? {
         var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         components.queryItems = [
             .init(name: "latitude", value: String(format: "%.3f", place.latitude)),
@@ -328,13 +362,8 @@ final class WeatherStore {
             .init(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min"),
             .init(name: "timezone", value: "auto"), .init(name: "forecast_days", value: "5"),
         ]
-        guard let data = await Self.get(components.url), let parsed = IslandWeather.parse(data, place: place.name) else {
-            if weather == nil { error = "Weather unavailable" }
-            return
-        }
-        error = nil
-        weather = parsed
-        fetchedAt = Date()
+        guard let data = await get(components.url) else { return nil }
+        return IslandWeather.parse(data, place: place.name)
     }
 
     private static func get(_ url: URL?) async -> Data? {

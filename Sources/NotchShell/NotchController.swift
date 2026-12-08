@@ -307,6 +307,8 @@ public final class NotchController {
     /// Opens the island on whatever waits, or the session list.
     public func revealWaiting() { peek(for: .seconds(10), panel: true) }
 
+    public var isOpen: Bool { state.mode == .expanded }
+
     /// Opens the island if it is resting, closes it if it is open.
     public func toggleOpen() {
         if state.mode == .expanded {
@@ -770,6 +772,17 @@ public final class NotchController {
     public var isQuiet: () -> Bool = { false } { didSet { creature.isQuiet = isQuiet } }
 
     private lazy var creature = CreatureController(state: state)
+
+    // The character, for voice (Chirkut's VoiceCommands).
+    public var characterIsOn: Bool { creature.isOn }
+    public var characterIsOut: Bool { creature.isOut }
+    public var characterIsSpeaking: () -> Bool { get { creature.isSpeaking } set { creature.isSpeaking = newValue } }
+    public func characterObey(_ order: CreatureOrder) { creature.obey(order) }
+    public func characterHush() { creature.hush() }
+    /// Shows words beside it while it does `act`; `seconds` nil keeps them until the next call.
+    public func characterSay(_ text: String, doing act: CreatureAct?, seconds: Double?, choices: [(String, () -> Void)] = [], onPress: (() -> Void)? = nil) {
+        creature.say(text, doing: act, seconds: seconds, choices: choices, onPress: onPress)
+    }
 
     /// The current peek was asked for by the user and shows the full panel.
     private var peekShowsPanel = false

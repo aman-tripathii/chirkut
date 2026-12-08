@@ -53,6 +53,9 @@ public protocol ChatProvider: AnyObject {
 
 /// The instructions every provider starts from.
 public enum AssistantInstructions {
+    /// Models do not know the date; asked for the day, one guessed wrong.
+    static var now: String { "It is now \(Date().formatted(Date.FormatStyle(date: .complete, time: .shortened, locale: Locale(identifier: "en_US"))))." }
+
     public static let base = """
     You are Chirkut, a helpful assistant that lives in the Mac's notch. Answer concisely and \
     directly. Use short paragraphs or lists when they help. If you are not sure, say so.

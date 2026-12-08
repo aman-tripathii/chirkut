@@ -74,7 +74,7 @@ public enum AccessibilityAccess {
         }
     }
 
-    static func require() throws {
+    public static func require() throws {
         if AXIsProcessTrusted() { return }
         if !guided {
             guided = true

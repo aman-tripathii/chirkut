@@ -34,7 +34,7 @@ public final class AppleIntelligenceProvider: ChatProvider {
     }
 
     public func reply(to prompt: String) -> AsyncThrowingStream<String, Error> {
-        let stream = session.streamResponse(to: prompt)
+        let stream = session.streamResponse(to: "(\(AssistantInstructions.now))\n" + prompt)
         return AsyncThrowingStream { continuation in
             let task = Task { @MainActor in
                 do {

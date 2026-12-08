@@ -22,11 +22,13 @@ public final class SpokenReply {
         synthesizer.speak(utterance)
     }
 
+    public var isSpeaking: Bool { synthesizer.isSpeaking }
+
     public func stop() { synthesizer.stopSpeaking(at: .immediate) }
 
     /// The answer without what only makes sense on screen: tool steps, code blocks, Markdown marks
     /// and link addresses. A long answer ends at a sentence.
-    nonisolated static func speakable(_ answer: String) -> String {
+    nonisolated public static func speakable(_ answer: String) -> String {
         var inCode = false
         var lines: [String] = []
         for raw in answer.components(separatedBy: .newlines) {

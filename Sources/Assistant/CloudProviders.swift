@@ -283,8 +283,8 @@ public final class CloudChatProvider: ChatProvider {
                     guard let key else { throw ProviderError.missingKey }
                     guard let model else { throw ProviderError.noModel }
                     let request = service == .anthropic
-                        ? try CloudRequests.anthropicMessages(key: key, model: model, history: turns, system: AssistantInstructions.base)
-                        : try CloudRequests.openAIChat(service: service, key: key, model: model, history: turns, system: AssistantInstructions.base)
+                        ? try CloudRequests.anthropicMessages(key: key, model: model, history: turns, system: AssistantInstructions.base + " " + AssistantInstructions.now)
+                        : try CloudRequests.openAIChat(service: service, key: key, model: model, history: turns, system: AssistantInstructions.base + " " + AssistantInstructions.now)
                     let full = try await Self.stream(request, service: service, session: session) { text in
                         continuation.yield(text)
                     }

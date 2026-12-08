@@ -25,6 +25,8 @@ struct CreatureBrain: Sendable {
         var mood = Mood.idle
         /// The island is open: up there it goes out of the way.
         var covered = false
+        /// How far from the door the open island reaches.
+        var coverHalf: CGFloat = 480
         var fullscreen = false
         /// The closed island's bottom centre, and half its width.
         var door = CGPoint(x: 756, y: 950)
@@ -56,6 +58,11 @@ struct CreatureBrain: Sendable {
     private var cheers = false, greet = true, failureShown = false
     private var mood = Mood.idle, moodSince: CGFloat = 0, tripAt: CGFloat
     private var recent: [CreatureAct] = []
+    /// What the user told it: where to go, one thing to do there, and what to keep doing.
+    private var destination: CGPoint?, once: CreatureAct?, habit: CreatureAct?
+    private var staysUntil: CGFloat = 0, habitUntil: CGFloat = 0, hidden = false
+    /// Listening, thinking or talking, while the user talks with it.
+    private var attention: CreatureAct?
     private var dice: CreatureDice
 
     init(seed: UInt64 = 1) {
@@ -93,6 +100,50 @@ struct CreatureBrain: Sendable {
         falling = 0
     }
 
+    /// In a conversation it stands still and does this; nil ends it.
+    mutating func attend(_ act: CreatureAct?) {
+        guard act != attention else { return }
+        attention = act
+        interrupt()
+    }
+
+    /// Does as it is told, and stays there for ten minutes or until it is told something else.
+    mutating func obey(_ order: CreatureOrder, _ world: World) {
+        attention = nil
+        destination = nil; once = nil; habit = nil; staysUntil = 0
+        interrupt()
+        if let hide = order.hide { hidden = hide; return }
+        hidden = false
+        guard !order.free else { return }
+        staysUntil = clock + 600
+        if !order.places.isEmpty {
+            var point = act == .fly ? flyTo : feet
+            for place in order.places {
+                switch place {
+                case .left: point.x = world.minX
+                case .right: point.x = world.maxX
+                case .middle: point.x = world.door.x
+                case .top: point.y = world.upperY
+                case .bottom: point.y = world.groundY
+                case .notch: point = CGPoint(x: world.door.x + (feet.x < world.door.x ? -1 : 1) * (world.houseHalf + 40), y: world.upperY)
+                case .here:
+                    if let pointer = world.pointer {
+                        point = CGPoint(x: min(max(pointer.x, world.minX), world.maxX), y: pointer.y > (world.upperY + world.groundY) / 2 ? world.upperY : world.groundY)
+                    }
+                }
+            }
+            destination = point
+        }
+        switch order.act {
+        case .sit, .sleep, .read, .work: habit = order.act; habitUntil = staysUntil
+        case .dance: habit = .dance; habitUntil = clock + 25
+        default: once = order.act
+        }
+    }
+
+    var isHome: Bool { level == .home }
+    private var stays: Bool { clock < staysUntil }
+
     // MARK: One step
 
     /// Frames per second it needs now. Almost nothing while it is home, less while it sleeps.
@@ -105,10 +156,11 @@ struct CreatureBrain: Sendable {
             moodSince = clock
             if mood != .failed { failureShown = false }
             // Springs join any two poses, so it can react at once.
-            if act != .walk || isUrgent { interrupt() }
+            if isUrgent || (act != .walk && habit == nil && attention == nil) { interrupt() }
         }
         // Up there under an open island it fades out, and later comes out of the notch again.
-        if world.covered, level == .upper || (level == .home && out > 0), act != .held {
+        let under = abs(feet.x - world.door.x) < world.coverHalf
+        if world.covered, (level == .upper && under) || (level == .home && out > 0), act != .held {
             fade -= dt / 0.2
             if fade <= 0 { goInside() }
             return frame(world)
@@ -136,7 +188,7 @@ struct CreatureBrain: Sendable {
                 feet.x = abs(step) >= abs(gap) ? walkTo : feet.x + step
             }
         case .fly:
-            let dx = flyTo.x - feet.x, dy = flyTo.y - feet.y, far = hypot(dx, dy), step = min(far, (isUrgent ? 300 : 105) * dt * min(1, body[.dangle]))
+            let dx = flyTo.x - feet.x, dy = flyTo.y - feet.y, far = hypot(dx, dy), step = min(far, (isUrgent || stays ? 300 : 105) * dt * min(1, body[.dangle]))
             if far > 0.5 { feet.x += dx / far * step; feet.y += dy / far * step } else { feet = flyTo }
         default: break
         }
@@ -184,7 +236,7 @@ struct CreatureBrain: Sendable {
     /// Inside the notch, or sliding in or out of it. True once its body should move.
     private mutating func stepHome(_ dt: CGFloat, _ world: World) -> Bool {
         feet = CGPoint(x: world.door.x, y: world.upperY)
-        let wantsOut = mood != .asleep && !goingIn && !world.covered
+        let wantsOut = mood != .asleep && !hidden && !goingIn && !world.covered
         out = min(max(out + (wantsOut ? dt : -dt) / 0.6, 0), 1)
         if out == 0 { goingIn = false }
         return out > 0
@@ -204,12 +256,17 @@ struct CreatureBrain: Sendable {
             if hypot(flyTo.x - feet.x, flyTo.y - feet.y) > 2 { return play(.fly) }
             level = abs(feet.y - world.groundY) < abs(feet.y - world.upperY) ? .ground : .upper
             play(.land)
-        case .sleep where mood == .asleep || (mood == .idle && !cheers):
-            play(.sleep)
-            beats.removeFirst(2) // it is asleep already: no second yawn
-        case .sleep: play(.stretch)
+        case .sleep where attention == nil && destination == nil && !hidden && once == nil && (mood == .asleep || habit == .sleep && !isUrgent || (mood == .idle && !cheers && habit == nil)):
+            resume()
+        case .sleep where attention == nil: play(.stretch)
         default: choose(world)
         }
+    }
+
+    /// More of the same, without getting up or yawning first.
+    private mutating func resume() {
+        play(act)
+        beats.removeFirst(act == .sleep ? 2 : act == .dance ? 0 : 1)
     }
 
     private mutating func stride() {
@@ -218,7 +275,7 @@ struct CreatureBrain: Sendable {
         beats = [Beat(pose: [.stride: 1, .turn: side, .lookX: 0.45 * side, .lean: -3 * side], seconds: 0.1)]
     }
 
-    private mutating func walk(to target: CGFloat) { walkTo = target; pace = dice.roll(0.85...1.25); stride() }
+    private mutating func walk(to target: CGFloat, pace: CGFloat? = nil) { walkTo = target; self.pace = pace ?? dice.roll(0.85...1.25); stride() }
     private mutating func fly(to target: CGPoint) { flyTo = target; play(.fly) }
 
     /// Standing with nothing to do.
@@ -231,10 +288,25 @@ struct CreatureBrain: Sendable {
             walk(to: target)
             return true
         }
-        if mood == .needsYou || mood == .failed, level == .ground, !world.covered {
+        if let attention { return play(attention) }
+        if hidden {
+            if level == .ground { return fly(to: CGPoint(x: world.door.x, y: world.upperY)) }
+            if abs(feet.x - world.door.x) > 1 { return walk(to: world.door.x, pace: 2) }
+            return play(.climb)
+        }
+        if let target = destination {
+            if abs(target.y - feet.y) > 2 { return fly(to: target) }
+            // It runs when it is told to.
+            if abs(target.x - feet.x) > 12 { return walk(to: target.x, pace: 2) }
+            destination = nil
+        }
+        if let act = once { once = nil; return play(act) }
+        if mood == .needsYou || mood == .failed, level == .ground, !world.covered, !stays {
             return fly(to: CGPoint(x: world.door.x + (feet.x < world.door.x ? -1 : 1) * (world.houseHalf + 40), y: world.upperY))
         }
         if cheers { cheers = false; return play(.cheer) }
+        if let habit, clock < habitUntil, !isUrgent, mood != .asleep { if act == habit { resume() } else { play(habit) }; return }
+        habit = isUrgent && clock < habitUntil ? habit : nil
         switch mood {
         case .needsYou: play(act == .needsYou ? .impatient : act == .impatient ? .rest : .needsYou)
         case .failed:
@@ -246,12 +318,12 @@ struct CreatureBrain: Sendable {
             play(.climb)
         case .working:
             if act != .work, dice.chance(0.75) { return play(.work) }
-            if dice.chance(0.5), stroll() { return }
+            if !stays, dice.chance(0.5), stroll() { return }
             play(pick([.think, .scratch, .stretch, .rest]))
         case .music: play(act == .dance && dice.chance(0.25) ? pick([.rest, .listen]) : .dance)
         case .idle:
             if greet { greet = false; return play(.hello) }
-            if clock >= tripAt {
+            if clock >= tripAt, !stays {
                 tripAt = clock + dice.roll(90...200)
                 return fly(to: level == .upper ? CGPoint(x: min(max(feet.x + dice.roll(-280...280), world.minX), world.maxX), y: world.groundY)
                     : CGPoint(x: min(max(feet.x, world.door.x - world.houseHalf - 160), world.door.x + world.houseHalf + 160), y: world.upperY))
@@ -259,7 +331,7 @@ struct CreatureBrain: Sendable {
             if clock - moodSince > 300 { return play(.sleep) }
             // Being there, and between that something else, not what it did lately.
             if act != .rest { return play(.rest) }
-            if dice.chance(0.35), stroll() { return }
+            if !stays, dice.chance(0.35), stroll() { return }
             play(pick([.scratch, .stretch, .think, .read, .sit, .listen, .read, .sit]))
         }
     }

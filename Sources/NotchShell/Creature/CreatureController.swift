@@ -26,6 +26,39 @@ final class CreatureController {
 
     var isOn: Bool { panel != nil }
 
+    // MARK: Talking with it
+
+    private let bubble = CreatureBubble()
+    private var bubbleUntil: Date?
+    /// True while a spoken answer is still being read aloud.
+    var isSpeaking: () -> Bool = { false }
+
+    /// On screen now, so the user can talk with it.
+    var isOut: Bool { panel?.isVisible == true && !brain.isHome }
+
+    /// `seconds` nil: until the next call.
+    func say(_ text: String, doing act: CreatureAct?, seconds: Double?, choices: [(String, () -> Void)] = [], onPress: (() -> Void)? = nil) {
+        guard isOn else { return }
+        brain.attend(act)
+        bubble.show(text, choices: choices.map { choice in .init(title: choice.0) { [weak self] in choice.1(); self?.hush() } },
+                    onPress: onPress.map { press in { [weak self] in press(); self?.hush() } })
+        bubbleUntil = seconds.map { Date().addingTimeInterval($0) }
+        tick()
+    }
+
+    func hush() {
+        bubbleUntil = nil
+        bubble.hide()
+        brain.attend(nil)
+    }
+
+    func obey(_ order: CreatureOrder) {
+        guard isOn, var world = world() else { return }
+        world.pointer = NSEvent.mouseLocation
+        brain.obey(order, world)
+        tick()
+    }
+
     /// Points per pixel of the drawing, from Settings' size (the standing character's height).
     private var scale: CGFloat { CGFloat(state.appearance.creatureSize) / CreatureBody.height }
 
@@ -54,6 +87,7 @@ final class CreatureController {
             last = Date()
             tick()
         } else {
+            hush()
             timer?.invalidate()
             timer = nil
             interval = 0
@@ -125,6 +159,10 @@ final class CreatureController {
         } else {
             view.show(frame, ceiling: frame.ceiling.map { $0 - target.minY })
             if !panel.isVisible { panel.orderFrontRegardless() }
+        }
+        if let until = bubbleUntil, Date() > until, !isSpeaking() { hush() }
+        if bubble.isShown, let screen = NSScreen.islandScreen {
+            if isOut { bubble.follow(head: CGRect(x: target.midX - 340 * scale, y: target.minY + 330 * scale, width: 680 * scale, height: 400 * scale), in: screen.visibleFrame) } else { hush() }
         }
         // Clicks go through the window except on the character itself.
         let pointer = panel.convertPoint(fromScreen: NSEvent.mouseLocation)

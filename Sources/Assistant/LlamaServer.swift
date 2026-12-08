@@ -255,7 +255,7 @@ public final class LocalModelProvider: ChatProvider {
                 do {
                     let endpoint = try await LlamaServer.shared.endpoint(for: file)
                     let request = try CloudRequests.openAIChat(baseURL: endpoint.baseURL, key: endpoint.key, model: name,
-                                                               history: turns, system: AssistantInstructions.base)
+                                                               history: turns, system: AssistantInstructions.base + " " + AssistantInstructions.now)
                     let full = try await CloudChatProvider.stream(request, service: .openAI, session: .shared) { text in
                         continuation.yield(text)
                     }

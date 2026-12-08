@@ -41,6 +41,12 @@ testers are signed with a free Apple Development certificate, so they are not no
   the answer aloud. It can read your Mac and take actions you approve one by one on a card.
 - Prompter: a teleprompter that scrolls at your speed or follows your voice.
 
+**The character** (off by default: Settings › Appearance › Let Chirkut out)
+- Chirkut comes out of the notch and lives on your screen. It types while your agents work, waves
+  when one needs you, cheers when one finishes, dances to your music, reads and naps.
+- Hold ⌃⌥V and tell it: "go sit on the left", "come here", "scroll down", "what's the weather",
+  "find the file invoice". Anything else it asks the assistant.
+
 **Notifications**
 - Message banners (off by default): WhatsApp, Messages and other notifications shown in the
   notch with Open, and Reply where the app offers it.
@@ -55,7 +61,7 @@ testers are signed with a free Apple Development certificate, so they are not no
 ## Privacy
 
 Nothing leaves your Mac unless a feature needs it and you turned it on. Lyrics send the song's
-title, artist and length to lrclib.net. Weather sends the city you type to open-meteo.com.
+title, artist and length to lrclib.net. Weather sends the city you type or ask about to open-meteo.com.
 Cloud chat sends your messages only to the provider whose key you added. There is no account,
 no tracking and no analytics. [THIRD_PARTY.md](THIRD_PARTY.md) lists every online service and
 what it is sent.

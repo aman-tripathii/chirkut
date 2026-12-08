@@ -19,6 +19,9 @@ public final class ChatStore {
     @ObservationIgnored private var replyID: UUID?
     /// The complete answer to a question asked by voice. Not called for stopped or failed replies.
     @ObservationIgnored public var onVoiceAnswer: ((String) -> Void)?
+    /// The reply to a spoken question as it is written, and its end (with the problem, if it failed).
+    @ObservationIgnored public var onVoiceProgress: ((String) -> Void)?
+    @ObservationIgnored public var onVoiceEnd: ((String?) -> Void)?
     /// Called when a new question, Stop or New chat makes an answer being read aloud out of date.
     @ObservationIgnored public var onInterrupt: (() -> Void)?
 
@@ -94,6 +97,7 @@ public final class ChatStore {
             do {
                 for try await text in stream {
                     self?.update(reply.id, text: text)
+                    if byVoice { self?.onVoiceProgress?(text) }
                 }
                 if byVoice, !Task.isCancelled, let self, let answer = self.messages.first(where: { $0.id == reply.id })?.text {
                     self.onVoiceAnswer?(answer)
@@ -103,7 +107,9 @@ public final class ChatStore {
             } catch {
                 self?.fail(reply.id, error)
             }
+            let current = self?.replyID == reply.id
             self?.finish(reply.id)
+            if byVoice, current { self?.onVoiceEnd?(self?.errorText) }
         }
     }
 

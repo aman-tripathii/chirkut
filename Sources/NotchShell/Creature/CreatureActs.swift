@@ -2,7 +2,7 @@ import CoreGraphics
 
 /// What the character can be doing.
 public enum CreatureAct: String, CaseIterable, Sendable {
-    case rest, stretch, scratch, impatient, needsYou, cheer, shock, giggle, hello, dance, listen, think, sit
+    case rest, stretch, scratch, impatient, needsYou, cheer, shock, giggle, hello, dance, listen, think, sit, talk
     case walk, work, read, sleep
     case hang, drop, climb, held, land, fly
 
@@ -111,6 +111,15 @@ extension CreatureAct {
             let nap = Self.seated.with([.leftX: -6, .leftY: -96, .rightX: -6, .rightY: -96, .upper: 1, .lower: 1])
             return [Beat(pose: Self.seated.with([.upper: 0.5]), seconds: 1), Beat(pose: Self.seated.with([.upper: 0.5, .yawn: 0.8, .nod: -6]), seconds: 1.1, mouth: .yawn)]
                 + (0..<10).map { i in Beat(pose: nap.with([.nod: i % 2 == 0 ? 12 : 8, .roll: 7, .squash: i % 2 == 0 ? 0.03 : -0.01]), seconds: 2) }
+        case .talk:
+            return (0..<5).map { _ in
+                let side = dice.chance(0.5), look: Pose = [.talk: 1, .lookX: pause(-0.3...0.3), .lookY: pause(-0.1...0.3), .roll: pause(-7...7), .nod: pause(-4...6)]
+                switch Int(pause(0...2.99)) {
+                case 0: return Beat(pose: look.with([.leftX: 104, .leftY: -24, .rightX: 104, .rightY: -24]), seconds: pause(0.7...1.3), left: .palm, right: .palm)
+                case 1: return Beat(pose: look.with(side ? [.rightX: 120, .rightY: 40] : [.leftX: 120, .leftY: 40]), seconds: pause(0.6...1.1), left: side ? .rest : .point, right: side ? .point : .rest)
+                default: return Beat(pose: look, seconds: pause(0.5...1))
+                }
+            }
         case .walk: return [Beat(pose: [.stride: 1], seconds: 1)]
         case .hang: return [Beat(pose: Self.hanging.with([.lean: 4, .roll: 4, .lookX: -0.5]), seconds: 0.8, left: .fist, right: .fist), Beat(pose: Self.hanging.with([.lean: -4, .roll: -4, .lookX: 0.5]), seconds: 0.8, left: .fist, right: .fist)]
         case .drop: return [Beat(pose: Self.hanging.with([.lookY: -0.9]), seconds: 0.35, left: .fist, right: .fist), Beat(pose: [.hip: 100, .squash: 0.14, .leftX: 120, .leftY: -10, .rightX: 120, .rightY: -10], seconds: 0.2, left: .wave, right: .wave), Beat(seconds: 0.5)]

@@ -114,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let systemStats = SystemStats()
     private let focusTimer = FocusTimer()
     private let todos = TodoStore()
-    private let weather = WeatherStore()
+    let weather = WeatherStore()
     private let homeEditor = HomeEditor()
     private let lyricsClient = LyricsClient(cacheFolder: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
         .appendingPathComponent("app.chirkut.Chirkut/lyrics"))
@@ -443,7 +443,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         providers.tools = ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
-            + UITools.all(log: undoLog)
+            + UITools.all(log: undoLog) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
             + BrowserTools.all(call: { [browserLink] method, params in try await browserLink.request(method, params: params) },
                                log: undoLog)
         do { try browserLink.start() } catch { NSLog("Chirkut: browser socket failed: \(error)") }
@@ -455,11 +455,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
         chatStore.use(providers.makeProvider())
-        chatStore.onVoiceAnswer = { [weak self] answer in
-            guard let self, self.voiceSettings.spokenReplies, self.attention.soundsEnabled, !self.quiet.isQuiet, !self.voice.isListening else { return }
-            self.spokenReply.speak(answer)
-        }
+        notch.characterIsSpeaking = { [spokenReply] in spokenReply.isSpeaking }
+        chatStore.onVoiceProgress = { [weak self] text in self?.characterThinks(text) }
+        chatStore.onVoiceEnd = { [weak self] problem in self?.characterAnswers(problem) }
+        chatStore.onVoiceAnswer = { [weak self] answer in self?.speak(answer) }
         chatStore.onInterrupt = { [spokenReply] in spokenReply.stop() }
+        // Development: CHIRKUT_SAY="go sit on the left|come here" acts as if these were spoken, 9 s apart.
+        if let lines = ProcessInfo.processInfo.environment["CHIRKUT_SAY"] {
+            Task { [weak self] in
+                for line in lines.split(separator: "|") {
+                    try? await Task.sleep(for: .seconds(9))
+                    self?.withCharacter = self?.notch.characterIsOut ?? false
+                    self?.notch.characterSay(String(line), doing: .listen, seconds: nil)
+                    try? await Task.sleep(for: .seconds(1.5))
+                    _ = await self?.runSpoken(String(line))
+                }
+            }
+        }
         // Every 2 s, and only for players that are already running (never launches one).
         // The players announce play, pause and track changes (boring.notch listens to the same
         // two notifications); the slow loop only catches seeks and anything missed.
@@ -575,12 +587,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var browserSettings = BrowserSettings(link: browserLink)
     /// What was already typed when listening began; speech is added after it.
     private var voiceBase = ""
+    /// The user is talking with the character on screen, not in the Chat tab.
+    var withCharacter = false
 
-    /// Opens Chat and starts hearing; the draft fills as the user speaks.
+    /// Opens Chat and starts hearing; the draft fills as the user speaks. With the character out,
+    /// it listens instead and the words show beside it.
     func startVoice() {
         guard !voice.isListening else { return }
         spokenReply.stop() // or the microphone would hear it
-        notch.open(tab: .chat)
+        withCharacter = notch.characterIsOut
+        if withCharacter { notch.characterSay("Listening…", doing: .listen, seconds: nil) } else { notch.open(tab: .chat) }
         voiceBase = chatStore.draft
         let base = voiceBase
         chatStore.notice(nil)
@@ -590,12 +606,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             do {
                 try await self.voice.start { [weak self] text in
-                    self?.chatStore.draft = VoiceTranscript.join(base, text)
+                    guard let self else { return }
+                    if self.withCharacter { self.notch.characterSay(text, doing: .listen, seconds: nil) } else { self.chatStore.draft = VoiceTranscript.join(base, text) }
                 }
                 if !self.voice.isListening { self.chatStore.isListening = false }
             } catch {
                 self.chatStore.isListening = false
-                self.chatStore.notice((error as? LocalizedError)?.errorDescription ?? "\(error)")
+                let problem = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+                self.chatStore.notice(problem)
+                if self.withCharacter { self.notch.characterSay(problem, doing: .shock, seconds: 8) }
             }
         }
     }
@@ -607,6 +626,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             let heard = await self.voice.stop()
             self.chatStore.isListening = false
+            if await self.runSpoken(heard) { return }
             guard !heard.isEmpty else { return }
             self.chatStore.draft = VoiceTranscript.join(self.voiceBase, heard)
             if send { self.chatStore.send(byVoice: true) }
@@ -617,6 +637,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quiet.hours.toggle(at: .now)
         if quiet.isQuiet { spokenReply.stop(); notch.dismissBanner() }
         notch.flash(quiet.isQuiet ? "Quiet for 1 hour" : "Quiet is off")
+    }
+
+    /// Reads an answer to a spoken question aloud, when that is on.
+    func speak(_ answer: String) {
+        guard voiceSettings.spokenReplies, attention.soundsEnabled, !quiet.isQuiet, !voice.isListening else { return }
+        spokenReply.speak(answer)
     }
 
     func toggleVoice() {

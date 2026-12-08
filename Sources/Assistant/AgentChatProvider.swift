@@ -9,7 +9,9 @@ extension AssistantInstructions {
     what is on this Mac; never guess file names, paths or window contents. Prefer \
     read_front_window; use read_screen_text only when it finds no text. You can also act: open \
     apps, links and files, copy text, create notes and reminders, run the user's Shortcuts, and \
-    undo your last action. Prefer those over clicking. When something can only be done inside an \
+    undo your last action. You can check the weather, scroll what is under the pointer, and move \
+    your own character on the screen with move_character when the user tells you to go somewhere \
+    or do something yourself. Prefer those over clicking. When something can only be done inside an \
     app's window, call ui_snapshot, then ui_click or ui_type with a ref from that snapshot (refs \
     expire at the next snapshot; take a new one after each change), or ui_press_keys for a \
     shortcut. For web pages in the user's browser, use browser_tabs, browser_read_page and \
@@ -121,6 +123,9 @@ public final class AgentChatProvider: ChatProvider {
         case "list_shortcuts": "Listing your shortcuts"
         case "run_shortcut": "Running the shortcut"
         case "undo_last_action": "Undoing"
+        case "weather": "Checking the weather"
+        case "scroll": "Scrolling"
+        case "move_character": "Moving"
         default: "Using \(tool)"
         }
     }

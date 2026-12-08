@@ -191,6 +191,21 @@ final class RecentFilesTool: AgentTool {
     }
 }
 
+/// Not inside a package, a build folder, the Library or a hidden folder.
+func isOwnFile(_ path: String) -> Bool {
+    !path.split(separator: "/").contains { $0.hasPrefix(".") || ["node_modules", "Library", "site-packages", "Pods", "DerivedData", "vendor"].contains($0) }
+}
+
+/// Files whose name has all the words, newest first: what "find the file ..." means when spoken.
+@MainActor
+public func filesNamed(_ words: String, limit: Int = 4) async -> [URL] {
+    let parts = words.split(separator: " ").map { NSPredicate(format: "kMDItemDisplayName CONTAINS[cd] %@", String($0)) }
+    guard let first = parts.first else { return [] }
+    // NSMetadataQuery throws an exception for an AND of one.
+    let found = await MetadataSearch.run(parts.count == 1 ? first : NSCompoundPredicate(andPredicateWithSubpredicates: parts), limit: 400)
+    return found.filter(isOwnFile).prefix(limit).map { URL(fileURLWithPath: $0) }
+}
+
 /// One Spotlight query in the user's home, answered when gathering finishes or after 5 s
 /// (a cold index can be slow; answer with what it has).
 @MainActor

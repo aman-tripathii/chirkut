@@ -137,6 +137,69 @@ struct CreatureBrainTests {
         }
     }
 
+    @Test("Told to sit on the left it runs there, sits and stays; freed, it goes on with its life", arguments: [1, 5, 9] as [UInt64])
+    func obeys(seed: UInt64) throws {
+        var brain = CreatureBrain(seed: seed)
+        _ = run(&brain, .idle, 8)
+        brain.obey(CreatureOrder(places: [.left], act: .sit), world(.idle))
+        _ = run(&brain, .idle, 20)
+        let frames = run(&brain, .idle, 200)
+        #expect(frames.allSatisfy { $0.feet.x == 60 && $0.act == .sit })
+        // Agents at work do not move it; one that needs you gets its attention, from there.
+        #expect(run(&brain, .working, 20).allSatisfy { $0.act == .sit })
+        #expect(run(&brain, .needsYou, 1).last?.act == .needsYou)
+        // The open island does not reach that far.
+        #expect(run(&brain, .idle, 5, covered: true).last?.opacity == 1)
+        brain.obey(CreatureOrder(free: true), world(.idle))
+        #expect(Set(run(&brain, .idle, 120).map(\.act)).count > 4)
+    }
+
+    @Test("Told to go to the bottom right it flies; told to go home it does, until called out")
+    func goesPlaces() {
+        var brain = CreatureBrain(seed: 4)
+        _ = run(&brain, .idle, 8)
+        brain.obey(CreatureOrder(places: [.bottom, .right], act: .sleep), world(.idle))
+        let last = run(&brain, .idle, 30).last
+        #expect(last?.feet == CGPoint(x: 1440, y: 80) && last?.act == .sleep)
+        brain.obey(CreatureOrder(hide: true), world(.idle))
+        #expect(run(&brain, .idle, 40).last?.opacity == 0)
+        #expect(run(&brain, .needsYou, 20).last?.opacity == 0)
+        brain.obey(CreatureOrder(hide: false), world(.idle))
+        #expect(run(&brain, .idle, 8).last?.opacity == 1)
+    }
+
+    @Test("In a conversation it stands still and listens, thinks or talks")
+    func converses() {
+        var brain = CreatureBrain(seed: 6)
+        _ = run(&brain, .working, 12)
+        for act in [CreatureAct.listen, .think, .talk] {
+            brain.attend(act)
+            #expect(run(&brain, .working, 10).dropFirst().allSatisfy { $0.act == act })
+        }
+        brain.attend(nil)
+        #expect(run(&brain, .working, 30).last?.act != .talk)
+    }
+
+    @Test("Spoken orders, in English and Hindi", arguments: [
+        ("Hey Chirkut, go sit on the left side.", .character(.init(places: [.left], act: .sit))),
+        ("Go and sit down on the right, please", .character(.init(places: [.right], act: .sit))),
+        ("chirkut come here", .character(.init(places: [.here]))), ("Come to me", .character(.init(places: [.here]))),
+        ("Go to the bottom left corner", .character(.init(places: [.bottom, .left]))), ("dance", .character(.init(act: .dance))),
+        ("Stop", .character(.init(act: .rest))), ("Go home", .character(.init(hide: true))), ("Come out!", .character(.init(hide: false))),
+        ("go play", .character(.init(free: true))), ("so jao", .character(.init(act: .sleep))), ("left mein jaake baith jao", .character(.init(places: [.left], act: .sit))),
+        ("बाएं तरफ जाकर बैठ जाओ", .character(.init(places: [.left], act: .sit))), ("चिरकुट इधर आओ", .character(.init(places: [.here]))),
+        ("Scroll down", .scroll(.down, little: false)), ("scroll up a little", .scroll(.up, little: true)), ("Scroll to the bottom.", .scroll(.bottom, little: false)), ("नीचे स्क्रॉल करो", .scroll(.down, little: false)),
+        ("What's the weather today?", .weather(city: nil)), ("How is the weather in New Delhi right now?", .weather(city: "New Delhi")), ("आज का मौसम कैसा है?", .weather(city: nil)),
+        ("Find the file invoice march", .findFile("invoice march")), ("find my resume pdf", .findFile("resume")),
+    ] as [(String, SpokenCommand)])
+    func spoken(heard: String, command: SpokenCommand) { #expect(SpokenCommand.parse(heard) == command) }
+
+    @Test("Everything else is left to the assistant", arguments: [
+        "", "Hey Chirkut", "left", "What is on my calendar today?", "Open the file on the left", "Read my email", "read it to me", "What is left to do?", "Stop the music",
+        "Write a note about the weather", "will the weather in Pune ruin my trip tomorrow", "work on the report", "Go to github.com", "Find a good restaurant", "play some music", "Go to sleep mode settings",
+    ])
+    func notOrders(heard: String) { #expect(SpokenCommand.parse(heard) == nil) }
+
     private var folder: URL { URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../design/character/puppet/parts").standardized }
 
     @Test("Every part of the artwork is there") @MainActor

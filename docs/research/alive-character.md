@@ -71,4 +71,13 @@ anew each time), CreatureBrain (what to do), CreaturePuppet (SpriteKit, warped s
 - The clip player froze the app once: AVAssetReader's copyNextSampleBuffer never returned on the
   main thread. The clips are gone from the app (they remain in git history and with the owner).
 - Look at every activity: `CHIRKUT_SHEET=/tmp/acts.png scripts/test.sh --filter CreatureBrainTests`.
-- Not yet: voice commands, lips that match words, a back view.
+- Not yet: lips that match words, a back view.
+
+## Talking with it (2026-12-08)
+
+With it out, holding ⌃⌥V talks with the character and not the Chat tab. SpokenCommand (English and
+Hindi) runs whole-sentence orders at once, without a model: go, sit, sleep, dance, come here, go
+home; scroll; the weather; find a file. Everything else goes to the assistant, and the answer shows
+in a paper bubble beside it. The assistant has the same abilities as tools (weather, scroll,
+move_character). Try it without a microphone: CHIRKUT_SAY="go sit on the left|come here".
+Next: a wake word, email, website clicks.
