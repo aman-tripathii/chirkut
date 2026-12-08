@@ -85,3 +85,18 @@ final class OwnSettingTool: AgentTool {
         catch let problem as IslandAppearance.SettingProblem { throw ToolFailure(problem.text) }
     }
 }
+
+/// Pauses, plays and skips what is playing. No approval card: the user asked, and one word undoes it.
+@MainActor
+final class MusicTool: AgentTool {
+    let spec = ToolSpec(name: "music_control", description: "Controls the music or video that is playing on this Mac: pause (also for stop), play (also for resume), next, previous.",
+                        parameters: [ToolParameter("action", .string, "pause, play, next or previous")])
+    private let control: (SpokenCommand.Music) -> String
+    init(control: @escaping (SpokenCommand.Music) -> String) { self.control = control }
+
+    func run(_ arguments: [String: Any]) async throws -> String {
+        let word = (arguments["action"] as? String ?? "").lowercased()
+        guard let order = SpokenCommand.Music(rawValue: ["stop": "pause", "resume": "play", "skip": "next", "back": "previous"][word] ?? word) else { throw ToolFailure("Use pause, play, next or previous.") }
+        return control(order)
+    }
+}

@@ -35,7 +35,17 @@ func expand(_ path: String) -> URL {
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
-guard args.count >= 2, ["hooks", "models"].contains(args[0]) else { usage() }
+guard args.count >= 2, ["hooks", "models", "pick-tools"].contains(args[0]) else { usage() }
+
+// Development (scripts/brain-test.py): prompts on stdin, one per line; the picked tool names out, as JSON lines.
+if args.count >= 2, args[0] == "pick-tools" {
+    let names = args[1].split(separator: ",").map(String.init)
+    while let line = readLine() {
+        let picked = ToolPicker.pick(for: line, from: names)
+        print(String(decoding: try! JSONSerialization.data(withJSONObject: picked), as: UTF8.self))
+    }
+    exit(0)
+}
 
 if args[0] == "models" {
     let store = ModelStore()

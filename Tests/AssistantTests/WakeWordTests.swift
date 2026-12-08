@@ -29,6 +29,15 @@ struct WakeWordTests {
         #expect(WakeMatcher.guesses(in: "please go sit on the left").isEmpty && WakeMatcher.guesses(in: "hey Jaha").isEmpty)
     }
 
+    @Test("Its own answer coming back through the microphone is no question")
+    func echo() {
+        #expect(WakeMatcher.isEcho("music stopped", of: "Music stopped."))
+        #expect(WakeMatcher.isEcho("music stop", of: "Music stopped."))
+        #expect(WakeMatcher.isEcho("it is sunny and 31 degrees", of: "It is sunny and 31 degrees in Pune. Rain is likely tomorrow."))
+        #expect(!WakeMatcher.isEcho("and what about tomorrow", of: "It is sunny and 31 degrees in Pune."))
+        #expect(!WakeMatcher.isEcho("open YouTube", of: "") && !WakeMatcher.isEcho("", of: "Hello"))
+    }
+
     @Test("The gate opens for a voice, pauses after it, and stays shut in a quiet or steadily noisy room")
     func gate() {
         var gate = SpeechGate()

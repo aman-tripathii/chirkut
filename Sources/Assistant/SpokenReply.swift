@@ -14,6 +14,8 @@ public final class SpokenReply {
     /// What of the answer being written has been given to the voice already.
     private var said = ""
     private var isWriting = false
+    /// The answer last read out, to tell its echo from the user.
+    public private(set) var lastSpoken = ""
     private var voice: AVSpeechSynthesisVoice?
     /// The whole answer has been read out (not called when it was stopped).
     public var onFinished: (() -> Void)?
@@ -33,6 +35,7 @@ public final class SpokenReply {
     public func hear(_ answer: String, isComplete: Bool) {
         let text = Self.speakable(answer)
         isWriting = !isComplete
+        lastSpoken = text
         if let next = Self.next(in: text, after: said, isComplete: isComplete) {
             // One voice for the whole answer, chosen once there is enough to tell the language.
             if voice == nil, isComplete || text.count > 40 { voice = Self.voice(for: text) }

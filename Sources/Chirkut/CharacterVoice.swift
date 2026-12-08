@@ -56,6 +56,11 @@ extension AppDelegate {
                 speak("You have \(mail.count) unread.")
                 notch.characterSay(mail.words, doing: .talk, seconds: 14)
             } catch { tell(error) }
+        case .music(let order):
+            let result = controlMusic(order)
+            // Not aloud: it would talk over the song, or into the quiet it just made.
+            notch.characterSay(result, doing: nil, seconds: 2.5)
+            heyChirkut.answered(result)
         case .status:
             let status = ownStatus()
             speak(status.split(separator: "\n").prefix(3).joined(separator: " "))

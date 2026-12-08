@@ -46,6 +46,28 @@ CASES = [
     ("kal mera calendar mein kya hai", {"calendar_events"}),
     ("YouTube kholo", {"open_url", "open_app"}),
     ("mujhe 6 baje yaad dilana ki dawai leni hai", {"create_reminder"}),
+    ("pause for a second, what's on the calendar this week", {"calendar_events"}),
+    ("add milk to my notes", {"create_note"}),
+    ("how hot is it outside", {"weather"}),
+    ("search for the invoice pdf", {"spotlight_search"}),
+    ("read what's on this window", {"read_front_window", "read_screen_text", "ui_snapshot"}),
+    ("launch Spotify", {"open_app"}),
+    ("scroll up a little", {"scroll"}),
+    ("go home", {"move_character"}),
+    ("set a reminder for tomorrow morning to pay rent", {"create_reminder"}),
+    ("any approvals waiting for me", {"chirkut_status"}),
+    ("make the text bigger", {"chirkut_setting"}),
+    ("stop reading answers aloud", {"chirkut_setting"}),
+    ("Notes app kholo", {"open_app"}),
+    ("aaj baarish hogi kya", {"weather"}),
+    ("meri screen par kya hai", {"read_front_window", "front_app", "read_screen_text", "ui_snapshot"}),
+    ("आज मेरी कोई मीटिंग है क्या", {"calendar_events"}),
+    ("thoda neeche scroll karo", {"scroll"}),
+    ("good morning", {None}),
+    ("who wrote the Ramayana", {None}),
+    ("what is 15 percent of 240", {None}),
+    ("explain what an API is in one line", {None}),
+    ("tum kaise ho", {None}),
     ("hello, how are you", {None}),
     ("what is the capital of France", {None}),
     ("tell me a short joke", {None}),
@@ -59,9 +81,19 @@ def free_port():
         return s.getsockname()[1]
 
 
+def picked_tools(cli, tools, prompts):
+    """The few tools the app would offer for each prompt (chirkut-cli pick-tools)."""
+    names = ",".join(tool["function"]["name"] for tool in tools)
+    out = subprocess.run([cli, "pick-tools", names], input="\n".join(prompts) + "\n", capture_output=True, text=True).stdout
+    by_name = {tool["function"]["name"]: tool for tool in tools}
+    return [[by_name[name] for name in json.loads(line)] for line in out.splitlines()]
+
+
 def ask(port, system, tools, prompt):
     body = {"model": "m", "stream": True, "max_tokens": 200, "temperature": 0,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}], "tools": tools}
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+    if tools:
+        body["tools"] = tools
     request = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions", json.dumps(body).encode(),
                                      {"Content-Type": "application/json", "Authorization": "Bearer test"})
     start, first, name, arguments, text, tokens = time.time(), None, None, "", "", 0
@@ -93,7 +125,18 @@ def memory(pid):
 
 def main():
     parts = json.load(open(sys.argv[1]))
+    # --pick <chirkut-cli>: offer each order only the tools the app's picker chooses, as the app does for local models.
+    cli = None
+    if "--pick" in sys.argv:
+        at = sys.argv.index("--pick")
+        cli = sys.argv[at + 1]
+        del sys.argv[at:at + 2]
     server, models = sys.argv[2], sys.argv[3:]
+    parts.setdefault("plain", "You are Chirkut, a helpful assistant that lives in the Mac's notch. Answer concisely and directly.")
+    offered = picked_tools(cli, parts["tools"], [prompt for prompt, _ in CASES]) if cli else [parts["tools"]] * len(CASES)
+    if cli:
+        missing = [prompt for (prompt, good), tools in zip(CASES, offered) if None not in good and not good & {t["function"]["name"] for t in tools}]
+        print(f"picker: {sum(len(t) for t in offered) / len(offered):.1f} tools offered on average; right tool not offered for {len(missing)}: {missing}")
     names = {tool["function"]["name"] for tool in parts["tools"]}
     for model in models:
         port, began = free_port(), time.time()
@@ -113,8 +156,8 @@ def main():
             load = time.time() - began
             ask(port, parts["system"], parts["tools"], "hi")  # warm the prompt cache, as the app's second question would be
             right, firsts, speeds, wrong = 0, [], [], []
-            for prompt, good in CASES:
-                name, arguments, text, first, total, tokens = ask(port, parts["system"], parts["tools"], prompt)
+            for (prompt, good), tools in zip(CASES, offered):
+                name, arguments, text, first, total, tokens = ask(port, parts["system"] if tools else parts["plain"], tools, prompt)
                 valid = name is None or name in names
                 if name is not None:
                     try:

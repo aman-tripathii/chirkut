@@ -28,6 +28,7 @@ Licences below come from each LICENSE file where marked, otherwise CLAUDE.md's r
 | [jackson-storm/dynamicnotch](https://github.com/jackson-storm/dynamicnotch) | Notch animations and layout | GPL-3.0 (LICENSE read) |
 | [Laxman824/OpenNotch](https://github.com/Laxman824/OpenNotch) | Voice, Mac control (AX + OCR) for Phases 3 and 4 | MIT (LICENSE read) |
 | [mediar-ai/fazm](https://github.com/mediar-ai/fazm) | Mac control and assistant ideas | No LICENSE file (README says MIT): treat as unlicensed, ideas only |
+| [bolna-ai/bolna](https://github.com/bolna-ai/bolna) | How a voice agent is wired: listening, model, voice and interruptions over one stream. Built for phone calls on cloud services, in Python, so nothing runs on the Mac | MIT (per GitHub, read 2026-12-08): ideas, and code with a provenance header |
 
 ## The assistant and Mac agent (Phases 2 to 4; owner's pick 2026-12-02, Mirai first)
 

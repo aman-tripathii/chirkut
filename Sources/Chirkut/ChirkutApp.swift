@@ -444,7 +444,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         providers.tools = ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
             + UITools.all(log: undoLog) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
-            + [OwnStatusTool(status: { [weak self] in self?.ownStatus() ?? "" }), OwnSettingTool(set: { [weak self] name, value in try self?.setOwn(name, to: value) ?? "" })]
+            + [OwnStatusTool(status: { [weak self] in self?.ownStatus() ?? "" }), OwnSettingTool(set: { [weak self] name, value in try self?.setOwn(name, to: value) ?? "" }),
+               MusicTool(control: { [weak self] order in self?.controlMusic(order) ?? "" })]
             + BrowserTools.all(call: { [browserLink] method, params in try await browserLink.request(method, params: params) },
                                log: undoLog)
         // Development: CHIRKUT_DUMP_TOOLS=<file> writes what a model is sent, for scripts/brain-test.py.
@@ -462,7 +463,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         chatStore.use(providers.makeProvider())
         notch.characterIsSpeaking = { [spokenReply] in spokenReply.isSpeaking }
         chatStore.onVoiceProgress = { [weak self] text in self?.characterThinks(text); self?.speak(text, isComplete: false) }
-        spokenReply.onFinished = { [weak self] in self?.heyChirkut.answered() }
+        spokenReply.onFinished = { [weak self, spokenReply] in self?.heyChirkut.answered(spokenReply.lastSpoken) }
         chatStore.onVoiceEnd = { [weak self, spokenReply] problem in spokenReply.close(); self?.characterAnswers(problem) }
         chatStore.onVoiceAnswer = { [weak self] answer in self?.speak(answer) }
         chatStore.onInterrupt = { [spokenReply] in spokenReply.stop() }
@@ -653,7 +654,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Reads an answer to a spoken question aloud, when that is on.
     func speak(_ answer: String, isComplete: Bool = true) {
         // Not aloud: the follow-up window still opens.
-        guard voiceSettings.spokenReplies, attention.soundsEnabled, !quiet.isQuiet, !voice.isListening else { if isComplete { heyChirkut.answered() }; return }
+        guard voiceSettings.spokenReplies, attention.soundsEnabled, !quiet.isQuiet, !voice.isListening else { if isComplete { heyChirkut.answered(answer) }; return }
         spokenReply.hear(answer, isComplete: isComplete)
     }
 
@@ -820,6 +821,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 shuffle: track.shuffle
             )
         })
+    }
+
+    /// Does what was asked of the music and says what really happened.
+    func controlMusic(_ order: SpokenCommand.Music) -> String {
+        guard let track = nowPlaying else { return "Nothing is playing that I can control." }
+        switch order {
+        case .pause:
+            guard track.isPlaying else { return "It is already paused." }
+            media.send(.playPause, for: track)
+        case .play:
+            guard !track.isPlaying else { return "It is already playing." }
+            media.send(.playPause, for: track)
+        case .next: media.send(.next, for: track)
+        case .previous: media.send(.previous, for: track)
+        }
+        refreshMedia()
+        return ["pause": "Paused.", "play": "Playing.", "next": "Next one.", "previous": "Going back one."][order.rawValue] ?? "Done."
     }
 
     private func handleMedia(_ action: IslandMedia.Action) {

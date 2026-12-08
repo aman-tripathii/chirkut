@@ -1,0 +1,71 @@
+import Foundation
+
+// A small on-device model picks the right tool from four and the wrong one from thirty
+// (docs/research/on-device-voice-agent-stack.md; measured here too). So a local brain is sent only
+// the tools a request could need, chosen by plain word matching: no model, no wait.
+public enum ToolPicker {
+    /// Most tools sent for one request.
+    public static let limit = 8
+
+    /// Tools that only make sense together.
+    static let groups: [[String]] = [
+        ["ui_snapshot", "ui_click", "ui_type", "ui_press_keys"],
+        ["browser_tabs", "browser_snapshot", "browser_read_page", "browser_click", "browser_type"],
+        ["open_app", "open_url"],
+        ["list_shortcuts", "run_shortcut"],
+    ]
+
+    /// Words that point at a tool, in English, Hinglish and Hindi. Latin words match whole words
+    /// (a trailing * also matches longer ones); others match anywhere.
+    static let hints: [String: [String]] = [
+        "weather": ["weather", "temperature", "rain*", "forecast", "humid*", "sunny", "hot", "cold", "outside", "umbrella", "mausam", "baarish", "barish", "garmi", "thand", "मौसम", "बारिश", "तापमान"],
+        "calendar_events": ["calendar", "meeting*", "schedule*", "event*", "appointment*", "free at", "am i free", "busy", "कैलेंडर", "मीटिंग"],
+        "create_reminder": ["remind*", "yaad dila*", "yaad kara*", "याद दिला", "रिमाइंड"],
+        "create_note": ["note", "notes", "jot", "write down", "likh lo", "नोट"],
+        "open_app": ["open", "launch", "start", "kholo", "khol do", "chalu", "खोलो", "खोल"],
+        "open_url": ["open", "go to", "website", "site", "link", "url", "youtube", "google", "github", "kholo", "खोलो", ".com", ".in", ".org"],
+        "open_file": ["open the file", "open my file", "open file", "open the folder", "open folder", "open the document"],
+        "spotlight_search": ["find", "search for", "look for", "where is", "where's", "file", "files", "folder", "document*", "pdf", "resume", "dhundo", "dhoondo", "ढूंढ", "फ़ाइल"],
+        "recent_files": ["recent*", "worked on", "last opened", "file", "files"],
+        "read_clipboard": ["clipboard", "copied", "did i copy", "paste"],
+        "copy_to_clipboard": ["clipboard", "copy"],
+        "current_time": ["time", "date", "what day", "baje", "samay", "tareekh", "समय", "तारीख", "बजे"],
+        "front_app": ["which app", "what app", "app am i", "front app", "this app"],
+        "read_front_window": ["screen", "window", "this page", "this article", "this email", "this document", "summari*", "what does it say", "what does this say", "read this", "explain this", "स्क्रीन"],
+        "read_screen_text": ["screen", "स्क्रीन"],
+        "ui_snapshot": ["click", "press", "button", "type", "fill", "menu", "select", "checkbox", "tick", "dabao", "दबाओ", "क्लिक"],
+        "browser_tabs": ["browser", "tab", "tabs", "chrome", "safari", "arc", "this page", "web page", "webpage", "this site", "this website", "summari*"],
+        "scroll": ["scroll", "page down", "page up", "स्क्रॉल"],
+        "move_character": ["go sit", "sit", "come here", "come out", "go home", "go away", "go play", "go to the left", "go to the right", "left side", "right side", "dance", "sleep", "jump", "wave", "hide", "idhar aao", "nacho", "baith*", "so jao", "इधर आओ", "नाचो", "बैठ"],
+        "list_shortcuts": ["shortcut*"],
+        "music_control": ["music", "song*", "track", "playback", "pause", "resume", "skip", "next song", "gaana", "gana", "gaane", "गाना", "गाने"],
+        "undo_last_action": ["undo", "revert", "take that back", "wapas karo", "वापस"],
+        "chirkut_status": ["agent", "agents", "claude", "codex", "status", "progress", "approval*", "waiting for me", "is it done", "done yet", "finished yet", "एजेंट"],
+        "chirkut_setting": ["yourself", "your size", "your colo*", "bigger", "smaller", "lyrics", "quiet", "theme", "accent", "colo*r", "setting*", "read aloud", "reading aloud", "aloud", "out loud", "sounds", "tab labels", "meters", "stop listening"],
+    ]
+
+    /// The names of the tools worth sending for this request, best match first. Empty for small
+    /// talk and plain questions: the model then answers by itself.
+    /// - Parameter earlier: what the request before this one was sent, so "and tomorrow?" still works.
+    public static func pick(for prompt: String, from names: [String], earlier: [String] = []) -> [String] {
+        let text = " " + prompt.lowercased().replacingOccurrences(of: #"[^\p{L}\p{M}\p{N}.]+"#, with: " ", options: .regularExpression) + " "
+        var scores: [String: Int] = [:]
+        for name in names {
+            // A tool this table does not know is found by the words of its own name.
+            let words = hints[name] ?? name.split(separator: "_").filter { $0.count > 3 }.map(String.init)
+            scores[name] = words.reduce(0) { $0 + (matches(word: $1, in: text) ? 1 : 0) }
+        }
+        var picked = names.filter { scores[$0, default: 0] > 0 }.sorted { scores[$0, default: 0] > scores[$1, default: 0] }
+        for name in picked { for group in groups where group.contains(name) { for mate in group where names.contains(mate) && !picked.contains(mate) { picked.append(mate) } } }
+        // A short follow-up names nothing itself.
+        if picked.isEmpty, text.split(separator: " ").count <= 6 { picked = earlier.filter(names.contains) }
+        return Array(picked.prefix(limit))
+    }
+
+    static func matches(word: String, in text: String) -> Bool {
+        guard word.unicodeScalars.allSatisfy({ $0.isASCII }) else { return text.contains(word) }
+        if word.hasPrefix(".") { return text.contains(word + " ") }
+        let core = NSRegularExpression.escapedPattern(for: word.replacingOccurrences(of: "*", with: "\u{1}")).replacingOccurrences(of: "\u{1}", with: "[a-z]*")
+        return text.range(of: "(?<![a-z0-9])\(core)(?![a-z0-9])", options: .regularExpression) != nil
+    }
+}

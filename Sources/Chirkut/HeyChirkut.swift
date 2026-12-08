@@ -46,6 +46,11 @@ final class HeyChirkut {
     /// Seconds after an answer in which the next thing said needs no name.
     static let followUp = 8.0
     @ObservationIgnored private var isFollowUp = false
+    /// What Chirkut said last, and how many follow-ups in a row came without its name. Its own
+    /// voice once came back as the next question, 21 times (2026-12-08).
+    @ObservationIgnored private var lastSaid = ""
+    @ObservationIgnored private var nameless = 0
+    static let namelessLimit = 2
 
     /// The voice key is held.
     @ObservationIgnored var isPaused = false { didSet { if isPaused != oldValue { refresh() } } }
@@ -152,13 +157,18 @@ final class HeyChirkut {
         }
         switch event {
         case .heard(let text):
-            if let order = matcher.command(in: text) { answer(); waiting?.cancel(); waiting = nil; onHearing?(order) } else if waiting != nil, !isFollowUp || text.split(separator: " ").count > 1 { onHearing?(text.trimmingCharacters(in: .whitespaces)) }
+            if let order = matcher.command(in: text) { answer(); waiting?.cancel(); waiting = nil; onHearing?(order) } else if waiting != nil, !isFollowUp || text.split(separator: " ").count > 1 && !WakeMatcher.isEcho(text, of: lastSaid) { onHearing?(text.trimmingCharacters(in: .whitespaces)) }
         case .pause(let said):
             let called = matcher.command(in: said) ?? WakeMatcher.guesses(in: said).first { if case .character? = SpokenCommand.parse($0) { true } else { false } }
             if called != nil { answer() }
             hasAnswered = false
             if called == "" { return wait() }
             guard let order = called ?? (waiting != nil ? said.trimmingCharacters(in: .whitespaces) : nil) else { return }
+            if called == nil, isFollowUp {
+                // Its own answer through the speakers is no question.
+                guard !WakeMatcher.isEcho(order, of: lastSaid) else { return }
+                nameless += 1
+            } else { nameless = 0 }
             waiting?.cancel()
             waiting = nil
             isFollowUp = false
@@ -167,15 +177,19 @@ final class HeyChirkut {
     }
 
     /// The answer has been given: for a few seconds the next thing said is taken as said to it.
-    func answered() {
-        guard isEnabled, listener.isRunning, lesson == nil else { return }
-        // Its own last words are still in the microphone.
-        listener.forget()
-        isFollowUp = true
+    func answered(_ said: String = "") {
+        lastSaid = said
+        // After a few follow-ups without the name, it wants the name again.
+        guard isEnabled, listener.isRunning, lesson == nil, nameless < Self.namelessLimit else { nameless = 0; return }
         waiting?.cancel()
+        isFollowUp = true
         waiting = Task { [weak self] in
+            // Its own last words are still in the air and in the recogniser.
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, let self else { return }
+            self.listener.forget()
             try? await Task.sleep(for: .seconds(Self.followUp))
-            if !Task.isCancelled { self?.giveUp() }
+            if !Task.isCancelled { self.giveUp() }
         }
     }
 

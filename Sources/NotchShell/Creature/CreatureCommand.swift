@@ -31,6 +31,8 @@ public enum SpokenCommand: Equatable, Sendable {
     case email
     /// What the coding agents are doing.
     case status
+    public enum Music: String, Equatable, Sendable { case pause, play, next, previous }
+    case music(Music)
 
     /// With the key held, "Hey Chirkut" is often heard as other words ("Hey, chocolate. Go sit on
     /// the left"), so a sentence that is no order is tried again without its greeting.
@@ -52,7 +54,7 @@ public enum SpokenCommand: Equatable, Sendable {
         text = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         text = text.replacingOccurrences(of: #"^((please|can you|could you|will you|just) )+|( please| for me| now)+$"#, with: "", options: .regularExpression)
         guard !text.isEmpty else { return nil }
-        return scroll(text) ?? weather(text) ?? file(text) ?? email(text) ?? status(text) ?? order(text).map(SpokenCommand.character) ?? web(text)
+        return scroll(text) ?? weather(text) ?? file(text) ?? email(text) ?? status(text) ?? music(text) ?? order(text).map(SpokenCommand.character) ?? web(text)
     }
 
     private static func match(_ pattern: String, _ text: String) -> [String]? {
@@ -90,6 +92,16 @@ public enum SpokenCommand: Equatable, Sendable {
         for pattern in [verb + #" (?:the |my |a )?"# + kind + #" (?:called |named |for )?(.{2,60})"#, verb + #" (?:the |my |a )?(.{2,60}?) "# + kind] {
             if let m = match(pattern, text), !["this", "that", "a", "the", "my", "for"].contains(m[1]) { return .findFile(m[1]) }
         }
+        return nil
+    }
+
+    private static func music(_ text: String) -> SpokenCommand? {
+        let song = "(?:music|song|songs|track|audio|video|playback|gaana|gana|gaane|गाना|गाने|म्यूज़िक|म्यूजिक)", the = "(?: the| this| my| that)?"
+        if match("(?:stop|pause|halt|mute)\(the) \(song)(?: playing)?", text) != nil || match("\(song) (?:stop|pause|off|band|roko|rok do|band karo|band kar do|बंद करो|बंद कर दो|रोको)", text) != nil
+            || match("(?:gaana |gana |गाना )?(?:band karo|band kar do|roko|बंद करो|रोको)", text) != nil && text.range(of: song, options: .regularExpression) != nil { return .music(.pause) }
+        if match("(?:play|resume|start|continue|unpause)\(the) \(song)(?: again)?", text) != nil || match("\(song) (?:play|resume|on|chalao|chala do|chalu karo|चलाओ|चला दो)", text) != nil { return .music(.play) }
+        if match("(?:next|skip)(?:\(the) \(song))?", text) != nil || match("(?:play |go to )?(?:the )?next \(song)", text) != nil || match("(?:agla|अगला) \(song)(?: chalao| lagao| चलाओ)?", text) != nil { return .music(.next) }
+        if match("(?:play |go to )?(?:the )?(?:previous|last) \(song)", text) != nil || match("(?:go )?back(?: one)? \(song)", text) != nil || match("(?:pichla|pichhla|पिछला) \(song)(?: chalao| lagao| चलाओ)?", text) != nil { return .music(.previous) }
         return nil
     }
 

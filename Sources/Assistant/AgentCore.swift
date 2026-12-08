@@ -153,7 +153,9 @@ public final class AgentRunner {
     public func reset() { messages = [] }
 
     /// Runs one request to completion. Returns the final answer text.
-    public func send(_ prompt: String, system: String, onEvent: @escaping (AgentEvent) -> Void) async throws -> String {
+    /// - Parameter only: the tools offered for this request (by name); nil offers all of them.
+    public func send(_ prompt: String, system: String, only: [String]? = nil, onEvent: @escaping (AgentEvent) -> Void) async throws -> String {
+        let specs = only.map { names in names.compactMap { name in self.specs.first { $0.name == name } } } ?? self.specs
         messages = Self.repaired(messages)
         messages.append(.user(prompt))
         var answer = ""

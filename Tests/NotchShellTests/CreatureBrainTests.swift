@@ -199,7 +199,7 @@ struct CreatureBrainTests {
     func spoken(heard: String, command: SpokenCommand) { #expect(SpokenCommand.parse(heard) == command) }
 
     @Test("Everything else is left to the assistant", arguments: [
-        "", "Hey Chirkut", "left", "What is on my calendar today?", "Open the file on the left", "read it to me", "What is left to do?", "Stop the music",
+        "", "Hey Chirkut", "left", "What is on my calendar today?", "Open the file on the left", "read it to me", "What is left to do?",
         "Write a note about the weather", "will the weather in Pune ruin my trip tomorrow", "work on the report", "click on this", "hey don't scroll down", "Reply to the email from Suraj", "send an email to Mohit", "Find a good restaurant", "play some music", "Go to sleep mode settings",
     ])
     func notOrders(heard: String) { #expect(SpokenCommand.parse(heard) == nil) }
@@ -259,4 +259,11 @@ struct CreatureBrainTests {
 
     @Test("Other questions with similar words are not", arguments: ["what is the status of my order on Amazon", "is dinner done", "what is the weather"])
     func notStatus(heard: String) { #expect(SpokenCommand.parse(heard) != .status) }
+
+    @Test("Music orders", arguments: [("stop the music", SpokenCommand.Music.pause), ("pause the song", .pause), ("music band karo", .pause), ("Hey Chirkut, stop music", .pause), ("गाना बंद करो", .pause),
+                                      ("play the music", .play), ("resume music", .play), ("next song", .next), ("skip", .next), ("previous track", .previous)])
+    func music(heard: String, order: SpokenCommand.Music) { #expect(SpokenCommand.parse(heard) == .music(order)) }
+
+    @Test("Not music orders", arguments: ["play Coldplay on YouTube", "stop", "the music stopped", "music stopped"])
+    func notMusic(heard: String) { if case .music = SpokenCommand.parse(heard) { Issue.record("\(heard)") } }
 }

@@ -42,6 +42,15 @@ public struct WakeMatcher: Equatable, Sendable {
         return [2, 3].filter { words.count > $0 }.map { words.dropFirst($0).joined(separator: " ") }
     }
 
+    /// True when what was heard is Chirkut's own answer coming back through the microphone: most
+    /// of its words are words it just said ("music stopped" after "Music stopped.").
+    public static func isEcho(_ heard: String, of spoken: String) -> Bool {
+        func stems(_ text: String) -> [String] { plain(text).split(separator: " ").map { String($0.prefix(4)) } }
+        let words = stems(heard), said = Set(stems(spoken))
+        guard !words.isEmpty, !said.isEmpty else { return false }
+        return Double(words.filter(said.contains).count) / Double(words.count) >= 0.6
+    }
+
     /// A taught phrase, or nil when it is too short or too ordinary to wake on.
     public static func teachable(_ heard: String) -> String? {
         let text = plain(heard), words = text.split(separator: " ")

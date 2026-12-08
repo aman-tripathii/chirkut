@@ -11,7 +11,7 @@ extension AssistantInstructions {
     apps, links and files, copy text, create notes and reminders, run the user's Shortcuts, and \
     undo your last action. You can check the weather, scroll what is under the pointer, and move \
     your own character on the screen with move_character when the user tells you to go somewhere \
-    or do something yourself. chirkut_status tells what the user's coding agents are doing and what \
+    or do something yourself. music_control pauses, plays and skips what is playing. chirkut_status tells what the user's coding agents are doing and what \
     waits for them; chirkut_setting changes your own app's settings (your size, colours, lyrics, \
     quiet, reading aloud). Prefer those over clicking. When something can only be done inside an \
     app's window, call ui_snapshot, then ui_click or ui_type with a ref from that snapshot (refs \
@@ -36,6 +36,8 @@ public final class AgentChatProvider: ChatProvider {
     /// Asked before every action (the island's approval card).
     public var approve: ActionApprover?
     private var backendKey: ObjectIdentifier?
+    /// What the last request was offered, for short follow-ups.
+    private var offered: [String] = []
 
     public init(id: String, displayName: String, isOnDevice: Bool, tools: [AgentTool],
                 status: @escaping () -> ProviderStatus, backend: @escaping () async throws -> AgentBackend) {
@@ -51,6 +53,7 @@ public final class AgentChatProvider: ChatProvider {
 
     public func reset() {
         restored = []
+        offered = []
         runner?.reset()
     }
 
@@ -85,7 +88,15 @@ public final class AgentChatProvider: ChatProvider {
                         let head = steps.joined(separator: "\n")
                         continuation.yield(head.isEmpty ? text : text.isEmpty ? head : head + "\n\n" + text)
                     }
-                    _ = try await runner.send(prompt, system: AssistantInstructions.agent) { event in
+                    // A small local model chooses well among a few tools and badly among thirty.
+                    var only: [String]?
+                    if self.isOnDevice {
+                        let names = ToolPicker.pick(for: prompt, from: self.tools.map(\.spec.name), earlier: self.offered)
+                        self.offered = names
+                        only = names
+                    }
+                    // With nothing to offer, the prompt must not describe tools, or the model makes calls up.
+                    _ = try await runner.send(prompt, system: only?.isEmpty == true ? AssistantInstructions.base : AssistantInstructions.agent, only: only) { event in
                         switch event {
                         case .text(let turnText):
                             text = turnText
