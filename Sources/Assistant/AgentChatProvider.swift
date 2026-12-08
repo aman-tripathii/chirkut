@@ -99,7 +99,7 @@ public final class AgentChatProvider: ChatProvider {
                         only = names
                     }
                     // With nothing to offer, the prompt must not describe tools, or the model makes calls up.
-                    _ = try await runner.send(prompt, system: only?.isEmpty == true ? AssistantInstructions.base : AssistantInstructions.agent, only: only) { event in
+                    _ = try await runner.send(prompt, system: (only?.isEmpty == true ? AssistantInstructions.base : AssistantInstructions.agent) + AssistantInstructions.aboutUser, only: only, window: self.isOnDevice ? 14_000 : nil) { event in
                         switch event {
                         case .text(let turnText):
                             text = turnText
@@ -123,6 +123,11 @@ public final class AgentChatProvider: ChatProvider {
     static func label(_ tool: String) -> String {
         switch tool {
         case "front_app": "Checking which app is in front"
+        case "remember": "Remembering that"
+        case "forget": "Forgetting that"
+        case "chirkut_status": "Checking your agents"
+        case "chirkut_setting": "Changing my settings"
+        case "music_control": "Controlling the music"
         case "read_front_window": "Reading the front window"
         case "read_screen_text": "Reading the screen"
         case "read_clipboard": "Reading the clipboard"

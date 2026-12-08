@@ -22,6 +22,8 @@ public final class ChatStore {
     /// The reply to a spoken question as it is written, and its end (with the problem, if it failed).
     @ObservationIgnored public var onVoiceProgress: ((String) -> Void)?
     @ObservationIgnored public var onVoiceEnd: ((String?) -> Void)?
+    /// Every question, typed or spoken.
+    @ObservationIgnored public var onAsked: ((String) -> Void)?
     /// Called when a new question, Stop or New chat makes an answer being read aloud out of date.
     @ObservationIgnored public var onInterrupt: (() -> Void)?
 
@@ -87,11 +89,13 @@ public final class ChatStore {
         draft = ""
         errorText = nil
         messages.append(ChatMessage(role: .user, text: prompt))
+        onAsked?(prompt)
         let reply = ChatMessage(role: .assistant, text: "")
         messages.append(reply)
         isResponding = true
         replyID = reply.id
 
+        AssistantInstructions.isSpoken = byVoice
         let stream = provider.reply(to: prompt)
         replyTask = Task { [weak self] in
             do {

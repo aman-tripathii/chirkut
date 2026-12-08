@@ -145,7 +145,7 @@ struct VoiceSection: View {
     @ViewBuilder private var heyChirkut: some View {
         Toggle("Listen for \u{201C}Hey Chirkut\u{201D}", isOn: Binding(get: { hey.isEnabled }, set: { hey.isEnabled = $0 }))
             .accessibilityIdentifier("settings-hey-chirkut")
-        Text("Keeps your Mac's microphone on, so macOS shows its orange dot. Everything is heard on this Mac, nothing is saved, and it stops while the screen is locked.")
+        Text("Keeps your Mac's microphone on, so macOS shows its orange dot. Everything is heard on this Mac, no sound is saved, and it stops while the screen is locked. Say the name once: the conversation stays open until you say \u{201C}bye\u{201D} or are quiet for half a minute (you hear a soft tink).")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         HStack {
             if let lesson = hey.lesson {

@@ -16,6 +16,9 @@ public final class SpokenReply {
     /// What of the answer being written has been given to the voice already.
     private var said = ""
     private var isWriting = false
+    /// Sentences given to the voice and not yet read out. Counted here: when the last one ends, the
+    /// synthesizer still says it is speaking, and nothing follows.
+    private var waiting: Set<ObjectIdentifier> = []
     /// The answer last read out, to tell its echo from the user.
     public private(set) var lastSpoken = ""
     private var voice: AVSpeechSynthesisVoice?
@@ -24,7 +27,7 @@ public final class SpokenReply {
 
     public init() {
         synthesizer.delegate = ear
-        ear.onEnd = { [weak self] in Task { @MainActor in self?.ended() } }
+        ear.onEnd = { [weak self] utterance in Task { @MainActor in self?.ended(utterance) } }
     }
 
     public func speak(_ answer: String) {
@@ -44,9 +47,10 @@ public final class SpokenReply {
             let utterance = AVSpeechUtterance(string: next)
             utterance.voice = voice ?? Self.voice(for: text)
             said = Self.joined(said, next, in: text)
+            waiting.insert(ObjectIdentifier(utterance))
             synthesizer.speak(utterance)
         }
-        if isComplete { said = ""; voice = nil; if !synthesizer.isSpeaking { onFinished?() } }
+        if isComplete { said = ""; voice = nil; if waiting.isEmpty { onFinished?() } }
     }
 
     /// The complete sentences of `text` not yet said; all the rest once it is complete. Nil when
@@ -69,23 +73,26 @@ public final class SpokenReply {
         return String(text[..<range.upperBound])
     }
 
-    public var isSpeaking: Bool { synthesizer.isSpeaking || isWriting && !said.isEmpty }
+    public var isSpeaking: Bool { !waiting.isEmpty || isWriting && !said.isEmpty }
 
     public func stop() {
         said = ""; voice = nil; isWriting = false
+        waiting = []
         synthesizer.stopSpeaking(at: .immediate)
     }
 
     /// The answer will not grow any more (it failed, for one).
     public func close() { isWriting = false }
 
-    private func ended() {
-        if !synthesizer.isSpeaking, !isWriting { onFinished?() }
+    private func ended(_ utterance: ObjectIdentifier) {
+        // Not one of these: it was stopped, or a sample from Settings.
+        guard waiting.remove(utterance) != nil else { return }
+        if waiting.isEmpty, !isWriting { onFinished?() }
     }
 
     private final class Ear: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
-        var onEnd: (@Sendable () -> Void)?
-        func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { onEnd?() }
+        var onEnd: (@Sendable (ObjectIdentifier) -> Void)?
+        func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { onEnd?(ObjectIdentifier(utterance)) }
     }
 
     /// The answer without what only makes sense on screen: tool steps, code blocks, Markdown marks

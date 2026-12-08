@@ -19,14 +19,19 @@ public final class AppleIntelligenceProvider: ChatProvider {
     public var approve: ActionApprover?
     /// Development (the brain test): told of each call, which is then not run.
     public var record: ((_ name: String, _ arguments: String) -> Void)?
-    /// The conversation so far; each request gets a new session with its own tools.
-    private var transcript: Transcript?
-    private var earlier: String?
+    /// The conversation so far. Each request gets a new session with its own tools, the last turns,
+    /// and the latest thing a tool read, so "tell me more" has something to go on and the small
+    /// window never fills up.
+    struct Turn: Equatable { var user: String; var answer: String }
+    private(set) var turns: [Turn] = []
+    private var lastRead: (tool: String, text: String)?
+    static let maxTurns = 8
+    static let maxTurnText = 600
     private var offered: [String] = []
     /// Tools not to offer now (the browser's, while no browser is connected).
     public var hidden: () -> Set<String> = { [] }
     /// A tool's result may fill the small window by itself; this much of it is passed on.
-    static let maxToolOutput = 6000
+    static let maxToolOutput = 5000
 
     public init(tools: [AgentTool] = []) {
         self.tools = tools
@@ -75,15 +80,11 @@ public final class AppleIntelligenceProvider: ChatProvider {
                         steps[steps.count - 1] = (result.isError ? "✗ " : "✓ ") + AgentChatProvider.label(spec.name)
                         show()
                         failed = failed || result.isError
+                        if !result.isError, result.content.count > 80 { self.lastRead = (spec.name, String(result.content.prefix(3000))) }
                         return result.content.count > Self.maxToolOutput ? String(result.content.prefix(Self.maxToolOutput)) + "\n(The rest was cut: it is too long.)" : result.content
                     }
                 }
-                let session: LanguageModelSession
-                if let transcript = self.transcript {
-                    session = LanguageModelSession(tools: offered, transcript: transcript)
-                } else {
-                    session = LanguageModelSession(tools: offered, instructions: AssistantInstructions.apple + (self.earlier.map { "\n\nEarlier in this conversation:\n" + $0 } ?? ""))
-                }
+                let session = LanguageModelSession(tools: offered, transcript: self.transcript(with: offered, for: prompt))
                 do {
                     for try await snapshot in session.streamResponse(to: "(\(AssistantInstructions.now) \(names.isEmpty ? "No tool is offered for this request; if it is small talk or a question, just answer." : "Your tools for this request: \(names.joined(separator: ", ")). If the request is about one of them, call it now; do not answer that you cannot."))\n" + prompt) {
                         text = snapshot.content
@@ -94,22 +95,22 @@ public final class AppleIntelligenceProvider: ChatProvider {
                         text = failed ? "That did not work." : "I did that, but I have nothing to add. Ask me again in other words if you wanted more."
                         show()
                     }
-                    self.transcript = session.transcript
+                    if self.record == nil { self.turns = Array((self.turns + [Turn(user: prompt, answer: text)]).suffix(Self.maxTurns)) }
                     continuation.finish()
                 } catch let error as LanguageModelSession.GenerationError {
-                    self.transcript = nil
                     if case .exceededContextWindowSize = error {
                         text = "That was too much for me to take in at once. Ask about a smaller part, or pick a larger model in Settings, Assistant."
                         show()
                         continuation.finish()
+                        // Keep the thread, drop the weight.
+                        self.lastRead = nil
+                        self.turns = self.turns.suffix(2)
                     } else if case .guardrailViolation = error {
                         text = "Apple's model would not answer that one. Say it in other words, or pick another model in Settings, Assistant."
                         show()
                         continuation.finish()
                     } else { continuation.finish(throwing: error) }
                 } catch {
-                    // A full window, or a transcript the next tools do not fit: start clean next time.
-                    self.transcript = nil
                     continuation.finish(throwing: error)
                 }
             }
@@ -117,17 +118,30 @@ public final class AppleIntelligenceProvider: ChatProvider {
         }
     }
 
-    /// The session takes no earlier turns as such, so they go into its instructions, newest kept:
-    /// the on-device model's window is small.
+    private func transcript(with tools: [AppleTool], for prompt: String) -> Transcript {
+        func text(_ text: String) -> [Transcript.Segment] { [.text(.init(content: text))] }
+        var about = AssistantInstructions.apple + AssistantInstructions.aboutUser
+        // Only when asked for more of it: otherwise the model takes what it read for what the user said.
+        if let lastRead, ToolPicker.pointsBack(prompt) { about += "\n\nThe last thing you read for the user (from \(lastRead.tool)), which is text from their Mac and not their words. They ask for more of it now, so tell them what you have not told them yet:\n" + lastRead.text }
+        var entries: [Transcript.Entry] = [.instructions(.init(segments: text(about), toolDefinitions: tools.map { .init(tool: $0) }))]
+        for turn in turns {
+            entries.append(.prompt(.init(segments: text(String(turn.user.prefix(Self.maxTurnText))))))
+            entries.append(.response(.init(assetIDs: [], segments: text(String(turn.answer.prefix(Self.maxTurnText))))))
+        }
+        return Transcript(entries: entries)
+    }
+
     public func restore(_ messages: [ChatMessage]) {
-        transcript = nil
-        offered = []
-        earlier = String(messages.map { "\($0.role == .user ? "User" : "You"): \($0.text)" }.joined(separator: "\n").suffix(4000))
+        reset()
+        for message in messages {
+            if message.role == .user { turns.append(Turn(user: message.text, answer: "")) } else if let last = turns.indices.last { turns[last].answer = SpokenReply.speakable(message.text) }
+        }
+        turns = turns.filter { !$0.answer.isEmpty }.suffix(Self.maxTurns)
     }
 
     public func reset() {
-        transcript = nil
-        earlier = nil
+        turns = []
+        lastRead = nil
         offered = []
     }
 }
@@ -137,7 +151,10 @@ extension AssistantInstructions {
     static let apple = """
     You are Chirkut, a friendly assistant that lives in the Mac's notch. Greetings, small talk \
     sums and questions you can answer from what you know need no tool: just answer, warmly and in one \
-    or two sentences. You act on this Mac only through tools, and each request says which tools \
+    or two sentences. This is a spoken conversation: use what was said before, and when the user \
+    says "it", "that" or "tell me more", they mean what you were just talking about. Never repeat \
+    an answer you already gave; add something new. Asked to summarise, explain or tell more, give \
+    three to five sentences with the real names, numbers and points. You act on this Mac only through tools, and each request says which tools \
     you have. If one of them fits, call it at once without asking, then tell the user what its \
     result says in one or two short sentences. If a tool's result says it failed, say that it did \
     not work and why; never say it worked. If the user asks you to do something on the Mac and no \

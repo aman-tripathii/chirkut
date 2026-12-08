@@ -125,7 +125,7 @@ private struct SettingsWindowView: View {
         case .welcome: OnboardingView(app: app)
         case .general: GeneralPane(app: app)
         case .agents: AgentsPane(app: app)
-        case .assistant: ProvidersPane(settings: app.providers, voice: app.voiceSettings, hey: app.heyChirkut, browser: app.browserSettings, chat: app.chatStore)
+        case .assistant: ProvidersPane(settings: app.providers, voice: app.voiceSettings, hey: app.heyChirkut, browser: app.browserSettings, chat: app.chatStore, memory: app.memory)
         case .models: ModelsPane(settings: app.providers)
         case .calendar: CalendarPane(store: app.calendar)
         case .island: IslandPane(notch: app.notch)

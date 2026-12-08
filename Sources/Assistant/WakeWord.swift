@@ -45,10 +45,33 @@ public struct WakeMatcher: Equatable, Sendable {
     /// True when what was heard is Chirkut's own answer coming back through the microphone: most
     /// of its words are words it just said ("music stopped" after "Music stopped.").
     public static func isEcho(_ heard: String, of spoken: String) -> Bool {
-        func stems(_ text: String) -> [String] { plain(text).split(separator: " ").map { String($0.prefix(4)) } }
-        let words = stems(heard), said = Set(stems(spoken))
+        // Little words are in every sentence: "and what is the capital of Japan" is no echo of "The capital of France is Paris, and…".
+        let little: Set<String> = ["the", "a", "an", "of", "is", "are", "was", "it", "its", "it's", "and", "to", "in", "on", "at", "for", "what", "which", "you", "your", "i", "me", "my", "that", "this", "do", "can", "with"]
+        func stems(_ text: String) -> [String] {
+            let all = plain(text).split(separator: " ").map(String.init), main = all.filter { !little.contains($0) }
+            return (main.isEmpty ? all : main).map { String($0.prefix(4)) }
+        }
+        let words = stems(heard), said = Set(plain(spoken).split(separator: " ").map { String($0.prefix(4)) })
         guard !words.isEmpty, !said.isEmpty else { return false }
         return Double(words.filter(said.contains).count) / Double(words.count) >= 0.6
+    }
+
+    /// Stops on "the", "my" or "and": there is no order yet, so it must not be guessed at.
+    public static func isHalf(_ heard: String) -> Bool {
+        ["the", "a", "an", "my", "your", "and", "or", "aur", "mera", "meri", "और", "मेरा", "मेरी"].contains(plain(heard).split(separator: " ").last.map(String.init) ?? "")
+    }
+
+    /// True when the sentence stops on a word that needs another ("scroll up to the"): the speaker
+    /// is thinking, not finished.
+    public static func isUnfinished(_ heard: String) -> Bool {
+        let open: Set<String> = ["the", "a", "an", "to", "of", "and", "or", "but", "my", "your", "with", "for", "from", "in", "on", "at", "is", "are", "if", "because", "about", "like", "um", "uh",
+                                 "aur", "ki", "ka", "ke", "ko", "se", "mein", "par", "lekin", "kyunki", "और", "कि", "का", "की", "के", "को", "से", "में", "पर", "लेकिन"]
+        let words = plain(heard).split(separator: " ").map(String.init)
+        // "what is that for" and "turn it on" are complete; a question or a verb earlier tells.
+        guard words.count > 1, let last = words.last, open.contains(last) else { return false }
+        if ["on", "in"].contains(last), words.contains(where: ["turn", "switch", "log", "sign", "zoom", "what", "which", "put", "chalu"].contains) { return false }
+        if ["for", "about", "like", "from", "with", "to", "at"].contains(last), ["what", "who", "where", "which", "whom"].contains(words[0]) { return false }
+        return true
     }
 
     /// A taught phrase, or nil when it is too short or too ordinary to wake on.
@@ -104,6 +127,9 @@ public final class WakeListener {
     public var onLevel: (@MainActor (Float) -> Void)?
 
     private var microphone: WakeMicrophone?
+    private var clean: CleanMicrophone?
+    /// What Chirkut or the music plays is taken out of what is heard (or cannot be heard: headphones).
+    public private(set) var isEchoFree = false
     private var analyzer: SpeechAnalyzer?
     private var ear: WakeEar?
     private var results: Task<Void, Never>?
@@ -199,6 +225,31 @@ public final class WakeListener {
         }
     }
 
+    /// During a conversation the speakers are cancelled out of the microphone, so it hears the user
+    /// over its own voice and over music. Not all the time: macOS turns other sound down a little
+    /// while this runs. With headphones there is nothing to cancel.
+    public func cancelEcho(_ on: Bool) {
+        guard on else {
+            clean?.stop()
+            clean = nil
+            microphone?.isMuted = false
+            isEchoFree = false
+            return
+        }
+        // Development: CHIRKUT_NO_ECHO_CANCEL=1, so a test voice on the speakers can stand in for the user.
+        guard isRunning, clean == nil, let ear, ProcessInfo.processInfo.environment["CHIRKUT_NO_ECHO_CANCEL"] == nil else { return }
+        guard CleanMicrophone.isOnSpeakers else { isEchoFree = true; return }
+        let mine = turn
+        let microphone = CleanMicrophone(ear: ear) { [weak self] works in
+            Task { @MainActor in
+                guard let self, self.turn == mine, self.clean != nil else { return }
+                if works { self.microphone?.isMuted = true; self.isEchoFree = true } else { self.cancelEcho(false) }
+            }
+        }
+        clean = microphone
+        microphone.start()
+    }
+
     /// Drops what was heard so far (Chirkut's own voice, for one).
     public func forget() {
         still?.cancel()
@@ -226,6 +277,7 @@ public final class WakeListener {
         still = nil
         given = 0
         done = 0
+        cancelEcho(false)
         microphone?.stop()
         microphone = nil
         ear?.finish()
@@ -248,6 +300,10 @@ final class WakeMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDelega
     private let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
     private var samples: [Float] = []
     private var observers: [NSObjectProtocol] = []
+    private let mute = NSLock()
+    private var muted = false
+    /// Keeps running but passes nothing on, while the echo-cancelling one listens.
+    var isMuted: Bool { get { mute.withLock { muted } } set { mute.withLock { muted = newValue } } }
 
     init(ear: WakeEar, onLost: @escaping @Sendable () -> Void) throws {
         self.ear = ear
@@ -274,6 +330,7 @@ final class WakeMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDelega
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard !isMuted else { samples = []; return }
         try? sampleBuffer.withAudioBufferList { list, _ in
             for buffer in list { samples += UnsafeBufferPointer<Float>(buffer) }
         }
@@ -288,6 +345,72 @@ final class WakeMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDelega
     }
 }
 
+/// The microphone through macOS's voice processing, which removes what the speakers play (any
+/// app's sound). Measured on the owner's M5, 2026-12-08: a voice on the speakers fell from 0.0097 to
+/// 0.0033, the level of the quiet room, after the first moment.
+final class CleanMicrophone: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "app.chirkut.clean-microphone")
+    private let ear: WakeEar
+    private let onReady: @Sendable (Bool) -> Void
+    private var engine: AVAudioEngine?
+    private var observer: NSObjectProtocol?
+
+    init(ear: WakeEar, onReady: @escaping @Sendable (Bool) -> Void) { self.ear = ear; self.onReady = onReady }
+
+    /// Sound comes out of the Mac's speakers and its own microphone is the input. With a Bluetooth
+    /// headset as input, voice processing would turn its music to phone quality.
+    static var isOnSpeakers: Bool { isBuiltIn(kAudioHardwarePropertyDefaultOutputDevice) && isBuiltIn(kAudioHardwarePropertyDefaultInputDevice) }
+
+    private static func isBuiltIn(_ selector: AudioObjectPropertySelector) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var device = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr else { return false }
+        address.mSelector = kAudioDevicePropertyTransportType
+        var transport: UInt32 = 0
+        size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &transport) == noErr && transport == kAudioDeviceTransportTypeBuiltIn
+    }
+
+    func start() {
+        queue.async { [self] in
+            let engine = AVAudioEngine(), input = engine.inputNode
+            do {
+                try input.setVoiceProcessingEnabled(true)
+                input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
+                let format = input.outputFormat(forBus: 0)
+                guard format.channelCount > 0, let mono = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 1) else { return onReady(false) }
+                input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate * SpeechGate.chunk), format: format, block: tap(mono))
+                engine.prepare()
+                try engine.start()
+            } catch { return onReady(false) }
+            self.engine = engine
+            // Headphones plugged in, for one: back to the plain microphone.
+            observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [onReady] _ in onReady(false) }
+            onReady(true)
+        }
+    }
+
+    /// The cleaned voice is the first channel.
+    private func tap(_ mono: AVAudioFormat) -> AVAudioNodeTapBlock {
+        { @Sendable [ear] buffer, _ in
+            guard let source = buffer.floatChannelData?[0], let one = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength) else { return }
+            one.frameLength = buffer.frameLength
+            one.floatChannelData![0].update(from: source, count: Int(buffer.frameLength))
+            ear.hear(one)
+        }
+    }
+
+    func stop() {
+        queue.async { [self] in
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+            engine?.inputNode.removeTap(onBus: 0)
+            engine?.stop()
+            engine = nil
+        }
+    }
+}
+
 /// Microphone buffers to the analyzer's format, through the gate. Runs on the microphone's queue.
 final class WakeEar: @unchecked Sendable {
     private let output: AVAudioFormat
@@ -297,6 +420,8 @@ final class WakeEar: @unchecked Sendable {
     private var gate = SpeechGate()
     private var before: [AVAudioPCMBuffer] = []
     private var given = 0.0
+    /// Two microphones overlap for a moment when one takes over.
+    private let lock = NSLock()
 
     init(output: AVAudioFormat, continuation: AsyncStream<AnalyzerInput>.Continuation, onSound: @escaping @Sendable (Float, Bool, Double) -> Void) {
         self.output = output; self.continuation = continuation; self.onSound = onSound
@@ -305,6 +430,8 @@ final class WakeEar: @unchecked Sendable {
     func finish() { continuation.finish() }
 
     func hear(_ buffer: AVAudioPCMBuffer) {
+        lock.lock()
+        defer { lock.unlock() }
         guard let sound = convert(buffer), sound.frameLength > 0 else { return }
         let level = Self.level(sound), event = gate.hear(level, seconds: Double(sound.frameLength) / output.sampleRate)
         if gate.isOpen || event == .pause {

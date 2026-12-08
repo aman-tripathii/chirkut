@@ -43,44 +43,73 @@ final class FrontAppTool: AgentTool {
 @MainActor
 final class WindowTextTool: AgentTool {
     let spec = ToolSpec(name: "read_front_window",
-                        description: "Reads the visible text of the front app's window (labels, fields, content) through Accessibility. Prefer this over read_screen_text.")
+                        description: "Reads what is visible in the front app's window: the page, document, chat or code on screen. Use for: what is on my screen, summarise this, tell me more about this.")
 
-    static let maxDepth = 24, maxChildren = 60, maxNodes = 4000
+    static let maxDepth = 60, maxChildren = 300, maxNodes = 9000
+    /// Less than this from a window means its content was not given out (Chrome gives only its tabs).
+    static let enough = 250
 
     func run(_ arguments: [String: Any]) async throws -> String {
         guard AXIsProcessTrusted() else {
-            throw ToolFailure("Chirkut needs Accessibility access to read windows: System Settings, Privacy & Security, Accessibility, then turn on Chirkut. Until then, read_screen_text can read the window's pixels.")
+            throw ToolFailure("Chirkut needs Accessibility access to read windows: System Settings, Privacy & Security, Accessibility, then turn on Chirkut.")
         }
         guard let front = TargetApp.current else { throw ToolFailure("No app is in front.") }
         let app = AXUIElementCreateApplication(front.processIdentifier)
         AXUIElementSetMessagingTimeout(app, 1.0)
-        var window: CFTypeRef?
-        if AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &window) != .success {
-            AXUIElementCopyAttributeValue(app, kAXMainWindowAttribute as CFString, &window)
+        let name = front.localizedName ?? "the app"
+        var (title, text) = Self.read(app)
+        if text.count < Self.enough, AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .success {
+            // Electron apps (editors, chats) build their text only when asked, in about two seconds.
+            for _ in 0..<5 where text.count < Self.enough {
+                try await Task.sleep(for: .milliseconds(600))
+                (title, text) = Self.read(app)
+            }
         }
-        guard let window, CFGetTypeID(window) == AXUIElementGetTypeID() else {
-            throw ToolFailure("\(front.localizedName ?? "The app") has no readable window.")
+        if text.count < Self.enough {
+            if CGPreflightScreenCaptureAccess(), let seen = try? await ScreenTextTool().run([:]), seen.count > text.count { return "Window \u{201C}\(title)\u{201D} of \(name). " + seen }
+            CGRequestScreenCaptureAccess()
+            throw ToolFailure("\(name) (window: \(title)) does not give out its content, only its title. To read it, Chirkut needs Screen Recording: System Settings, Privacy & Security, Screen & System Audio Recording, turn on Chirkut, then ask again.")
         }
-        var lines: [String] = []
-        var budget = Self.maxNodes
-        Self.walk(window as! AXUIElement, depth: 0, budget: &budget, into: &lines)
-        let text = Self.dedupe(lines).joined(separator: "\n")
-        return "Window of \(front.localizedName ?? "app"):\n" + (text.isEmpty ? "(no text exposed)" : text)
+        return "Visible in \(name), window \u{201C}\(title)\u{201D}:\n" + text
     }
 
-    static func walk(_ element: AXUIElement, depth: Int, budget: inout Int, into lines: inout [String]) {
+    private static func read(_ app: AXUIElement) -> (title: String, text: String) {
+        var found: CFTypeRef?
+        if AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &found) != .success { AXUIElementCopyAttributeValue(app, kAXMainWindowAttribute as CFString, &found) }
+        guard let found, CFGetTypeID(found) == AXUIElementGetTypeID() else { return ("", "") }
+        let window = found as! AXUIElement
+        var lines: [String] = [], budget = maxNodes
+        walk(window, in: frame(window), depth: 0, budget: &budget, into: &lines)
+        return (string(window, kAXTitleAttribute) ?? "", dedupe(lines).joined(separator: "\n"))
+    }
+
+    static func frame(_ element: AXUIElement) -> CGRect? {
+        var value: CFTypeRef?
+        var rect = CGRect.zero
+        guard AXUIElementCopyAttributeValue(element, "AXFrame" as CFString, &value) == .success, let value, CFGetTypeID(value) == AXValueGetTypeID(), AXValueGetValue(value as! AXValue, .cgRect, &rect) else { return nil }
+        return rect
+    }
+
+    /// Text only, and only where it can be seen: no toolbars, tab strips or menus, nothing scrolled away.
+    static func walk(_ element: AXUIElement, in window: CGRect?, depth: Int, budget: inout Int, into lines: inout [String]) {
         guard depth <= maxDepth, budget > 0 else { return }
         budget -= 1
-        if string(element, kAXRoleAttribute) == "AXSecureTextField" { return }   // never read passwords
-        for attribute in [kAXTitleAttribute, kAXValueAttribute, kAXDescriptionAttribute] {
-            if let text = string(element, attribute)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
-                lines.append(String(text.prefix(2000)))
+        let role = string(element, kAXRoleAttribute) ?? ""
+        if string(element, kAXSubroleAttribute) == "AXSecureTextField" || role == "AXSecureTextField" { return }   // never read passwords
+        if ["AXToolbar", "AXTabGroup", "AXMenuBar", "AXMenu", "AXScrollBar", "AXRadioButton", "AXMenuButton"].contains(role), depth > 0 {
+            // A tab view's content sits beside its tabs: skip only the tab buttons of a small strip.
+            if role != "AXTabGroup" || (frame(element)?.height ?? 0) < 80 { return }
+        }
+        if ["AXStaticText", "AXTextArea", "AXTextField", "AXHeading", "AXCell"].contains(role) || role == "AXButton" && depth > 0 {
+            let text = (string(element, kAXValueAttribute) ?? string(element, role == "AXButton" ? kAXTitleAttribute : kAXDescriptionAttribute) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty, role != "AXButton" || text.count > 12, let window, let place = frame(element), place.intersects(window), place.height > 1 {
+                lines.append(String(text.prefix(3000)))
+                if role == "AXTextArea" || role == "AXTextField" { return }
             }
         }
         var children: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children) == .success,
-              let list = children as? [AXUIElement] else { return }
-        for child in list.prefix(maxChildren) { walk(child, depth: depth + 1, budget: &budget, into: &lines) }
+        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children) == .success, let list = children as? [AXUIElement] else { return }
+        for child in list.prefix(maxChildren) { walk(child, in: window, depth: depth + 1, budget: &budget, into: &lines) }
     }
 
     static func string(_ element: AXUIElement, _ attribute: String) -> String? {

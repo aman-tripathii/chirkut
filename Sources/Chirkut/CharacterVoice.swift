@@ -60,7 +60,6 @@ extension AppDelegate {
             let result = controlMusic(order)
             // Not aloud: it would talk over the song, or into the quiet it just made.
             notch.characterSay(result, doing: nil, seconds: 2.5)
-            heyChirkut.answered(result)
         case .status:
             let status = ownStatus()
             speak(status.split(separator: "\n").prefix(3).joined(separator: " "))
@@ -118,12 +117,17 @@ extension AppDelegate {
             guard let self else { return }
             self.withCharacter = self.notch.characterIsOut
             // "Hey Chirkut, stop": only that.
-            if order.range(of: #"^(please )?(stop|stop it|stop talking|quiet|be quiet|shut up|enough|cancel|never ?mind|chup|bas|ruk|ruko|रुको|बस|चुप)( please)?$"#, options: [.regularExpression, .caseInsensitive]) != nil {
+            if HeyChirkut.isStop(order) {
                 self.hushAnswer()
+                self.heyChirkut.answered()
                 return self.notch.characterHush()
             }
             Task {
-                if await self.runSpoken(order) { return }
+                if await self.runSpoken(order) {
+                    // Done without the assistant: listen for the next thing. (Its answers say so themselves.)
+                    if !self.chatStore.isResponding, !self.notch.characterIsSpeaking() { self.heyChirkut.answered() }
+                    return
+                }
                 self.notch.open(tab: .chat)
                 self.chatStore.draft = VoiceTranscript.join(self.chatStore.draft, order)
                 self.chatStore.send(byVoice: true)

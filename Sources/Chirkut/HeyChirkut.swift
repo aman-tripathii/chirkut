@@ -43,16 +43,23 @@ final class HeyChirkut {
     /// Chirkut is answering (thinking or talking): its name stops it, anything else is its own voice.
     @ObservationIgnored var isAnswering: () -> Bool = { false }
     @ObservationIgnored var onInterrupt: (() -> Void)?
-    /// Seconds after an answer in which the next thing said needs no name.
-    static let followUp = 8.0
-    @ObservationIgnored private var isFollowUp = false
-    /// What Chirkut said last, and how many follow-ups in a row came without its name. Its own
-    /// voice once came back as the next question, 21 times (2026-12-08).
+    /// Once called, it stays in the conversation: after every answer it listens again without its
+    /// name, until this many seconds of silence, a goodbye, or the screen locks.
+    static let silence = 30.0
+    private(set) var isTalking = false
+    /// What Chirkut said last, to tell its own voice from the user.
     @ObservationIgnored private var lastSaid = ""
-    @ObservationIgnored private var nameless = 0
-    static let namelessLimit = 2
-    /// False while a song plays: its words would be taken for the user's.
-    @ObservationIgnored var canFollowUp: () -> Bool = { true }
+    @ObservationIgnored var saying: () -> String = { "" }
+    /// Sentences taken without its name that were all the same: its own voice going round, as it
+    /// once did 21 times (2026-12-08).
+    @ObservationIgnored private var repeats = 0
+    @ObservationIgnored private var lastOrder = ""
+    static let repeatLimit = 3
+    /// The start of a sentence that stopped on "the" or "and".
+    @ObservationIgnored private var begun = ""
+    @ObservationIgnored private var holding: Task<Void, Never>?
+    /// False while a song plays that the microphone cannot leave out: its words would be taken for the user's.
+    @ObservationIgnored var isQuietAround: () -> Bool = { true }
 
     /// The voice key is held.
     @ObservationIgnored var isPaused = false { didSet { if isPaused != oldValue { refresh() } } }
@@ -143,7 +150,16 @@ final class HeyChirkut {
 
     // MARK: Hearing
 
+    /// Development: CHIRKUT_TALK_LOG=<file> writes what the conversation does, for tests with a computer voice.
+    private static let logFile = ProcessInfo.processInfo.environment["CHIRKUT_TALK_LOG"]
+    private func log(_ text: @autoclosure () -> String) {
+        guard let path = Self.logFile else { return }
+        let line = "\(Date().formatted(date: .omitted, time: .standard)) \(text())\n"
+        if let file = FileHandle(forWritingAtPath: path) { file.seekToEndOfFile(); file.write(Data(line.utf8)); try? file.close() } else { try? line.write(toFile: path, atomically: true, encoding: .utf8) }
+    }
+
     private func hear(_ event: WakeListener.Event) {
+        log("\(event) answering=\(isAnswering()) open=\(waiting != nil) talking=\(isTalking) clean=\(listener.isEchoFree) quiet=\(isQuietAround())")
         guard !isDeaf() else { return }
         if isWatched {
             let text = switch event { case .heard(let text), .pause(let text): text.trimmingCharacters(in: .whitespaces) }
@@ -153,48 +169,128 @@ final class HeyChirkut {
         let matcher = WakeMatcher(learned: learned)
         if isAnswering() {
             let text = switch event { case .heard(let text), .pause(let text): text }
-            guard matcher.command(in: text) != nil else { return }
-            answer()
+            guard matcher.command(in: text) != nil || isInterruption(text) else { return }
+            if matcher.command(in: text) != nil { answer() }
             onInterrupt?()
+            keepOpen()
         }
         switch event {
         case .heard(let text):
-            if let order = matcher.command(in: text) { answer(); waiting?.cancel(); waiting = nil; onHearing?(order) } else if waiting != nil, !isFollowUp || text.split(separator: " ").count > 1 && !WakeMatcher.isEcho(text, of: lastSaid) { onHearing?(text.trimmingCharacters(in: .whitespaces)) }
+            if let order = matcher.command(in: text) {
+                answer()
+                keepOpen()
+                onHearing?(order)
+            } else if waiting != nil, !begun.isEmpty || !isNoise(text) {
+                holding?.cancel()
+                keepOpen()
+                onHearing?(VoiceTranscript.join(begun, text))
+            }
         case .pause(let said):
             let called = matcher.command(in: said) ?? WakeMatcher.guesses(in: said).first { if case .character? = SpokenCommand.parse($0) { true } else { false } }
-            if called != nil { answer() }
+            if called != nil { answer(); repeats = 0; begun = "" }
             hasAnswered = false
             if called == "" { return wait() }
-            guard let order = called ?? (waiting != nil ? said.trimmingCharacters(in: .whitespaces) : nil) else { return }
-            if called == nil, isFollowUp {
-                // Its own answer through the speakers is no question.
-                // One stray word ("of", "he") is noise, not a question.
-                guard !WakeMatcher.isEcho(order, of: lastSaid), order.split(separator: " ").count >= 2 else { return }
-                nameless += 1
-            } else { nameless = 0 }
-            waiting?.cancel()
-            waiting = nil
-            isFollowUp = false
-            onOrder?(order)
+            if called == nil { guard waiting != nil, !isNoise(said) || !begun.isEmpty else { return } }
+            take(VoiceTranscript.join(begun, called ?? said), wasCalled: called != nil)
         }
     }
 
-    /// The answer has been given: for a few seconds the next thing said is taken as said to it.
+    /// The user talking over the answer. Only when its own voice cannot be what is heard.
+    private func isInterruption(_ text: String) -> Bool {
+        guard isTalking, listener.isEchoFree, !WakeMatcher.isEcho(text, of: saying()) else { return false }
+        return Self.isStop(text) || text.split(separator: " ").count >= 3
+    }
+
+    /// Its own answer through the speakers, or a stray word ("of", "he").
+    private func isNoise(_ text: String) -> Bool {
+        if WakeMatcher.isEcho(text, of: lastSaid), !(listener.isEchoFree && text.split(separator: " ").count > 3) { return true }
+        if isTalking, !listener.isEchoFree, !isQuietAround() { return true }
+        return text.split(separator: " ").count < 2 && !Self.isStop(text) && !Self.isGoodbye(text) && !["yes", "no", "yeah", "haan", "nahi", "why", "next", "skip", "हाँ", "नहीं"].contains(text.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)))
+    }
+
+    /// A whole sentence: acted on, or held for its end when it stops on "the".
+    private func take(_ order: String, wasCalled: Bool) {
+        holding?.cancel()
+        if begun.isEmpty, WakeMatcher.isUnfinished(order) {
+            begun = order
+            keepOpen()
+            holding = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2.5))
+                guard !Task.isCancelled, let self, !self.begun.isEmpty else { return }
+                if WakeMatcher.isHalf(self.begun) {
+                    // "Open the…": ask for the rest, never guess it.
+                    self.onHearing?(self.begun + "…?")
+                    try? await Task.sleep(for: .seconds(8))
+                    if !Task.isCancelled { self.begun = "" }
+                } else { self.act(self.begun, wasCalled: wasCalled) }
+            }
+            return
+        }
+        act(order, wasCalled: wasCalled)
+    }
+
+    private func act(_ order: String, wasCalled: Bool) {
+        begun = ""
+        repeats = !wasCalled && WakeMatcher.isEcho(order, of: lastOrder) ? repeats + 1 : 0
+        lastOrder = order
+        guard repeats < Self.repeatLimit else { return end() }
+        waiting?.cancel()
+        waiting = nil
+        if Self.isGoodbye(order) { onInterrupt?(); return end() }
+        isTalking = true
+        listener.cancelEcho(true)
+        onOrder?(order)
+    }
+
+    static func isStop(_ text: String) -> Bool {
+        text.range(of: #"^\s*(please )?(stop|stop it|stop talking|quiet|be quiet|shut up|enough|cancel|never ?mind|wait|chup|bas|ruk|ruko|रुको|बस|चुप)( please)?[.!]?\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    static func isGoodbye(_ text: String) -> Bool {
+        text.range(of: #"^\s*(ok(ay)?,? )?(thanks?,? |thank you,? )?(bye|goodbye|bye bye|that'?s all|that is all|that will be all|stop listening|go to sleep now|talk to you later|alvida|bas itna hi|अलविदा)( chirkut| for now| thanks| thank you)*[.!]?\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// Chirkut has answered: listen for what comes next.
     func answered(_ said: String = "") {
         lastSaid = said
-        // After a few follow-ups without the name, it wants the name again.
-        guard isEnabled, listener.isRunning, lesson == nil, nameless < Self.namelessLimit, canFollowUp() else { nameless = 0; return }
-        waiting?.cancel()
-        isFollowUp = true
-        waiting = Task { [weak self] in
+        log("answered")
+        guard isEnabled, listener.isRunning, lesson == nil, isTalking else { return }
+        if !listener.isEchoFree {
             // Its own last words are still in the air and in the recogniser.
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, let self else { return }
-            self.listener.forget()
-            try? await Task.sleep(for: .seconds(Self.followUp))
-            if !Task.isCancelled { self.giveUp() }
+            waiting?.cancel()
+            waiting = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self else { return }
+                self.listener.forget()
+                self.keepOpen()
+            }
+        } else { keepOpen() }
+    }
+
+    /// Listens without its name for a while longer.
+    private func keepOpen() {
+        waiting?.cancel()
+        waiting = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.silence))
+            if !Task.isCancelled { self?.end() }
         }
     }
+
+    /// The conversation is over; the next one starts with its name.
+    private func end() {
+        let was = isTalking
+        log("end")
+        waiting?.cancel()
+        waiting = nil
+        holding?.cancel()
+        begun = ""
+        repeats = 0
+        isTalking = false
+        listener.cancelEcho(false)
+        if was { Self.play("Tink") }
+        onEnd?()
+    }
+    @ObservationIgnored var onEnd: (() -> Void)?
 
     /// One soft sound per call, so it is clear it heard its name even when the character is away.
     private func answer() {
@@ -205,23 +301,15 @@ final class HeyChirkut {
 
     private static func play(_ name: String) { NSSound(named: NSSound.Name(name))?.play() }
 
-    /// Only its name so far: the next thing said within seven seconds is the order.
+    /// Only its name so far: "Yes?", and the next thing said is the order.
     private func wait() {
-        isFollowUp = false
         onHearing?("")
-        waiting?.cancel()
-        waiting = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(7))
-            if !Task.isCancelled { self?.giveUp() }
-        }
+        keepOpen()
     }
 
     private func giveUp() {
-        guard waiting != nil else { return }
-        waiting?.cancel()
-        waiting = nil
-        // After a follow-up window the answer stays on screen.
-        if !isFollowUp { onHearing?(nil) }
-        isFollowUp = false
+        guard waiting != nil || isTalking else { return }
+        onHearing?(nil)
+        end()
     }
 }

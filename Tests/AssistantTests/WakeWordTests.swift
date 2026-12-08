@@ -34,9 +34,17 @@ struct WakeWordTests {
         #expect(WakeMatcher.isEcho("music stopped", of: "Music stopped."))
         #expect(WakeMatcher.isEcho("music stop", of: "Music stopped."))
         #expect(WakeMatcher.isEcho("it is sunny and 31 degrees", of: "It is sunny and 31 degrees in Pune. Rain is likely tomorrow."))
+        #expect(!WakeMatcher.isEcho("and what is the capital of Japan", of: "The capital of France is Paris, and it is lovely."))
+        #expect(WakeMatcher.isHalf("open the") && !WakeMatcher.isHalf("open the weather"))
         #expect(!WakeMatcher.isEcho("and what about tomorrow", of: "It is sunny and 31 degrees in Pune."))
         #expect(!WakeMatcher.isEcho("open YouTube", of: "") && !WakeMatcher.isEcho("", of: "Hello"))
     }
+
+    @Test("A sentence that stops on a joining word is not finished", arguments: ["scroll up to the", "open my", "remind me to call mom and", "mujhe batao ki"])
+    func unfinished(heard: String) { #expect(WakeMatcher.isUnfinished(heard)) }
+
+    @Test("A finished one is", arguments: ["scroll up", "what is that for", "turn it on", "who is it from", "stop", "to", "tell me more about it"])
+    func finished(heard: String) { #expect(!WakeMatcher.isUnfinished(heard)) }
 
     @Test("The gate opens for a voice, pauses after it, and stays shut in a quiet or steadily noisy room")
     func gate() {

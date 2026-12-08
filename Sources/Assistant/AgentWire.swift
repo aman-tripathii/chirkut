@@ -260,6 +260,9 @@ enum AgentStreaming {
         var parser = SSEParser()
         for try await line in bytes.lines {
             if let event = parser.feed(line) { onEvent(event) }
+            // `lines` drops the blank separator lines, so dispatch on each data line too. Without this
+            // every brain with tools answered with silence.
+            if line.hasPrefix("data:"), let event = parser.feed("") { onEvent(event) }
         }
         if let event = parser.finish() { onEvent(event) }
     }

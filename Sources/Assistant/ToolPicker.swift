@@ -39,10 +39,12 @@ public enum ToolPicker {
         "scroll": ["scroll", "page down", "page up", "स्क्रॉल"],
         "move_character": ["go sit", "sit", "come here", "come out", "go home", "go away", "go play", "go to the left", "go to the right", "left side", "right side", "dance", "sleep", "jump", "wave", "hide", "idhar aao", "nacho", "baith*", "so jao", "इधर आओ", "नाचो", "बैठ"],
         "list_shortcuts": ["shortcut*"],
+        "remember": ["remember", "call me", "from now on", "my name is", "yaad rakh*", "याद रखो", "याद रखना"],
+        "forget": ["forget"],
         "music_control": ["music", "song*", "track", "playback", "pause", "resume", "skip", "next song", "gaana", "gana", "gaane", "गाना", "गाने"],
         "undo_last_action": ["undo", "revert", "take that back", "wapas karo", "वापस"],
         "chirkut_status": ["agent", "agents", "claude", "codex", "status", "progress", "approval*", "waiting for me", "is it done", "done yet", "finished yet", "एजेंट"],
-        "chirkut_setting": ["yourself", "your size", "your colo*", "bigger", "smaller", "lyrics", "quiet", "theme", "accent", "colo*r", "setting*", "read aloud", "reading aloud", "aloud", "out loud", "sounds", "tab labels", "meters", "stop listening"],
+        "chirkut_setting": ["yourself", "your size", "your colo*", "make it bigger", "make it smaller", "get bigger", "get smaller", "be bigger", "be smaller", "text size", "the text", "lyrics", "quiet", "theme", "accent", "colo*r", "setting*", "read aloud", "reading aloud", "aloud", "out loud", "sounds", "tab labels", "meters", "stop listening"],
     ]
 
     /// The names of the tools worth sending for this request, best match first. Empty for small
@@ -59,8 +61,17 @@ public enum ToolPicker {
         var picked = names.filter { scores[$0, default: 0] > 0 }.sorted { scores[$0, default: 0] > scores[$1, default: 0] }
         for name in picked { for group in groups where group.contains(name) { for mate in group where names.contains(mate) && !picked.contains(mate) { picked.append(mate) } } }
         // A short follow-up names nothing itself.
-        if picked.isEmpty, text.split(separator: " ").count <= 6 { picked = earlier.filter(names.contains) }
+        if picked.isEmpty {
+            let count = text.split(separator: " ").count
+            if count <= 6 || pointsBack(prompt) && count <= 9 { picked = earlier.filter(names.contains) }
+        }
         return Array(picked.prefix(limit))
+    }
+
+    /// "Tell me more about that": the request is about what came just before.
+    static func pointsBack(_ prompt: String) -> Bool {
+        let text = " " + prompt.lowercased() + " "
+        return ["more", "it", "that", "this", "again", "else", "same", "those", "them", "explain", "detail*", "aur batao", "phir se"].contains { matches(word: $0, in: text) }
     }
 
     static func matches(word: String, in text: String) -> Bool {

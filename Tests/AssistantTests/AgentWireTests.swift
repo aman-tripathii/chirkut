@@ -71,3 +71,29 @@ struct AgentWireTests {
         #expect(spec.validate(["query": "a", "limit": true]) == "limit must be integer")
     }
 }
+
+/// Answers every request with one streamed reply, blank lines between its events as servers send them.
+private final class StreamStub: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "text/event-stream"])!, cacheStoragePolicy: .notAllowed)
+        let chunks = ["Par", "is"].map { #"data: {"choices":[{"delta":{"content":"\#($0)"}}]}"# } + ["data: [DONE]"]
+        client?.urlProtocol(self, didLoad: Data((chunks.joined(separator: "\n\n") + "\n\n").utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+@Suite("A streamed answer through the real connection") @MainActor
+struct AgentStreamTests {
+    @Test("Every event is read, though the line reader drops the blank lines between them")
+    func reads() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StreamStub.self]
+        let backend = OpenAIAgentBackend(baseURL: URL(string: "http://stub.test/v1")!, key: "k", model: "m", session: URLSession(configuration: configuration))
+        var seen: [String] = []
+        let turn = try await backend.turn(messages: [.user("capital?")], tools: [], system: "") { seen.append($0) }
+        #expect(turn.text == "Paris" && seen == ["Par", "Paris"])
+    }
+}

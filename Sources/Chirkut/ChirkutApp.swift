@@ -445,7 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         providers.tools = ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
             + UITools.all(log: undoLog) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
             + [OwnStatusTool(status: { [weak self] in self?.ownStatus() ?? "" }), OwnSettingTool(set: { [weak self] name, value in try self?.setOwn(name, to: value) ?? "" }),
-               MusicTool(control: { [weak self] order in self?.controlMusic(order) ?? "" })]
+               MusicTool(control: { [weak self] order in self?.controlMusic(order) ?? "" })] + MemoryTools.all(memory)
             + BrowserTools.all(call: { [browserLink] method, params in try await browserLink.request(method, params: params) },
                                log: undoLog)
         // Development: CHIRKUT_APPLE_BENCH=<file of prompts, one per line> asks Apple's model each one with the
@@ -478,7 +478,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         assistantApprovals.onChange = { [weak self] in self?.refreshPrompts() }
         // Without a connected browser its tools only fail: do not offer them.
         providers.hiddenTools = { [browserLink] in browserLink.connectedBrowser == nil ? ["browser_tabs", "browser_snapshot", "browser_read_page", "browser_click", "browser_type"] : [] }
-        heyChirkut.canFollowUp = { [weak self] in self?.nowPlaying?.isPlaying != true }
+        heyChirkut.isQuietAround = { [weak self] in self?.nowPlaying?.isPlaying != true }
+        heyChirkut.saying = { [spokenReply] in spokenReply.lastSpoken }
         providers.approve = { [weak self] title, detail in
             guard let self else { return false }
             return await self.assistantApprovals.ask(title: title, detail: detail)
@@ -488,9 +489,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.characterIsSpeaking = { [spokenReply] in spokenReply.isSpeaking }
         chatStore.onVoiceProgress = { [weak self] text in self?.characterThinks(text); self?.speak(text, isComplete: false) }
         spokenReply.onFinished = { [weak self, spokenReply] in self?.heyChirkut.answered(spokenReply.lastSpoken) }
-        chatStore.onVoiceEnd = { [weak self, spokenReply] problem in spokenReply.close(); self?.characterAnswers(problem) }
+        chatStore.onVoiceEnd = { [weak self, spokenReply] problem in
+            spokenReply.close()
+            self?.characterAnswers(problem)
+            if problem != nil { self?.heyChirkut.answered() }
+        }
         chatStore.onVoiceAnswer = { [weak self] answer in self?.speak(answer) }
         chatStore.onInterrupt = { [spokenReply] in spokenReply.stop() }
+        chatStore.onAsked = { [memory] question in memory.hear(question) }
         startHeyChirkut()
         // Development: CHIRKUT_SAY="go sit on the left|come here" acts as if these were spoken, 9 s apart.
         if let lines = ProcessInfo.processInfo.environment["CHIRKUT_SAY"] {
@@ -615,6 +621,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let voice = VoiceInput()
     let voiceSettings = VoiceSettings()
     let heyChirkut = HeyChirkut()
+    let memory = UserMemory(file: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Chirkut/Memory/facts.json"))
     private let spokenReply = SpokenReply()
     let browserLink = BrowserLink()
     lazy var browserSettings = BrowserSettings(link: browserLink)

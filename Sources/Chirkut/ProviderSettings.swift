@@ -226,10 +226,12 @@ struct ProvidersPane: View {
     var hey: HeyChirkut?
     var browser: BrowserSettings?
     var chat: ChatStore?
+    var memory: UserMemory?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let voice, let hey { VoiceSection(voice: voice, hey: hey) }
+            if let memory { MemorySection(memory: memory) }
             if let browser { BrowserSection(settings: browser) }
             if let chat { ChatHistorySection(store: chat) }
             Text("Apple Intelligence runs on this Mac and needs nothing. To use a cloud model, add your own API key: it is stored in your Keychain and sent only to that provider.")
@@ -239,6 +241,35 @@ struct ProvidersPane: View {
             ForEach(CloudService.allCases) { service in
                 ServiceSection(service: service, settings: settings)
             }
+        }
+    }
+}
+
+/// What Chirkut knows about the user, all of it, each line deletable.
+private struct MemorySection: View {
+    @Bindable var memory: UserMemory
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 8) {
+                Toggle("Learn about me from what I say", isOn: $memory.learns).accessibilityIdentifier("settings-memory-learns")
+                Text("Picked out on this Mac and kept only here. Never passwords or long numbers. If you choose a cloud model, it sees these facts with your questions. You can always say \u{201C}remember that…\u{201D} or \u{201C}forget…\u{201D}.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if memory.facts.isEmpty { Text("Nothing yet.").font(.callout).foregroundStyle(.secondary) }
+                ForEach(memory.facts) { fact in
+                    HStack {
+                        Text(fact.text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button { memory.forget(fact.id) } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Forget: \(fact.text)")
+                    }
+                }
+                if memory.facts.count > 1 { Button("Forget everything", role: .destructive) { memory.forgetAll() }.accessibilityIdentifier("settings-memory-clear") }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(4)
+        } label: {
+            Text("Memory")
         }
     }
 }

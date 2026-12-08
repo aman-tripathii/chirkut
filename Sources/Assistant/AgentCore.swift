@@ -153,10 +153,12 @@ public final class AgentRunner {
     public func reset() { messages = [] }
 
     /// Runs one request to completion. Returns the final answer text.
+    /// - Parameter window: about how many characters of earlier conversation the model can hold.
     /// - Parameter only: the tools offered for this request (by name); nil offers all of them.
-    public func send(_ prompt: String, system: String, only: [String]? = nil, onEvent: @escaping (AgentEvent) -> Void) async throws -> String {
+    public func send(_ prompt: String, system: String, only: [String]? = nil, window: Int? = nil, onEvent: @escaping (AgentEvent) -> Void) async throws -> String {
         let specs = only.map { names in names.compactMap { name in self.specs.first { $0.name == name } } } ?? self.specs
         messages = Self.repaired(messages)
+        if let window { messages = Self.fitted(messages, to: window) }
         messages.append(.user(prompt))
         var answer = ""
         for _ in 0..<Self.maxSteps {
@@ -220,6 +222,27 @@ public final class AgentRunner {
     /// Every tool call gets a result before the next send (Max f462ec3: an orphaned tool call
     /// makes the Anthropic API refuse the conversation for good). Missing results become
     /// "Not run (interrupted)" errors, merged into the results message that follows, if any.
+    /// Earlier conversation cut to about `limit` characters for a small local model: old tool
+    /// results shrink first (the newest stays, for "tell me more"), then the oldest turns go.
+    static func fitted(_ messages: [AgentMessage], to limit: Int) -> [AgentMessage] {
+        func size(_ message: AgentMessage) -> Int {
+            switch message {
+            case .user(let text): text.count
+            case .assistant(let text, let calls, _): text.count + calls.reduce(0) { $0 + $1.arguments.count }
+            case .results(let results): results.reduce(0) { $0 + $1.content.count }
+            }
+        }
+        var out = messages
+        let newest = out.lastIndex { if case .results = $0 { true } else { false } }
+        for index in out.indices {
+            guard case .results(let results) = out[index] else { continue }
+            let keep = index == newest ? limit / 2 : 300
+            out[index] = .results(results.map { ToolResult(callID: $0.callID, name: $0.name, content: $0.content.count > keep ? $0.content.prefix(keep) + "… (cut)" : $0.content, isError: $0.isError) })
+        }
+        while out.reduce(0, { $0 + size($1) }) > limit, let next = out.indices.dropFirst().first(where: { if case .user = out[$0] { true } else { false } }) { out.removeFirst(next) }
+        return out
+    }
+
     static func repaired(_ messages: [AgentMessage]) -> [AgentMessage] {
         var out: [AgentMessage] = []
         var index = 0
