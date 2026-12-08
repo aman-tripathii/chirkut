@@ -109,8 +109,8 @@ struct VoiceSection: View {
         } label: {
             Text("Voice")
         }
-        .onAppear { voice.refresh() }
-        .onDisappear { if hey.lesson != nil { hey.stopTeaching() } }
+        .onAppear { voice.refresh(); hey.isWatched = true }
+        .onDisappear { hey.isWatched = false; if hey.lesson != nil { hey.stopTeaching() } }
     }
 
     @ViewBuilder private var heyChirkut: some View {
@@ -120,9 +120,17 @@ struct VoiceSection: View {
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         HStack {
             if let lesson = hey.lesson {
-                Text(lesson.count == 0 ? "Say \u{201C}Hey Chirkut\u{201D}, then pause." : "\(lesson.count) of \(HeyChirkut.lessons). Say it again.")
+                HStack(spacing: 3) {
+                    ForEach(0..<HeyChirkut.lessons, id: \.self) { Image(systemName: $0 < lesson.count ? "checkmark.circle.fill" : "circle").foregroundStyle($0 < lesson.count ? Color.green : .secondary) }
+                }
+                .accessibilityElement().accessibilityLabel("\(lesson.count) of \(HeyChirkut.lessons) learned")
+                Text(lesson.count == 0 ? "Say \u{201C}Hey Chirkut\u{201D}, then pause." : "Got it. Say it again.")
                 Spacer()
                 Button("Stop") { hey.stopTeaching() }.accessibilityIdentifier("settings-hey-teach-stop")
+            } else if hey.justLearned {
+                Label(hey.isEnabled ? "Learned. Try it now: say \u{201C}Hey Chirkut, come here\u{201D}." : "Learned. Now turn on the switch above.", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                Spacer()
+                Button("Teach more") { hey.teach() }.accessibilityIdentifier("settings-hey-teach")
             } else {
                 Text(hey.learned.isEmpty ? "Teach it your voice: say it four times." : "Knows how you say it.").foregroundStyle(.secondary)
                 Spacer()
@@ -131,6 +139,20 @@ struct VoiceSection: View {
             }
         }
         .font(.callout)
+        if hey.isEnabled || hey.lesson != nil {
+            HStack(spacing: 8) {
+                Image(systemName: "mic.fill").foregroundStyle(hey.level > 0 ? Color.green : .secondary)
+                ProgressView(value: min(Double(hey.level).squareRoot() * 2.5, 1)).frame(width: 90).tint(.green)
+                if let heard = hey.lastHeard {
+                    Text("Heard: \u{201C}\(heard.text)\u{201D}").lineLimit(1).truncationMode(.head)
+                    if heard.woke { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Recognised") }
+                } else {
+                    Text("Say something: the bar moves when it hears you.").foregroundStyle(.secondary)
+                }
+            }
+            .font(.callout)
+            .accessibilityIdentifier("settings-hey-heard")
+        }
         if let problem = hey.problem {
             HStack {
                 Text(problem).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)

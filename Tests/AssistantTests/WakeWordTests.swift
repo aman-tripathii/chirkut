@@ -7,7 +7,7 @@ import Testing
 struct WakeWordTests {
     @Test("The ways Apple's dictation hears it wake it, with the order that follows", arguments: [
         ("Hey Chirkut go sit on the left", "go sit on the left"), ("he Chiraku go sit on the left", "go sit on the left"), ("Hey Chiku what's the weather today", "what's the weather today"),
-        ("Hey Chaka come here", "come here"), ("Play Chirkoot scroll down", "scroll down"), ("tell everyone hey Chira Kuta, dance", "dance"), ("हे चिरकुट इधर आओ", "इधर आओ"), ("Hey Chirkut", ""),
+        ("Hey Chaka come here", "come here"), ("Play Chirkoot scroll down", "scroll down"), ("tell everyone hey Chira Kuta, dance", "dance"), ("हे चिरकुट इधर आओ", "इधर आओ"), ("Hey Chirkut", ""), ("Ei Chokka come Here", "come here"), ("Hey Chilcoot come here", "come here"),
     ])
     func wakes(heard: String, order: String) { #expect(WakeMatcher().command(in: heard) == order) }
 
@@ -20,6 +20,13 @@ struct WakeWordTests {
         #expect(WakeMatcher.teachable("hey") == nil && WakeMatcher.teachable("Hey Siri") == nil && WakeMatcher.teachable("hey can you come over here") == nil)
         let matcher = WakeMatcher(learned: ["hey chocolate"])
         #expect(matcher.command(in: "Hey, chocolate. Go home") == "go home" && matcher.command(in: "hey chocolates") == nil)
+        #expect(matcher.command(in: "He chocolate come here") == "come here" && matcher.command(in: "I like chocolate") == nil)
+    }
+
+    @Test("A misheard name still leaves the order to check")
+    func guesses() {
+        #expect(WakeMatcher.guesses(in: "he Akka go sit on the left").contains("go sit on the left"))
+        #expect(WakeMatcher.guesses(in: "please go sit on the left").isEmpty && WakeMatcher.guesses(in: "hey Jaha").isEmpty)
     }
 
     @Test("The gate opens for a voice, pauses after it, and stays shut in a quiet or steadily noisy room")

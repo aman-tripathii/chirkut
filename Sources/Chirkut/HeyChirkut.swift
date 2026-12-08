@@ -1,5 +1,7 @@
 import AppKit
 import Assistant
+import AVFoundation
+import NotchShell
 import Observation
 
 /// "Hey Chirkut" without a key. Off until the user turns it on; never while the screen is locked,
@@ -20,6 +22,17 @@ final class HeyChirkut {
     private(set) var isDownloading = false
     /// What was heard so far while being taught; nil when not.
     private(set) var lesson: [String]?
+    /// Teaching just ended with all lessons learned.
+    private(set) var justLearned = false
+    /// How loud the microphone is and the last words heard. Only while Settings shows them; never saved.
+    private(set) var level: Float = 0
+    private(set) var lastHeard: (text: String, woke: Bool)?
+    @ObservationIgnored var isWatched = false {
+        didSet {
+            level = 0; lastHeard = nil; justLearned = false
+            if isWatched { listener.onLevel = { [weak self] (now: Float) in self?.level = now } } else { listener.onLevel = nil }
+        }
+    }
     private(set) var learned = UserDefaults.standard.stringArray(forKey: WakeMatcher.learnedKey) ?? []
 
     /// The order so far (nil once it is complete or given up), then the complete one.
@@ -34,6 +47,7 @@ final class HeyChirkut {
     @ObservationIgnored private let listener = WakeListener()
     @ObservationIgnored private var waiting: Task<Void, Never>?
     @ObservationIgnored private var restart: Task<Void, Never>?
+    @ObservationIgnored private var hasAnswered = false
 
     func start() {
         listener.onEvent = { [weak self] event in self?.hear(event) }
@@ -42,6 +56,13 @@ final class HeyChirkut {
             DistributedNotificationCenter.default().addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.isLocked = locked; self?.refresh() }
             }
+        }
+        // Awake again, or the lid opened and the microphone is back.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.startAgain() }
+        }
+        NotificationCenter.default.addObserver(forName: AVCaptureDevice.wasConnectedNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
         }
         refresh()
     }
@@ -89,34 +110,41 @@ final class HeyChirkut {
 
     // MARK: Teaching
 
-    func teach() { lesson = []; problem = nil; refresh() }
+    func teach() { giveUp(); lesson = []; problem = nil; lastHeard = nil; justLearned = false; refresh() }
     func stopTeaching() { lesson = nil; refresh() }
 
     func forget() {
         learned = []
+        justLearned = false
         UserDefaults.standard.removeObject(forKey: WakeMatcher.learnedKey)
     }
 
     private func learn(_ said: String) {
-        guard let phrase = WakeMatcher.teachable(said) else { problem = "I heard \u{201C}\(said.trimmingCharacters(in: .whitespaces))\u{201D}. Say only: Hey Chirkut."; return }
+        guard let phrase = WakeMatcher.teachable(said) else { problem = "That one does not count. Say only \u{201C}Hey Chirkut\u{201D}, then pause."; return }
         problem = nil
         lesson?.append(phrase)
         if !learned.contains(phrase) { learned.append(phrase) }
         UserDefaults.standard.set(learned, forKey: WakeMatcher.learnedKey)
-        if lesson?.count == Self.lessons { stopTeaching() }
+        if lesson?.count == Self.lessons { justLearned = true; Self.play("Glass"); stopTeaching() } else { Self.play("Pop") }
     }
 
     // MARK: Hearing
 
     private func hear(_ event: WakeListener.Event) {
         guard !isDeaf() else { return }
+        if isWatched {
+            let text = switch event { case .heard(let text), .pause(let text): text.trimmingCharacters(in: .whitespaces) }
+            lastHeard = (text, WakeMatcher(learned: learned).command(in: text) != nil)
+        }
         if lesson != nil { if case .pause(let said) = event { learn(said) }; return }
         let matcher = WakeMatcher(learned: learned)
         switch event {
         case .heard(let text):
-            if let order = matcher.command(in: text) { waiting?.cancel(); waiting = nil; onHearing?(order) } else if waiting != nil { onHearing?(text.trimmingCharacters(in: .whitespaces)) }
+            if let order = matcher.command(in: text) { answer(); waiting?.cancel(); waiting = nil; onHearing?(order) } else if waiting != nil { onHearing?(text.trimmingCharacters(in: .whitespaces)) }
         case .pause(let said):
-            let called = matcher.command(in: said)
+            let called = matcher.command(in: said) ?? WakeMatcher.guesses(in: said).first { if case .character? = SpokenCommand.parse($0) { true } else { false } }
+            if called != nil { answer() }
+            hasAnswered = false
             if called == "" { return wait() }
             guard let order = called ?? (waiting != nil ? said.trimmingCharacters(in: .whitespaces) : nil) else { return }
             waiting?.cancel()
@@ -124,6 +152,15 @@ final class HeyChirkut {
             onOrder?(order)
         }
     }
+
+    /// One soft sound per call, so it is clear it heard its name even when the character is away.
+    private func answer() {
+        guard !hasAnswered else { return }
+        hasAnswered = true
+        Self.play("Pop")
+    }
+
+    private static func play(_ name: String) { NSSound(named: NSSound.Name(name))?.play() }
 
     /// Only its name so far: the next thing said within seven seconds is the order.
     private func wait() {

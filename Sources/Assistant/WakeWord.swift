@@ -13,8 +13,8 @@ import Speech
 /// Finds the wake words in what was heard.
 public struct WakeMatcher: Equatable, Sendable {
     public static let learnedKey = "voice.wakePhrases"
-    private static let greeting = "(?:hey|he|hi|hay|ey|arre|are|ok|okay|play|हे|अरे)"
-    private static let name = "(?:ch[aeiou]{1,2}r?[aeiou]?\\s?k[kaeiou]{1,3}(?:ta?|d)?|cheer\\s?(?:cut|kut)|shortcut|jerku|चिरकुट|चिरकूट)"
+    private static let greeting = "(?:hey|he|hi|hai|hay|ey|ei|eh|aye|ye|yeh|arre|are|ok|okay|play|हे|अरे)"
+    private static let name = "(?:ch[aeiou]{1,2}r?[aeiou]?\\s?k[kaeiou]{1,3}(?:ta?|d)?|ch(?:i|ee)[rl]\\s?[ck](?:u|oo)t|shortcut|jerku|चिरकुट|चिरकूट)"
 
     public var learned: [String]
     public init(learned: [String] = []) { self.learned = learned }
@@ -22,11 +22,24 @@ public struct WakeMatcher: Equatable, Sendable {
     /// The words after the last wake words ("" when nothing follows yet); nil without them.
     public func command(in heard: String) -> String? {
         let text = Self.plain(heard)
-        let own = learned.map(NSRegularExpression.escapedPattern).joined(separator: "|")
+        // "hey jaga" was taught: "he jaga" counts too.
+        let own = learned.map { phrase in
+            let words = phrase.split(separator: " ", maxSplits: 1).map(String.init)
+            guard words.count == 2, words[0].range(of: "^\(Self.greeting)$", options: .regularExpression) != nil else { return NSRegularExpression.escapedPattern(for: phrase) }
+            return Self.greeting + "\\s" + NSRegularExpression.escapedPattern(for: words[1])
+        }.joined(separator: "|")
         let pattern = "(?:^|\\s)(?:\(Self.greeting)\\s\(Self.name)\(own.isEmpty ? "" : "|" + own))(?=\\s|$)"
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let last = regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).last, let range = Range(last.range, in: text) else { return nil }
         return text[range.upperBound...].trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The name was misheard ("he akka go sit on the left"): what follows a greeting and one or two
+    /// words, at the start. Only a guess, so only for harmless orders.
+    public static func guesses(in heard: String) -> [String] {
+        let words = plain(heard).split(separator: " ").map(String.init)
+        guard let first = words.first, first.range(of: "^(?:\(greeting)|a)$", options: .regularExpression) != nil else { return [] }
+        return [2, 3].filter { words.count > $0 }.map { words.dropFirst($0).joined(separator: " ") }
     }
 
     /// A taught phrase, or nil when it is too short or too ordinary to wake on.
@@ -78,12 +91,19 @@ public final class WakeListener {
     /// The microphone changed or went away while listening.
     public var onInterrupted: (() -> Void)?
 
-    private var engine: AVAudioEngine?
+    /// How loud it is, 0 to 1, ten times a second. Only while someone looks at it.
+    public var onLevel: (@MainActor (Float) -> Void)?
+
+    private var microphone: WakeMicrophone?
     private var analyzer: SpeechAnalyzer?
     private var ear: WakeEar?
     private var results: Task<Void, Never>?
-    private var observer: NSObjectProtocol?
-    private var text = ""
+    private var still: Task<Void, Never>?
+    /// Counts starts and stops, so a start that was overtaken while loading gives up.
+    private var turn = 0
+    /// Seconds of sound given to the recogniser, and up to where it has been dealt with.
+    private var given = 0.0, done = 0.0
+    private var text = VoiceTranscript()
 
     public init() {}
 
@@ -101,25 +121,18 @@ public final class WakeListener {
     public func start() async throws {
         guard !isRunning else { return }
         isRunning = true
+        turn += 1
+        let mine = turn
         do {
             try await VoiceInput.requestMicrophone()
-            // Always the Mac's own microphone: opening a Bluetooth headset's would turn its music to phone quality.
-            guard let device = Self.builtInMicrophone() else { throw VoiceError.noMicrophone }
+            guard turn == mine else { return }
             let ear = try await listen()
-            guard isRunning else { return }
-            let engine = AVAudioEngine(), input = engine.inputNode
-            var id = device
-            guard let unit = input.audioUnit, AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr else { throw VoiceError.noMicrophone }
-            let format = input.outputFormat(forBus: 0)
-            guard format.channelCount > 0, format.sampleRate > 0 else { throw VoiceError.noMicrophone }
-            input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(format.sampleRate * SpeechGate.chunk), format: format, block: ear.tapBlock())
-            engine.prepare()
-            try engine.start()
-            self.engine = engine
-            observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.onInterrupted?() }
-            }
+            guard turn == mine else { return }
+            let microphone = try WakeMicrophone(ear: ear) { [weak self] in Task { @MainActor in if self?.turn == mine { self?.onInterrupted?() } } }
+            self.microphone = microphone
+            microphone.start()
         } catch {
+            guard turn == mine else { return }
             stop()
             throw error
         }
@@ -127,6 +140,7 @@ public final class WakeListener {
 
     /// Everything but the microphone, so a test can play a file into it.
     func listen() async throws -> WakeEar {
+        let mine = turn
         let transcriber = try await Self.transcriber()
         guard try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) == nil else { throw VoiceError.needsModel(VoiceInput.displayName(VoiceInput.preferredLocale)) }
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { throw VoiceError.noMicrophone }
@@ -134,93 +148,159 @@ public final class WakeListener {
         context.contextualStrings[.general] = ["Hey Chirkut", "Chirkut"]
         try await analyzer.setContext(context)
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream(bufferingPolicy: .bufferingNewest(100))
-        let ear = WakeEar(output: format, continuation: continuation) { [weak self] in Task { @MainActor in await self?.paused() } }
+        let ear = WakeEar(output: format, continuation: continuation) { [weak self] level, pause, given in
+            Task { @MainActor in
+                guard let self, self.turn == mine else { return }
+                self.given = max(self.given, given)
+                self.onLevel?(level)
+                if pause { await self.paused() }
+            }
+        }
         try await analyzer.start(inputSequence: stream)
+        guard turn == mine else { await analyzer.cancelAndFinishNow(); return ear }
         self.analyzer = analyzer
         self.ear = ear
         results = Task { @MainActor [weak self] in
             do {
                 for try await result in transcriber.results {
-                    guard let self, !result.isFinal else { continue }
-                    let heard = String(result.text.characters)
-                    guard heard != self.text else { continue }
-                    self.text = heard
+                    guard let self, self.turn == mine else { continue }
+                    // The engine sometimes closes a phrase halfway ("Hey Chirkut" | "come here"): keep
+                    // it. A closed phrase with nothing pending is the echo of our own pause.
+                    if result.isFinal, self.text.pending.isEmpty { continue }
+                    // A late correction of what was already acted on must not count as said again.
+                    if result.range.end.seconds <= self.done + 0.05 { continue }
+                    let before = self.text.text
+                    self.text.apply(String(result.text.characters), isFinal: result.isFinal)
+                    let heard = self.text.text
+                    guard heard != before else { continue }
                     self.onEvent?(.heard(heard))
+                    self.waitForStillness()
                 }
-            } catch { self?.onInterrupted?() }
+            } catch { if let self, self.turn == mine { self.onInterrupted?() } }
         }
         return ear
     }
 
+    /// With music or a fan on, the sound never pauses; the words do.
+    private func waitForStillness() {
+        still?.cancel()
+        still = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.8))
+            if !Task.isCancelled { await self?.paused() }
+        }
+    }
+
     private func paused() async {
-        let said = text
-        text = ""
+        still?.cancel()
+        still = nil
+        let said = text.text
+        done = given
+        text = VoiceTranscript()
         if !said.isEmpty { onEvent?(.pause(said)) }
         // This engine never ends a phrase by itself; without this the text would grow for ever.
         try? await analyzer?.finalize(through: nil)
-        text = ""
+        text = VoiceTranscript()
     }
 
     public func stop() {
         isRunning = false
-        if let observer { NotificationCenter.default.removeObserver(observer) }
-        observer = nil
-        engine?.inputNode.removeTap(onBus: 0)
-        engine?.stop()
-        engine = nil
+        turn += 1
+        still?.cancel()
+        still = nil
+        given = 0
+        done = 0
+        microphone?.stop()
+        microphone = nil
         ear?.finish()
         ear = nil
         results?.cancel()
         results = nil
-        text = ""
+        text = VoiceTranscript()
         if let analyzer { Task { await analyzer.cancelAndFinishNow() } }
         analyzer = nil
     }
+}
 
-    static func builtInMicrophone() -> AudioDeviceID? {
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr else { return nil }
-        var devices = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &devices) == noErr else { return nil }
-        return devices.first { device in
-            var transport: UInt32 = 0, length = UInt32(MemoryLayout<UInt32>.size), streams: UInt32 = 0
-            var kind = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyTransportType, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-            var inputs = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
-            return AudioObjectGetPropertyData(device, &kind, 0, nil, &length, &transport) == noErr && transport == kAudioDeviceTransportTypeBuiltIn
-                && AudioObjectGetPropertyDataSize(device, &inputs, 0, nil, &streams) == noErr && streams > 0
+/// The Mac's own microphone, always: opening a Bluetooth headset's would turn its music to phone
+/// quality. A capture session, not AVAudioEngine: choosing a device on the engine makes it report a
+/// changed configuration and stop, every time it starts (seen 2026-12-08, macOS 27.3).
+final class WakeMicrophone: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
+    private let session = AVCaptureSession()
+    private let queue = DispatchQueue(label: "app.chirkut.wake-microphone")
+    private let ear: WakeEar
+    private let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+    private var samples: [Float] = []
+    private var observers: [NSObjectProtocol] = []
+
+    init(ear: WakeEar, onLost: @escaping @Sendable () -> Void) throws {
+        self.ear = ear
+        super.init()
+        let found = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices
+        guard let device = found.first(where: { $0.transportType == Int32(bitPattern: kAudioDeviceTransportTypeBuiltIn) }) else { throw VoiceError.noMicrophone }
+        let input = try AVCaptureDeviceInput(device: device), output = AVCaptureAudioDataOutput()
+        output.audioSettings = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false]
+        output.setSampleBufferDelegate(self, queue: queue)
+        guard session.canAddInput(input), session.canAddOutput(output) else { throw VoiceError.noMicrophone }
+        session.addInput(input)
+        session.addOutput(output)
+        observers = [(AVCaptureSession.runtimeErrorNotification, session as AnyObject), (AVCaptureDevice.wasDisconnectedNotification, device as AnyObject)].map { name, object in
+            NotificationCenter.default.addObserver(forName: name, object: object, queue: nil) { _ in onLost() }
+        }
+    }
+
+    // Starting and stopping block, so never on the main thread.
+    func start() { queue.async { self.session.startRunning() } }
+    func stop() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        queue.async { self.session.stopRunning() }
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        try? sampleBuffer.withAudioBufferList { list, _ in
+            for buffer in list { samples += UnsafeBufferPointer<Float>(buffer) }
+        }
+        let size = Int(format.sampleRate * SpeechGate.chunk)
+        while samples.count >= size {
+            guard let chunk = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(size)) else { return }
+            chunk.frameLength = AVAudioFrameCount(size)
+            samples.withUnsafeBufferPointer { chunk.floatChannelData![0].update(from: $0.baseAddress!, count: size) }
+            samples.removeFirst(size)
+            ear.hear(chunk)
         }
     }
 }
 
-/// Microphone buffers to the analyzer's format, through the gate. Runs on the audio thread.
+/// Microphone buffers to the analyzer's format, through the gate. Runs on the microphone's queue.
 final class WakeEar: @unchecked Sendable {
     private let output: AVAudioFormat
     private let continuation: AsyncStream<AnalyzerInput>.Continuation
-    private let onPause: @Sendable () -> Void
+    private let onSound: @Sendable (_ level: Float, _ pause: Bool, _ given: Double) -> Void
     private var converter: AVAudioConverter?
     private var gate = SpeechGate()
     private var before: [AVAudioPCMBuffer] = []
+    private var given = 0.0
 
-    init(output: AVAudioFormat, continuation: AsyncStream<AnalyzerInput>.Continuation, onPause: @escaping @Sendable () -> Void) {
-        self.output = output; self.continuation = continuation; self.onPause = onPause
+    init(output: AVAudioFormat, continuation: AsyncStream<AnalyzerInput>.Continuation, onSound: @escaping @Sendable (Float, Bool, Double) -> Void) {
+        self.output = output; self.continuation = continuation; self.onSound = onSound
     }
-
-    nonisolated func tapBlock() -> AVAudioNodeTapBlock { { @Sendable [self] buffer, _ in hear(buffer) } }
 
     func finish() { continuation.finish() }
 
     func hear(_ buffer: AVAudioPCMBuffer) {
         guard let sound = convert(buffer), sound.frameLength > 0 else { return }
-        let event = gate.hear(Self.level(sound), seconds: Double(sound.frameLength) / output.sampleRate)
+        let level = Self.level(sound), event = gate.hear(level, seconds: Double(sound.frameLength) / output.sampleRate)
         if gate.isOpen || event == .pause {
-            for early in before { continuation.yield(AnalyzerInput(buffer: early)) }
+            for ready in before + [sound] {
+                continuation.yield(AnalyzerInput(buffer: ready))
+                given += Double(ready.frameLength) / output.sampleRate
+            }
             before = []
-            continuation.yield(AnalyzerInput(buffer: sound))
         } else {
             before = (before + [sound]).suffix(5)
         }
-        if event == .pause { onPause() }
+        // Nothing to tell in a quiet room.
+        if gate.isOpen || event == .pause { onSound(event == .pause ? 0 : level, event == .pause, given) }
     }
 
     private func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
