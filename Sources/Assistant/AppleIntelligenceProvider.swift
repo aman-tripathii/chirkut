@@ -23,6 +23,10 @@ public final class AppleIntelligenceProvider: ChatProvider {
     private var transcript: Transcript?
     private var earlier: String?
     private var offered: [String] = []
+    /// Tools not to offer now (the browser's, while no browser is connected).
+    public var hidden: () -> Set<String> = { [] }
+    /// A tool's result may fill the small window by itself; this much of it is passed on.
+    static let maxToolOutput = 6000
 
     public init(tools: [AgentTool] = []) {
         self.tools = tools
@@ -49,11 +53,13 @@ public final class AppleIntelligenceProvider: ChatProvider {
                 guard let self else { return }
                 var steps: [String] = []
                 var text = ""
+                var failed = false
                 func show() {
                     let head = steps.joined(separator: "\n")
                     continuation.yield(head.isEmpty ? text : text.isEmpty ? head : head + "\n\n" + text)
                 }
-                let names = ToolPicker.pick(for: prompt, from: self.tools.map(\.spec.name), earlier: self.offered)
+                let hidden = self.hidden()
+                let names = ToolPicker.pick(for: prompt, from: self.tools.map(\.spec.name).filter { !hidden.contains($0) }, earlier: self.offered)
                 self.offered = names
                 // Only for its `execute`: validation, the approval card, the time limit.
                 let runner = AgentRunner(backend: NoBackend(), tools: self.tools)
@@ -68,7 +74,8 @@ public final class AppleIntelligenceProvider: ChatProvider {
                         let result = await runner.execute(ToolCall(id: UUID().uuidString, name: spec.name, arguments: arguments))
                         steps[steps.count - 1] = (result.isError ? "✗ " : "✓ ") + AgentChatProvider.label(spec.name)
                         show()
-                        return result.content
+                        failed = failed || result.isError
+                        return result.content.count > Self.maxToolOutput ? String(result.content.prefix(Self.maxToolOutput)) + "\n(The rest was cut: it is too long.)" : result.content
                     }
                 }
                 let session: LanguageModelSession
@@ -78,12 +85,28 @@ public final class AppleIntelligenceProvider: ChatProvider {
                     session = LanguageModelSession(tools: offered, instructions: AssistantInstructions.apple + (self.earlier.map { "\n\nEarlier in this conversation:\n" + $0 } ?? ""))
                 }
                 do {
-                    for try await snapshot in session.streamResponse(to: "(\(AssistantInstructions.now) \(names.isEmpty ? "You have no tools for this request." : "Your tools for this request: \(names.joined(separator: ", ")). Use one if it fits."))\n" + prompt) {
+                    for try await snapshot in session.streamResponse(to: "(\(AssistantInstructions.now) \(names.isEmpty ? "No tool is offered for this request; if it is small talk or a question, just answer." : "Your tools for this request: \(names.joined(separator: ", ")). If the request is about one of them, call it now; do not answer that you cannot."))\n" + prompt) {
                         text = snapshot.content
+                        show()
+                    }
+                    // The model sometimes ends without a word after a tool: never leave the user with nothing.
+                    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !steps.isEmpty {
+                        text = failed ? "That did not work." : "I did that, but I have nothing to add. Ask me again in other words if you wanted more."
                         show()
                     }
                     self.transcript = session.transcript
                     continuation.finish()
+                } catch let error as LanguageModelSession.GenerationError {
+                    self.transcript = nil
+                    if case .exceededContextWindowSize = error {
+                        text = "That was too much for me to take in at once. Ask about a smaller part, or pick a larger model in Settings, Assistant."
+                        show()
+                        continuation.finish()
+                    } else if case .guardrailViolation = error {
+                        text = "Apple's model would not answer that one. Say it in other words, or pick another model in Settings, Assistant."
+                        show()
+                        continuation.finish()
+                    } else { continuation.finish(throwing: error) }
                 } catch {
                     // A full window, or a transcript the next tools do not fit: start clean next time.
                     self.transcript = nil
@@ -112,12 +135,16 @@ public final class AppleIntelligenceProvider: ChatProvider {
 extension AssistantInstructions {
     /// Short, for the small window. The tools change per request, so it names none.
     static let apple = """
-    You are Chirkut, a helpful assistant that lives in the Mac's notch. You act on this Mac only \
-    through tools. Each request says which tools you have. If one of them fits, call it at once \
-    without asking, then tell the user what its result says in one or two short sentences. If the \
-    request says you have no tools and it asks you to do something on the Mac, say in one short \
-    sentence that you cannot do that yet. Never say you did something unless a tool result says \
-    so. Answer questions concisely and directly. If you are not sure, say so.
+    You are Chirkut, a friendly assistant that lives in the Mac's notch. Greetings, small talk \
+    sums and questions you can answer from what you know need no tool: just answer, warmly and in one \
+    or two sentences. You act on this Mac only through tools, and each request says which tools \
+    you have. If one of them fits, call it at once without asking, then tell the user what its \
+    result says in one or two short sentences. If a tool's result says it failed, say that it did \
+    not work and why; never say it worked. If the user asks you to do something on the Mac and no \
+    tool you have fits, say in one short sentence that you cannot do that yet. Never say you did \
+    something unless a tool result says so. Asked what you can do: you can check the weather, the \
+    calendar, files and what is on screen, open apps and websites, make notes and reminders, \
+    control music, and tell what the user's coding agents are doing.
     """
 }
 

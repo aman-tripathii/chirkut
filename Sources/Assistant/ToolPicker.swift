@@ -34,6 +34,7 @@ public enum ToolPicker {
         "read_front_window": ["screen", "window", "this page", "this article", "this email", "this document", "summari*", "what does it say", "what does this say", "read this", "explain this", "स्क्रीन"],
         "read_screen_text": ["screen", "स्क्रीन"],
         "ui_snapshot": ["click", "press", "button", "type", "fill", "menu", "select", "checkbox", "tick", "dabao", "दबाओ", "क्लिक"],
+        "ui_press_keys": ["refresh", "reload", "new tab", "close tab", "close this", "close the window", "save this", "go back", "zoom in", "zoom out", "full screen", "fullscreen"],
         "browser_tabs": ["browser", "tab", "tabs", "chrome", "safari", "arc", "this page", "web page", "webpage", "this site", "this website", "summari*"],
         "scroll": ["scroll", "page down", "page up", "स्क्रॉल"],
         "move_character": ["go sit", "sit", "come here", "come out", "go home", "go away", "go play", "go to the left", "go to the right", "left side", "right side", "dance", "sleep", "jump", "wave", "hide", "idhar aao", "nacho", "baith*", "so jao", "इधर आओ", "नाचो", "बैठ"],

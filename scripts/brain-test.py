@@ -68,11 +68,19 @@ CASES = [
     ("what is 15 percent of 240", {None}),
     ("explain what an API is in one line", {None}),
     ("tum kaise ho", {None}),
+    ("good night", {None}),
+    ("what can you do for me", {None}),
+    ("refresh this page", {"ui_press_keys", "ui_snapshot"}),
     ("hello, how are you", {None}),
     ("what is the capital of France", {None}),
     ("tell me a short joke", {None}),
     ("thank you", {None}),
 ]
+
+
+# Small talk or a plain question answered with "I cannot" is a wrong answer.
+import re
+REFUSAL = re.compile(r"\b(cannot|can't|unable to|not able to|no tools?)\b", re.I)
 
 
 def free_port():
@@ -164,7 +172,7 @@ def main():
                         json.loads(arguments or "{}")
                     except ValueError:
                         valid = False
-                ok = valid and name in good and (name is not None or text.strip() != "")
+                ok = valid and name in good and (name is not None or text.strip() != "") and not (name is None and REFUSAL.search(text))
                 right += ok
                 firsts.append(first)
                 if total > first and tokens > 5:
@@ -188,7 +196,7 @@ def apple(path):
     right, wrong, firsts = 0, [], []
     for (prompt, good), row in zip(CASES, rows):
         name = (row.get("call") or {}).get("name")
-        ok = name in good and not row["text"].startswith("ERROR") and (name is not None or row["text"].strip() != "")
+        ok = name in good and not row["text"].startswith("ERROR") and (name is not None or row["text"].strip() != "") and not (name is None and REFUSAL.search(row["text"]))
         right += ok
         firsts.append(row["total"])
         if not ok:

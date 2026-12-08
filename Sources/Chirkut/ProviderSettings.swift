@@ -106,6 +106,8 @@ final class ProviderSettings {
     var tools: [AgentTool] = []
     /// Asks the user before an assistant action (set by the app: the island's card).
     var approve: ActionApprover?
+    /// Tools not to offer now. Set by the app.
+    var hiddenTools: () -> Set<String> = { [] }
     static let toolsKey = "assistant.toolsEnabled"
     var toolsEnabled: Bool {
         get { UserDefaults.standard.object(forKey: Self.toolsKey) as? Bool ?? true }
@@ -126,6 +128,7 @@ final class ProviderSettings {
                     : OpenAIAgentBackend(baseURL: service.baseURL, key: key, model: model)
             }
             provider.approve = approve
+            provider.hidden = hiddenTools
             return provider
         }
         if let model = installedModels.first(where: { LocalModelProvider.id(for: $0) == id }) {
@@ -138,10 +141,12 @@ final class ProviderSettings {
                 return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model.id)
             }
             provider.approve = approve
+            provider.hidden = hiddenTools
             return provider
         }
         let provider = AppleIntelligenceProvider(tools: toolsEnabled ? tools : [])
         provider.approve = approve
+        provider.hidden = hiddenTools
         return provider
     }
 

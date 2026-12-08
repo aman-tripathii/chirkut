@@ -51,6 +51,8 @@ final class HeyChirkut {
     @ObservationIgnored private var lastSaid = ""
     @ObservationIgnored private var nameless = 0
     static let namelessLimit = 2
+    /// False while a song plays: its words would be taken for the user's.
+    @ObservationIgnored var canFollowUp: () -> Bool = { true }
 
     /// The voice key is held.
     @ObservationIgnored var isPaused = false { didSet { if isPaused != oldValue { refresh() } } }
@@ -166,7 +168,8 @@ final class HeyChirkut {
             guard let order = called ?? (waiting != nil ? said.trimmingCharacters(in: .whitespaces) : nil) else { return }
             if called == nil, isFollowUp {
                 // Its own answer through the speakers is no question.
-                guard !WakeMatcher.isEcho(order, of: lastSaid) else { return }
+                // One stray word ("of", "he") is noise, not a question.
+                guard !WakeMatcher.isEcho(order, of: lastSaid), order.split(separator: " ").count >= 2 else { return }
                 nameless += 1
             } else { nameless = 0 }
             waiting?.cancel()
@@ -180,7 +183,7 @@ final class HeyChirkut {
     func answered(_ said: String = "") {
         lastSaid = said
         // After a few follow-ups without the name, it wants the name again.
-        guard isEnabled, listener.isRunning, lesson == nil, nameless < Self.namelessLimit else { nameless = 0; return }
+        guard isEnabled, listener.isRunning, lesson == nil, nameless < Self.namelessLimit, canFollowUp() else { nameless = 0; return }
         waiting?.cancel()
         isFollowUp = true
         waiting = Task { [weak self] in

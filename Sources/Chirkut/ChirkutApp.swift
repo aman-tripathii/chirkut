@@ -124,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let prompter = PrompterSession()
     private var lyricsKey: String?
     private lazy var shownRomanized = appearance.value.romanizeLyrics
-    private var nowPlaying: NowPlaying?
+    private(set) var nowPlaying: NowPlaying?
 
     /// Every event updates the session list and clears approval cards the session has moved past.
     /// Permission requests wait for a click on the island's card; anything else (timeout, "use
@@ -476,6 +476,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do { try browserLink.start() } catch { NSLog("Chirkut: browser socket failed: \(error)") }
         browserLink.onChange = { [weak self] in self?.browserSettings.refresh() }
         assistantApprovals.onChange = { [weak self] in self?.refreshPrompts() }
+        // Without a connected browser its tools only fail: do not offer them.
+        providers.hiddenTools = { [browserLink] in browserLink.connectedBrowser == nil ? ["browser_tabs", "browser_snapshot", "browser_read_page", "browser_click", "browser_type"] : [] }
+        heyChirkut.canFollowUp = { [weak self] in self?.nowPlaying?.isPlaying != true }
         providers.approve = { [weak self] title, detail in
             guard let self else { return false }
             return await self.assistantApprovals.ask(title: title, detail: detail)

@@ -38,6 +38,8 @@ public final class AgentChatProvider: ChatProvider {
     private var backendKey: ObjectIdentifier?
     /// What the last request was offered, for short follow-ups.
     private var offered: [String] = []
+    /// Tools not to offer now (the browser's, while no browser is connected).
+    public var hidden: () -> Set<String> = { [] }
 
     public init(id: String, displayName: String, isOnDevice: Bool, tools: [AgentTool],
                 status: @escaping () -> ProviderStatus, backend: @escaping () async throws -> AgentBackend) {
@@ -91,7 +93,8 @@ public final class AgentChatProvider: ChatProvider {
                     // A small local model chooses well among a few tools and badly among thirty.
                     var only: [String]?
                     if self.isOnDevice {
-                        let names = ToolPicker.pick(for: prompt, from: self.tools.map(\.spec.name), earlier: self.offered)
+                        let hidden = self.hidden()
+                        let names = ToolPicker.pick(for: prompt, from: self.tools.map(\.spec.name).filter { !hidden.contains($0) }, earlier: self.offered)
                         self.offered = names
                         only = names
                     }
