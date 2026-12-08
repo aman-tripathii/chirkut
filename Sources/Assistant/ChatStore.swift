@@ -135,7 +135,13 @@ public final class ChatStore {
 
     /// Switches provider; a new provider starts a new conversation.
     public func use(_ provider: any ChatProvider) {
-        guard provider.id != self.provider.id else { return }
+        guard provider.id != self.provider.id else {
+            // The same brain, set up anew (its tools arrived, or were switched off): keep the chat.
+            guard !isResponding else { return }
+            self.provider = provider
+            provider.restore(messages.answered)
+            return
+        }
         newChat()
         self.provider = provider
     }

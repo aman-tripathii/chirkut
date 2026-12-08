@@ -448,6 +448,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                MusicTool(control: { [weak self] order in self?.controlMusic(order) ?? "" })]
             + BrowserTools.all(call: { [browserLink] method, params in try await browserLink.request(method, params: params) },
                                log: undoLog)
+        // Development: CHIRKUT_APPLE_BENCH=<file of prompts, one per line> asks Apple's model each one with the
+        // picked tools, runs nothing, and writes the first call of each to <file>.out (scripts/brain-test.py --apple).
+        if let path = ProcessInfo.processInfo.environment["CHIRKUT_APPLE_BENCH"], let prompts = try? String(contentsOfFile: path, encoding: .utf8) {
+            let tools = providers.tools
+            Task {
+                var lines: [String] = []
+                for prompt in prompts.split(separator: "\n").map(String.init) {
+                    let provider = AppleIntelligenceProvider(tools: tools)
+                    var first: [String: Any]?
+                    provider.record = { name, arguments in if first == nil { first = ["name": name, "arguments": arguments] } }
+                    let began = Date()
+                    var text = "", firstAt: Double?
+                    do { for try await part in provider.reply(to: prompt) { if firstAt == nil { firstAt = Date().timeIntervalSince(began) }; text = part } } catch { text = "ERROR \(error)" }
+                    var row: [String: Any] = ["prompt": prompt, "text": text, "first": firstAt ?? -1, "total": Date().timeIntervalSince(began)]
+                    if let first { row["call"] = first }
+                    lines.append(String(decoding: (try? JSONSerialization.data(withJSONObject: row)) ?? Data(), as: UTF8.self))
+                    try? lines.joined(separator: "\n").write(toFile: path + ".out", atomically: true, encoding: .utf8)
+                }
+                try? (lines + ["DONE"]).joined(separator: "\n").write(toFile: path + ".out", atomically: true, encoding: .utf8)
+            }
+        }
         // Development: CHIRKUT_DUMP_TOOLS=<file> writes what a model is sent, for scripts/brain-test.py.
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_DUMP_TOOLS"] {
             try? AgentChatProvider.requestParts(tools: providers.tools).write(to: URL(fileURLWithPath: path))

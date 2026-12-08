@@ -182,4 +182,26 @@ def main():
             process.wait()
 
 
-main()
+def apple(path):
+    """Scores Apple's on-device model from the file the app writes (CHIRKUT_APPLE_BENCH)."""
+    rows = [json.loads(line) for line in open(path) if line.startswith("{")]
+    right, wrong, firsts = 0, [], []
+    for (prompt, good), row in zip(CASES, rows):
+        name = (row.get("call") or {}).get("name")
+        ok = name in good and not row["text"].startswith("ERROR") and (name is not None or row["text"].strip() != "")
+        right += ok
+        firsts.append(row["total"])
+        if not ok:
+            wrong.append(f"    {prompt!r} -> {name or 'no tool'} {row['text'].strip()[:70]!r}")
+    firsts.sort()
+    print(f"\nApple Intelligence (with the picker)\n  right first step: {right}/{len(rows)}\n  whole answer after {firsts[len(firsts) // 2]:.2f} s (median)")
+    print("\n".join(wrong))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--prompts":
+        print("\n".join(prompt for prompt, _ in CASES))
+    elif len(sys.argv) > 2 and sys.argv[1] == "--apple":
+        apple(sys.argv[2])
+    else:
+        main()

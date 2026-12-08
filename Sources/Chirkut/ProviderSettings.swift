@@ -92,7 +92,9 @@ final class ProviderSettings {
             provider.approve = approve
             return provider
         }
-        return AppleIntelligenceProvider()
+        let provider = AppleIntelligenceProvider(tools: toolsEnabled ? tools : [])
+        provider.approve = approve
+        return provider
     }
 
     func select(_ id: String) {
