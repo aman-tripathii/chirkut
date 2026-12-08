@@ -776,6 +776,7 @@ public final class NotchController {
     // The character, for voice (Chirkut's VoiceCommands).
     public var characterIsOn: Bool { creature.isOn }
     public var characterIsOut: Bool { creature.isOut }
+    public var onCharacterCall: (() -> Void)? { get { creature.onCall } set { creature.onCall = newValue } }
     public var characterIsSpeaking: () -> Bool { get { creature.isSpeaking } set { creature.isSpeaking = newValue } }
     public func characterObey(_ order: CreatureOrder) { creature.obey(order) }
     public func characterHush() { creature.hush() }

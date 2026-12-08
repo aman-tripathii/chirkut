@@ -50,4 +50,13 @@ struct SpokenReplyTests {
         #expect(SpokenReply.sentences("It is 3.5 km away. Take an umbrella!\nBye.") == ["It is 3.5 km away.", "Take an umbrella!", "Bye."])
         #expect(SpokenReply.sentences("नमस्ते। आज बारिश होगी।").count == 2)
     }
+
+    @Test("Feelings come from the words", arguments: [("Congratulations, it passed!", "laugh"), ("Sorry, I could not find it.", "sigh"), ("Good night.", "breath"), ("अरे वाह, हो गया!", "laugh"), ("It is 3 PM.", nil), ("The upload is done.", nil)] as [(String, String?)])
+    func feelings(text: String, feeling: String?) { #expect(SupertonicText.feeling(in: text) == feeling) }
+
+    @Test("Text is cleaned for the voice; a tag in the text itself is not obeyed")
+    func cleaned() {
+        #expect(SupertonicText.prepared("Open <laugh> a/b \u{1F600} now") == "Open laugh a b now.")
+        #expect(SupertonicText.prepared("Sorry, no.") == "<sigh> Sorry, no.")
+    }
 }

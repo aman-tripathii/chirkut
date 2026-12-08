@@ -37,10 +37,11 @@ func expand(_ path: String) -> URL {
 let args = Array(CommandLine.arguments.dropFirst())
 guard args.count >= 2, ["hooks", "models", "pick-tools", "voice"].contains(args[0]) else { usage() }
 
-// chirkut-cli voice install: the same as Settings, Assistant, Voice, Mithi, Download.
+// chirkut-cli voice install [mithi]: the same as Settings, Assistant, Voice, Download.
 if args[0] == "voice", args[1] == "install" {
-    await VoicePack.shared.install()
-    print(await VoicePack.shared.state)
+    let pack = await args.last == "mithi" ? VoicePack.mithi : VoicePack.supertonic
+    await pack.install()
+    print(await pack.state)
     exit(0)
 }
 

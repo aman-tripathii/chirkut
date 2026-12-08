@@ -30,6 +30,8 @@ final class CreatureController {
 
     private let bubble = CreatureBubble()
     private var bubbleUntil: Date?
+    /// Double-clicked: the user wants to talk.
+    var onCall: (() -> Void)?
     /// True while a spoken answer is still being read aloud.
     var isSpeaking: () -> Bool = { false }
 
@@ -114,6 +116,8 @@ final class CreatureController {
         world.minX = screen.frame.minX + 70
         world.maxX = screen.frame.maxX - 70
         world.covered = state.mode == .expanded || state.activity != nil
+        world.coverHalf = state.islandSize.width / 2
+        world.bodyHalf = 320 * scale
         world.fullscreen = state.fullscreen
         world.mood = mood()
         let pointer = NSEvent.mouseLocation
@@ -201,7 +205,7 @@ final class CreatureController {
     }
 
     private func released() {
-        if moved, let world = world() { brain.drop(world) } else { brain.pet() }
+        if moved, let world = world() { brain.drop(world) } else if NSApp.currentEvent?.clickCount == 2 { onCall?() } else { brain.pet() }
         pressedAt = nil
         tick()
     }

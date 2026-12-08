@@ -137,6 +137,16 @@ struct CreatureBrainTests {
         }
     }
 
+    @Test("Beside an open island, or half under it, it stays where it is")
+    func staysBeside() {
+        var brain = CreatureBrain(seed: 9)
+        let feet = run(&brain, .working, 12).last!.feet
+        var world = world(.working, covered: true)
+        world.coverHalf = abs(feet.x - world.door.x) + world.bodyHalf / 2
+        let frames = (0..<120).map { _ in brain.step(1.0 / 24, world) }
+        #expect(frames.first?.opacity == 1 && frames[10].opacity == 1)
+    }
+
     @Test("Told to sit on the left it runs there, sits and stays; freed, it goes on with its life", arguments: [1, 5, 9] as [UInt64])
     func obeys(seed: UInt64) throws {
         var brain = CreatureBrain(seed: seed)

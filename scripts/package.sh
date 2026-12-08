@@ -74,6 +74,8 @@ cp "$ENGINE"/* "$APP/Contents/Resources/llama/"
 # The helper for the optional Mithi voices; the voices and their Python are a download (VoicePack.swift).
 mkdir -p "$APP/Contents/Resources/voices"
 cp -R packaging/voices/mithi "$APP/Contents/Resources/voices/"
+mkdir -p "$APP/Contents/Resources/voices/supertonic"
+cp "$(scripts/build-supertonic.sh)"/* "$APP/Contents/Resources/voices/supertonic/"
 mkdir -p "$APP/Contents/Resources/Character"
 cp design/character/*.jpg "$APP/Contents/Resources/Character/"
 mkdir -p "$APP/Contents/Resources/Character/parts"
@@ -97,6 +99,8 @@ for library in "$APP"/Contents/Resources/llama/*.dylib; do
     codesign --force $TIMESTAMP --sign "$IDENTITY" "$library"
 done
 codesign --force $ENGINE_RUNTIME $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/Resources/llama/llama-server"
+codesign --force $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/Resources/voices/supertonic/libonnxruntime.1.dylib"
+codesign --force $ENGINE_RUNTIME $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/Resources/voices/supertonic/chirkut-voice"
 for helper in chirkut-hook chirkut-cli chirkut-browser-host; do
     codesign --force --options runtime $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/MacOS/$helper"
 done

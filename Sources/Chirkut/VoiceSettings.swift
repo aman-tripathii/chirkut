@@ -34,7 +34,7 @@ final class VoiceSettings {
     private(set) var voices = SpokenReply.choices(for: AVSpeechSynthesisVoice.currentLanguageCode())
     func refreshVoices() {
         voices = SpokenReply.choices(for: AVSpeechSynthesisVoice.currentLanguageCode())
-        if !voiceID.isEmpty, !voiceID.hasPrefix(VoicePack.prefix), !voices.contains(where: { $0.identifier == voiceID }) { voiceID = "" }
+        if !voiceID.isEmpty, !VoicePack.all.contains(where: { voiceID.hasPrefix($0.prefix) }), !voices.contains(where: { $0.identifier == voiceID }) { voiceID = "" }
     }
     @ObservationIgnored private let sample = SpokenReply()
     func playSample() { sample.preview(voices.first { $0.identifier == voiceID } ?? voices.first) }
@@ -80,7 +80,9 @@ final class VoiceSettings {
 struct VoiceSection: View {
     let voice: VoiceSettings
     let hey: HeyChirkut
-    private let pack = VoicePack.shared
+    private let packs = VoicePack.all
+    @AppStorage(SpokenReply.pitchKey) private var pitch = 0
+    @AppStorage(HeyChirkut.siriKey) private var siri = false
 
     var body: some View {
         GroupBox {
@@ -123,28 +125,19 @@ struct VoiceSection: View {
                 HStack {
                     Picker("Voice", selection: Binding(get: { voice.voiceID }, set: { voice.voiceID = $0 })) {
                         Text("Most natural installed" + (voice.voices.first.map { ": " + $0.name.replacingOccurrences(of: #" \((Premium|Enhanced)\)"#, with: "", options: .regularExpression) } ?? "")).tag("")
-                        if pack.isReady || voice.voiceID.hasPrefix(VoicePack.prefix) {
-                            ForEach(VoicePack.voices, id: \.self) { Text($0.capitalized + " (Mithi, most natural)").tag(VoicePack.prefix + $0) }
+                        ForEach(packs.filter(\.isReady), id: \.kindName) { pack in
+                            ForEach(pack.voices, id: \.self) { Text("\($0.capitalized) (\(pack.kindName))").tag(pack.prefix + $0) }
                         }
                         ForEach(voice.voices, id: \.identifier) { Text(VoiceSettings.label($0)).tag($0.identifier) }
                     }
                     .accessibilityIdentifier("settings-voice-choice")
                     Button("Play") { voice.playSample() }.accessibilityIdentifier("settings-voice-sample")
                 }
-                HStack {
-                    switch pack.state {
-                    case .missing: Text("Mithi: five natural Indian male voices, for English and Hindi.")
-                    case .installing(let step): ProgressView().controlSize(.small); Text(step)
-                    case .ready: Label("Mithi voices installed", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
-                    case .failed(let problem): Text(problem).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer()
-                    if pack.isReady { Button("Delete") { pack.remove(); voice.refreshVoices(); if voice.voiceID.hasPrefix(VoicePack.prefix) { voice.voiceID = "" } }.accessibilityIdentifier("settings-mithi-delete") }
-                    else if case .installing = pack.state {} else { Button("Download") { Task { await pack.install() } }.accessibilityIdentifier("settings-mithi-install") }
+                if packs.contains(where: { voice.voiceID.hasPrefix($0.prefix) }) {
+                    Picker("Pitch", selection: $pitch) { Text("Deeper").tag(-2); Text("Normal").tag(0); Text("Lighter").tag(2); Text("Cartoon").tag(4) }
+                        .pickerStyle(.segmented).accessibilityIdentifier("settings-voice-pitch")
                 }
-                .font(.callout)
-                Text("A separate download of about 1.2 GB that runs on this Mac and uses about 1.3 GB of memory while talking. It includes espeak-ng (GPL-3.0) and needs uv.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                ForEach(packs, id: \.kindName) { row($0) }
                 Text("The others are your Mac's own voices. More natural ones are a free download: System Settings, Accessibility, Spoken Content (or Live Speech), Voice, Manage Voices. Pick one marked Premium or Enhanced and it appears here.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Divider()
@@ -160,7 +153,37 @@ struct VoiceSection: View {
         .onDisappear { hey.isWatched = false; if hey.lesson != nil { hey.stopTeaching() } }
     }
 
+    private func row(_ pack: VoicePack) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                switch pack.state {
+                case .missing: Text(pack.kind == .supertonic ? "Supertonic: five male voices that laugh, sigh and breathe" : "Mithi: five Indian male voices")
+                case .installing(let step): ProgressView().controlSize(.small); Text(step)
+                case .ready: Label("\(pack.kindName) voices installed", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                case .failed(let problem): Text(problem).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                if pack.isReady { Button("Delete") { pack.remove(); if voice.voiceID.hasPrefix(pack.prefix) { voice.voiceID = "" } }.accessibilityIdentifier("settings-\(pack.kind.rawValue)-delete") }
+                else if case .installing = pack.state {} else { Button("Download") { Task { await pack.install() } }.accessibilityIdentifier("settings-\(pack.kind.rawValue)-install") }
+            }
+            .font(.callout)
+            if pack.kind == .supertonic {
+                Text("400 MB, English and Hindi, about 0.5 GB of memory while talking. By downloading you accept the model's [licence and its use restrictions](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE): no harm, deception or impersonation, and no medical advice.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("1.2 GB, English and Hindi, about 1.1 GB of memory while talking. Includes espeak-ng (GPL-3.0) and needs uv.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     @ViewBuilder private var heyChirkut: some View {
+        Text("Start a conversation without the microphone waiting: double-click the character, or say \u{201C}Hey Siri, Chirkut\u{201D}.").font(.callout).fixedSize(horizontal: false, vertical: true)
+        Toggle("Let Siri start a conversation", isOn: $siri).accessibilityIdentifier("settings-hey-siri")
+        if siri {
+            Text("In the Shortcuts app make one called Chirkut with the action \u{201C}Open URLs\u{201D} and this address: chirkut://talk. Siri is the one waiting, so the orange dot shows only while you talk.")
+                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
         Toggle("Listen for \u{201C}Hey Chirkut\u{201D}", isOn: Binding(get: { hey.isEnabled }, set: { hey.isEnabled = $0 }))
             .accessibilityIdentifier("settings-hey-chirkut")
         Text("Keeps your Mac's microphone on, so macOS shows its orange dot. Everything is heard on this Mac, no sound is saved, and it stops while the screen is locked. Say the name once: the conversation stays open until you say \u{201C}bye\u{201D} or are quiet for half a minute (you hear a soft tink).")

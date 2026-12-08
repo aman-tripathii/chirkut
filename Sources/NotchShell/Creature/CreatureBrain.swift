@@ -27,6 +27,8 @@ struct CreatureBrain: Sendable {
         var covered = false
         /// How far from the door the open island reaches.
         var coverHalf: CGFloat = 480
+        /// Half the character's width.
+        var bodyHalf: CGFloat = 40
         var fullscreen = false
         /// The closed island's bottom centre, and half its width.
         var door = CGPoint(x: 756, y: 950)
@@ -159,7 +161,8 @@ struct CreatureBrain: Sendable {
             if isUrgent || (act != .walk && habit == nil && attention == nil) { interrupt() }
         }
         // Up there under an open island it fades out, and later comes out of the notch again.
-        let under = abs(feet.x - world.door.x) < world.coverHalf
+        // Only when the island hides all of it: beside an open island it stays where it is.
+        let under = abs(feet.x - world.door.x) + world.bodyHalf <= world.coverHalf
         if world.covered, (level == .upper && under) || (level == .home && out > 0), act != .held {
             fade -= dt / 0.2
             if fade <= 0 { goInside() }

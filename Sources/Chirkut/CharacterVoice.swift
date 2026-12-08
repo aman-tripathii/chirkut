@@ -134,6 +134,9 @@ extension AppDelegate {
                 self.chatStore.send(byVoice: true)
             }
         }
+        // A song would be heard as the user, so it waits, as it does for Siri.
+        heyChirkut.onTalking = { [weak self] talking in self?.holdMusic(talking) }
+        notch.onCharacterCall = { [weak self] in self?.heyChirkut.talk() }
         heyChirkut.start()
     }
 

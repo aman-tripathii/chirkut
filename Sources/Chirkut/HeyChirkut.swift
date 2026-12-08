@@ -10,6 +10,8 @@ import Observation
 @Observable
 final class HeyChirkut {
     private static let enabledKey = "voice.heyChirkut"
+    /// chirkut://talk may start a conversation. Off until the user turns it on: any app can open a link.
+    static let siriKey = "voice.siriStarts"
 
     /// Taught phrases wanted.
     static let lessons = 4
@@ -46,7 +48,26 @@ final class HeyChirkut {
     /// Once called, it stays in the conversation: after every answer it listens again without its
     /// name, until this many seconds of silence, a goodbye, or the screen locks.
     static let silence = 30.0
-    private(set) var isTalking = false
+    private(set) var isTalking = false { didSet { if isTalking != oldValue { onTalking?(isTalking) } } }
+    /// A conversation began or ended (music waits meanwhile).
+    @ObservationIgnored var onTalking: ((Bool) -> Void)?
+    /// Called by a double click or by Siri: the microphone runs for this conversation only.
+    @ObservationIgnored private var isCalled = false
+    @ObservationIgnored private var lastAnswer = ""
+    @ObservationIgnored private var sameAnswers = 0
+
+    /// Starts a conversation without the wake word.
+    func talk() {
+        guard !isLocked, !isPaused, lesson == nil else { return }
+        isCalled = true
+        isTalking = true
+        repeats = 0
+        Self.play("Pop")
+        refresh()
+        listener.cancelEcho(true)
+        wait()
+    }
+
     /// What Chirkut said last, to tell its own voice from the user.
     @ObservationIgnored private var lastSaid = ""
     @ObservationIgnored var saying: () -> String = { "" }
@@ -88,7 +109,7 @@ final class HeyChirkut {
     }
 
     private func refresh() {
-        guard (isEnabled || lesson != nil), !isPaused, !isLocked else {
+        guard (isEnabled || lesson != nil || isCalled), !isPaused, !isLocked else {
             restart?.cancel()
             giveUp()
             listener.stop()
@@ -98,6 +119,7 @@ final class HeyChirkut {
         Task {
             do {
                 try await listener.start()
+                if isTalking { listener.cancelEcho(true) }
                 problem = nil
                 needsModel = false
             } catch {
@@ -178,6 +200,9 @@ final class HeyChirkut {
         case .heard(let text):
             if let order = matcher.command(in: text) {
                 answer()
+                // Now, not after the order: the music must not talk into it.
+                isTalking = true
+                listener.cancelEcho(true)
                 keepOpen()
                 onHearing?(order)
             } else if waiting != nil, !begun.isEmpty || !isNoise(text) {
@@ -243,7 +268,7 @@ final class HeyChirkut {
     }
 
     static func isStop(_ text: String) -> Bool {
-        text.range(of: #"^\s*(please )?(stop|stop it|stop talking|quiet|be quiet|shut up|enough|cancel|never ?mind|wait|chup|bas|ruk|ruko|रुको|बस|चुप)( please)?[.!]?\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
+        text.range(of: #"^\s*(please )?(stop|stop it|stop talking|don'?t talk|do not talk|keep quiet|silence|quiet|be quiet|shut up|enough|cancel|never ?mind|wait|chup|bas|ruk|ruko|रुको|बस|चुप)( please)?[.!]?\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     static func isGoodbye(_ text: String) -> Bool {
@@ -254,7 +279,11 @@ final class HeyChirkut {
     func answered(_ said: String = "") {
         lastSaid = said
         log("answered")
-        guard isEnabled, listener.isRunning, lesson == nil, isTalking else { return }
+        guard listener.isRunning, lesson == nil, isTalking else { return }
+        // The same answer again and again means it is answering a song or a television.
+        sameAnswers = !said.isEmpty && said == lastAnswer ? sameAnswers + 1 : 0
+        lastAnswer = said
+        guard sameAnswers < 2 else { return end() }
         if !listener.isEchoFree {
             // Its own last words are still in the air and in the recogniser.
             waiting?.cancel()
@@ -268,10 +297,10 @@ final class HeyChirkut {
     }
 
     /// Listens without its name for a while longer.
-    private func keepOpen() {
+    private func keepOpen(_ seconds: Double = silence) {
         waiting?.cancel()
         waiting = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(Self.silence))
+            try? await Task.sleep(for: .seconds(seconds))
             if !Task.isCancelled { self?.end() }
         }
     }
@@ -286,7 +315,11 @@ final class HeyChirkut {
         begun = ""
         repeats = 0
         isTalking = false
+        sameAnswers = 0
         listener.cancelEcho(false)
+        let called = isCalled
+        isCalled = false
+        if called, !isEnabled { refresh() }
         if was { Self.play("Tink") }
         onEnd?()
     }
@@ -304,7 +337,8 @@ final class HeyChirkut {
     /// Only its name so far: "Yes?", and the next thing said is the order.
     private func wait() {
         onHearing?("")
-        keepOpen()
+        // Called by mistake, or thought better of: not half a minute of silence.
+        keepOpen(10)
     }
 
     private func giveUp() {

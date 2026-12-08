@@ -124,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let prompter = PrompterSession()
     private var lyricsKey: String?
     private lazy var shownRomanized = appearance.value.romanizeLyrics
+    private var heldMusic = false
     private(set) var nowPlaying: NowPlaying?
 
     /// Every event updates the session list and clears approval cards the session has moved past.
@@ -857,8 +858,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
     }
 
+    /// Pauses what plays when a conversation starts and plays it again after, unless the user said
+    /// something about the music meanwhile.
+    func holdMusic(_ hold: Bool) {
+        if hold, let track = nowPlaying, track.isPlaying {
+            heldMusic = true
+            media.send(.playPause, for: track)
+        } else if !hold, heldMusic {
+            heldMusic = false
+            refreshMedia()
+            if let track = nowPlaying, !track.isPlaying { media.send(.playPause, for: track) }
+        }
+        refreshMedia()
+    }
+
+    /// chirkut://talk, from the user's own shortcut.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard UserDefaults.standard.bool(forKey: HeyChirkut.siriKey), urls.contains(where: { $0.scheme == "chirkut" && $0.host() == "talk" }) else { return }
+        heyChirkut.talk()
+    }
+
     /// Does what was asked of the music and says what really happened.
     func controlMusic(_ order: SpokenCommand.Music) -> String {
+        if heldMusic {
+            // It is already waiting for this conversation: decide what happens after it.
+            switch order {
+            case .pause: heldMusic = false; return "Paused."
+            case .play: return "It plays again when we are done."
+            case .next, .previous: break
+            }
+        }
         guard let track = nowPlaying else { return "Nothing is playing that I can control." }
         switch order {
         case .pause:
@@ -893,7 +922,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usageTask?.cancel()
         recap.save()
         LlamaServer.shared.stop()
-        VoiceEngine.shared.stop()
+        for pack in VoicePack.all { pack.engine.stop() }
         browserLink.stop()
         power.stop()
         audioDevices.stop()
