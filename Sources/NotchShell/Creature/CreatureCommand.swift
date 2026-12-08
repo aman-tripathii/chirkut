@@ -29,6 +29,8 @@ public enum SpokenCommand: Equatable, Sendable {
     case open(String)
     case search(String, on: String)
     case email
+    /// What the coding agents are doing.
+    case status
 
     /// With the key held, "Hey Chirkut" is often heard as other words ("Hey, chocolate. Go sit on
     /// the left"), so a sentence that is no order is tried again without its greeting.
@@ -50,7 +52,7 @@ public enum SpokenCommand: Equatable, Sendable {
         text = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         text = text.replacingOccurrences(of: #"^((please|can you|could you|will you|just) )+|( please| for me| now)+$"#, with: "", options: .regularExpression)
         guard !text.isEmpty else { return nil }
-        return scroll(text) ?? weather(text) ?? file(text) ?? email(text) ?? order(text).map(SpokenCommand.character) ?? web(text)
+        return scroll(text) ?? weather(text) ?? file(text) ?? email(text) ?? status(text) ?? order(text).map(SpokenCommand.character) ?? web(text)
     }
 
     private static func match(_ pattern: String, _ text: String) -> [String]? {
@@ -89,6 +91,16 @@ public enum SpokenCommand: Equatable, Sendable {
             if let m = match(pattern, text), !["this", "that", "a", "the", "my", "for"].contains(m[1]) { return .findFile(m[1]) }
         }
         return nil
+    }
+
+    private static func status(_ text: String) -> SpokenCommand? {
+        let agents = "(?:agents?|claude|codex|coding agents?|एजेंट)"
+        return match("(?:what(?:'s| is| are)|how(?:'s| is| are)|check|tell me|show me|give me)?(?: the| my)? ?(?:status|progress)(?: of| on)?(?: the| my)? ?\(agents)?(?: status| doing)?", text) != nil && text.contains("status")
+            || match("(?:\(agents) status|status report)", text) != nil
+            || match("what (?:is|are)(?: the| my)? \(agents) (?:doing|up to|working on)", text) != nil
+            || match("(?:is|are|has|have)(?: the| my)? \(agents) (?:done|finished|still working|waiting)(?: yet)?", text) != nil
+            || match("(?:is |are )?(?:any|anything|something)(?: approvals?)? waiting(?: for me)?", text) != nil
+            || match("(?:\(agents) (?:ka |का )?(?:status|स्टेटस)(?: kya hai| batao| क्या है| बताओ)?)", text) != nil ? .status : nil
     }
 
     private static func email(_ text: String) -> SpokenCommand? {

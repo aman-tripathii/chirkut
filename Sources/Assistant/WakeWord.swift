@@ -190,6 +190,14 @@ public final class WakeListener {
         }
     }
 
+    /// Drops what was heard so far (Chirkut's own voice, for one).
+    public func forget() {
+        still?.cancel()
+        still = nil
+        text = VoiceTranscript()
+        done = given
+    }
+
     private func paused() async {
         still?.cancel()
         still = nil

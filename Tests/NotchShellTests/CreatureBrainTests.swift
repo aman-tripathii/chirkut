@@ -253,4 +253,10 @@ struct CreatureBrainTests {
         let png = NSBitmapImageRep(cgImage: try #require(page.makeImage())).representation(using: .png, properties: [:])
         try png?.write(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["CHIRKUT_SHEET"]!))
     }
+
+    @Test("Asking for the agents' status is an order of its own", arguments: ["agent status", "what's the status of my agents", "what is Claude doing", "is Claude done", "Hey Chirkut, agent status", "is anything waiting for me", "check status"])
+    func status(heard: String) { #expect(SpokenCommand.parse(heard) == .status) }
+
+    @Test("Other questions with similar words are not", arguments: ["what is the status of my order on Amazon", "is dinner done", "what is the weather"])
+    func notStatus(heard: String) { #expect(SpokenCommand.parse(heard) != .status) }
 }

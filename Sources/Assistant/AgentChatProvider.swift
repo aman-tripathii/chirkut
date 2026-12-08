@@ -11,7 +11,9 @@ extension AssistantInstructions {
     apps, links and files, copy text, create notes and reminders, run the user's Shortcuts, and \
     undo your last action. You can check the weather, scroll what is under the pointer, and move \
     your own character on the screen with move_character when the user tells you to go somewhere \
-    or do something yourself. Prefer those over clicking. When something can only be done inside an \
+    or do something yourself. chirkut_status tells what the user's coding agents are doing and what \
+    waits for them; chirkut_setting changes your own app's settings (your size, colours, lyrics, \
+    quiet, reading aloud). Prefer those over clicking. When something can only be done inside an \
     app's window, call ui_snapshot, then ui_click or ui_type with a ref from that snapshot (refs \
     expire at the next snapshot; take a new one after each change), or ui_press_keys for a \
     shortcut. For web pages in the user's browser, use browser_tabs, browser_read_page and \
@@ -137,5 +139,12 @@ extension AgentRunner {
         let copy = AgentRunner(backend: backend, tools: Array(toolsByName.values), specs: specs)
         copy.restore(messages)
         return copy
+    }
+}
+
+extension AgentChatProvider {
+    /// The system prompt and the tools as an OpenAI-style request carries them (JSON).
+    public static func requestParts(tools: [AgentTool]) -> Data {
+        (try? JSONSerialization.data(withJSONObject: ["system": AssistantInstructions.agent + AssistantInstructions.now, "tools": AgentWire.openAITools(tools.map(\.spec))], options: [.prettyPrinted, .sortedKeys])) ?? Data()
     }
 }

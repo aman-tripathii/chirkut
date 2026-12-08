@@ -117,6 +117,8 @@ public final class ChatStore {
     public func stop() {
         onInterrupt?()
         replyTask?.cancel()
+        // At once, not when the stream notices: an interrupting question is sent right after.
+        if let replyID { finish(replyID) }
         replyTask = nil
     }
 
@@ -139,7 +141,7 @@ public final class ChatStore {
     }
 
     private func update(_ id: UUID, text: String) {
-        guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
+        guard replyID == id, let index = messages.firstIndex(where: { $0.id == id }) else { return }
         messages[index].text = text
     }
 

@@ -81,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotKeys = HotKeys()
 
     let notch = NotchController()
-    private let sessions = SessionStore()
+    let sessions = SessionStore()
     let quiet = QuietMode()
     let recap = RecapStore()
     let diagnostics = DiagnosticsCopier()
@@ -96,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keepsHistory: UserDefaults.standard.object(forKey: Self.chatHistoryKey) as? Bool ?? true
     )
 
-    private let approvals = ApprovalQueue()
+    let approvals = ApprovalQueue()
     let claudeCode = AgentConnection(agent: .claude)
     let codex = AgentConnection(agent: .codex)
     let kiro = AgentConnection(agent: .kiro)
@@ -444,8 +444,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         providers.tools = ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
             + UITools.all(log: undoLog) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
+            + [OwnStatusTool(status: { [weak self] in self?.ownStatus() ?? "" }), OwnSettingTool(set: { [weak self] name, value in try self?.setOwn(name, to: value) ?? "" })]
             + BrowserTools.all(call: { [browserLink] method, params in try await browserLink.request(method, params: params) },
                                log: undoLog)
+        // Development: CHIRKUT_DUMP_TOOLS=<file> writes what a model is sent, for scripts/brain-test.py.
+        if let path = ProcessInfo.processInfo.environment["CHIRKUT_DUMP_TOOLS"] {
+            try? AgentChatProvider.requestParts(tools: providers.tools).write(to: URL(fileURLWithPath: path))
+        }
         do { try browserLink.start() } catch { NSLog("Chirkut: browser socket failed: \(error)") }
         browserLink.onChange = { [weak self] in self?.browserSettings.refresh() }
         assistantApprovals.onChange = { [weak self] in self?.refreshPrompts() }
@@ -456,8 +461,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
         chatStore.use(providers.makeProvider())
         notch.characterIsSpeaking = { [spokenReply] in spokenReply.isSpeaking }
-        chatStore.onVoiceProgress = { [weak self] text in self?.characterThinks(text) }
-        chatStore.onVoiceEnd = { [weak self] problem in self?.characterAnswers(problem) }
+        chatStore.onVoiceProgress = { [weak self] text in self?.characterThinks(text); self?.speak(text, isComplete: false) }
+        spokenReply.onFinished = { [weak self] in self?.heyChirkut.answered() }
+        chatStore.onVoiceEnd = { [weak self, spokenReply] problem in spokenReply.close(); self?.characterAnswers(problem) }
         chatStore.onVoiceAnswer = { [weak self] answer in self?.speak(answer) }
         chatStore.onInterrupt = { [spokenReply] in spokenReply.stop() }
         startHeyChirkut()
@@ -645,9 +651,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Reads an answer to a spoken question aloud, when that is on.
-    func speak(_ answer: String) {
-        guard voiceSettings.spokenReplies, attention.soundsEnabled, !quiet.isQuiet, !voice.isListening else { return }
-        spokenReply.speak(answer)
+    func speak(_ answer: String, isComplete: Bool = true) {
+        // Not aloud: the follow-up window still opens.
+        guard voiceSettings.spokenReplies, attention.soundsEnabled, !quiet.isQuiet, !voice.isListening else { if isComplete { heyChirkut.answered() }; return }
+        spokenReply.hear(answer, isComplete: isComplete)
+    }
+
+    /// Stops the answer being thought of or read out.
+    func hushAnswer() {
+        spokenReply.stop()
+        if chatStore.isResponding { chatStore.stop() }
     }
 
     func toggleVoice() {

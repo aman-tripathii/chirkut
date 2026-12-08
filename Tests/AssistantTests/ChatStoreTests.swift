@@ -118,6 +118,25 @@ struct ChatStoreTests {
         #expect((store.messages.last?.text.count ?? 0) < 4)
     }
 
+    @Test("A question that interrupts goes at once, and the stopped answer does not grow")
+    func interrupt() async {
+        let provider = FakeProvider()
+        provider.chunks = ["a", "ab", "abc", "abcd"]
+        provider.delay = .milliseconds(50)
+        let store = ChatStore(provider: provider)
+        store.draft = "first"
+        store.send()
+        while store.messages.last?.text.isEmpty ?? true { await Task.yield() }
+        store.stop()
+        #expect(!store.isResponding)
+        let stopped = store.messages.last?.text
+        store.draft = "second"
+        #expect(store.canSend)
+        store.send()
+        await waitUntilIdle(store)
+        #expect(store.messages.count == 4 && store.messages[1].text == stopped && store.messages[3].text == "abcd")
+    }
+
     @Test("New chat clears messages and resets the provider; switching provider starts fresh")
     func newChat() async {
         let first = FakeProvider(id: "one")

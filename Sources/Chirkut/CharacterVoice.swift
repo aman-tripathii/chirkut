@@ -56,6 +56,10 @@ extension AppDelegate {
                 speak("You have \(mail.count) unread.")
                 notch.characterSay(mail.words, doing: .talk, seconds: 14)
             } catch { tell(error) }
+        case .status:
+            let status = ownStatus()
+            speak(status.split(separator: "\n").prefix(3).joined(separator: " "))
+            notch.characterSay(status, doing: .talk, seconds: 14)
         case nil: ask(heard)
         }
         return true
@@ -98,7 +102,9 @@ extension AppDelegate {
 
     /// Hands-free: the same as holding the key, started by "Hey Chirkut".
     func startHeyChirkut() {
-        heyChirkut.isDeaf = { [weak self] in self.map { $0.notch.characterIsSpeaking() || $0.voice.isListening } ?? true }
+        heyChirkut.isDeaf = { [weak self] in self?.voice.isListening ?? true }
+        heyChirkut.isAnswering = { [weak self] in self.map { $0.notch.characterIsSpeaking() || $0.chatStore.isResponding } ?? false }
+        heyChirkut.onInterrupt = { [weak self] in self?.hushAnswer() }
         heyChirkut.onHearing = { [weak self] order in
             guard let self, self.notch.characterIsOut else { return }
             if let order { self.notch.characterSay(order.isEmpty ? "Yes?" : order, doing: .listen, seconds: 12) } else { self.notch.characterHush() }
@@ -106,6 +112,11 @@ extension AppDelegate {
         heyChirkut.onOrder = { [weak self] order in
             guard let self else { return }
             self.withCharacter = self.notch.characterIsOut
+            // "Hey Chirkut, stop": only that.
+            if order.range(of: #"^(please )?(stop|stop it|stop talking|quiet|be quiet|shut up|enough|cancel|never ?mind|chup|bas|ruk|ruko|रुको|बस|चुप)( please)?$"#, options: [.regularExpression, .caseInsensitive]) != nil {
+                self.hushAnswer()
+                return self.notch.characterHush()
+            }
             Task {
                 if await self.runSpoken(order) { return }
                 self.notch.open(tab: .chat)
@@ -117,7 +128,8 @@ extension AppDelegate {
     }
 
     private func ask(_ question: String) {
-        guard !chatStore.isResponding else { return notch.characterSay("One moment, I am still on the last one.", doing: .think, seconds: 3) }
+        // A new question replaces the one still being answered.
+        hushAnswer()
         if case .unavailable(let reason) = chatStore.status { return notch.characterSay(reason, doing: .think, seconds: 8) { [weak self] in self?.notch.open(tab: .chat) } }
         let typed = chatStore.draft
         chatStore.draft = question

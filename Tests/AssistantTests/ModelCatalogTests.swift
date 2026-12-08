@@ -14,7 +14,7 @@ struct ModelCatalogTests {
         for model in models {
             #expect(model.sha256.count == 64 && model.sha256.allSatisfy(hex.contains), "\(model.id) sha256")
             #expect(model.file.hasSuffix(".gguf"), "\(model.id) file")
-            #expect(["apache-2.0", "mit"].contains(model.license), "\(model.id) licence")
+            #expect(["apache-2.0", "mit", "lfm1.0"].contains(model.license), "\(model.id) licence")
             #expect(model.downloadURL.absoluteString == "https://huggingface.co/\(model.repo)/resolve/main/\(model.file)")
             #expect(model.sizeBytes > 100_000_000, "\(model.id) size looks wrong")
         }
@@ -40,7 +40,7 @@ struct ModelCatalogTests {
     @Test("Tiers: edge under 2.5 GB, large over 10 GB; the catalogue is sorted smallest first")
     func tiers() {
         let models = ModelCatalog.builtIn
-        #expect(models.filter { $0.tier == .edge }.map(\.id) == ["qwen3.5-0.8b-q4", "minicpm5-1b-q4", "qwen3.5-2b-q4", "smollm3-3b-q4", "granite-4.2-3b-q4"])
+        #expect(models.filter { $0.tier == .edge }.map(\.id) == ["lfm2.5-350m-q4", "qwen3.5-0.8b-q4", "minicpm5-1b-q4", "lfm3-1.7b-q4", "qwen3.5-2b-q4", "smollm3-3b-q4", "granite-4.2-3b-q4"])
         #expect(models.filter { $0.tier == .large }.count == 2)
         #expect(models.map(\.sizeBytes) == models.map(\.sizeBytes).sorted())
     }

@@ -65,10 +65,18 @@ public struct CatalogModel: Identifiable, Equatable, Sendable {
 }
 
 /// The built-in catalogue, smallest first. Every value below was read from the Hugging Face API on 2026-12-02
-/// (`/api/models/<repo>?blobs=true`: file size, LFS sha256, model-card licence). Permissive
-/// licences only (CLAUDE.md). Moves to a fetched data file with 2.4 so new models need no update.
+/// (`/api/models/<repo>?blobs=true`: file size, LFS sha256, model-card licence); the Liquid ones on
+/// 2026-12-08. Permissive licences, plus Liquid's LFM Open License 1.0 (free, also commercially,
+/// below 10 million US dollars of yearly revenue; the owner accepted it on 2026-12-08). Moves to a fetched data file with 2.4 so new models need no update.
 public enum ModelCatalog {
     public static let builtIn: [CatalogModel] = [
+        CatalogModel(
+            id: "lfm2.5-350m-q4", name: "LFM2.5 350M", maker: "Liquid AI",
+            repo: "LiquidAI/LFM2.5-350M-GGUF", file: "LFM2.5-350M-Q4_K_M.gguf",
+            sizeBytes: 229_312_224,
+            sha256: "7e6f72643caafc9a68256686638c4d7916f2cec76d1df478d4c3ddcd95a6aed4",
+            license: "lfm1.0", summary: "The lightest here. Short answers on any Mac, next to everything else you run."
+        ),
         CatalogModel(
             id: "qwen3.5-0.8b-q4", name: "Qwen3.5 0.8B", maker: "Qwen",
             repo: "unsloth/Qwen3.5-0.8B-GGUF", file: "Qwen3.5-0.8B-Q4_K_M.gguf",
@@ -82,6 +90,13 @@ public enum ModelCatalog {
             sizeBytes: 688_065_920,
             sha256: "81b64d05a23b17b34c475f42b3e72fbde62d4b92cc34541f7a8031d0752deafa",
             license: "apache-2.0", summary: "OpenBMB's on-device model, published as GGUF by its makers."
+        ),
+        CatalogModel(
+            id: "lfm3-1.7b-q4", name: "LFM3 1.7B", maker: "Liquid AI",
+            repo: "LiquidAI/LFM3-1.7B-GGUF", file: "LFM3-1.7B-Q4_K_M.gguf",
+            sizeBytes: 1_099_627_808,
+            sha256: "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4",
+            license: "lfm1.0", summary: "Made for agents and tools, in about 1 GB. Speaks Hindi."
         ),
         CatalogModel(
             id: "qwen3.5-2b-q4", name: "Qwen3.5 2B", maker: "Qwen",

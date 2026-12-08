@@ -10,21 +10,78 @@ public final class SpokenReply {
     nonisolated static let limit = 700
 
     private let synthesizer = AVSpeechSynthesizer()
+    private let ear = Ear()
+    /// What of the answer being written has been given to the voice already.
+    private var said = ""
+    private var isWriting = false
+    private var voice: AVSpeechSynthesisVoice?
+    /// The whole answer has been read out (not called when it was stopped).
+    public var onFinished: (() -> Void)?
 
-    public init() {}
+    public init() {
+        synthesizer.delegate = ear
+        ear.onEnd = { [weak self] in Task { @MainActor in self?.ended() } }
+    }
 
     public func speak(_ answer: String) {
         stop()
-        let text = Self.speakable(answer)
-        guard !text.isEmpty else { return }
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = Self.voice(for: text)
-        synthesizer.speak(utterance)
+        hear(answer, isComplete: true)
     }
 
-    public var isSpeaking: Bool { synthesizer.isSpeaking }
+    /// The answer so far, while it is still being written: each sentence is read as soon as it is
+    /// complete, so the voice starts after the first one, not after the last.
+    public func hear(_ answer: String, isComplete: Bool) {
+        let text = Self.speakable(answer)
+        isWriting = !isComplete
+        if let next = Self.next(in: text, after: said, isComplete: isComplete) {
+            // One voice for the whole answer, chosen once there is enough to tell the language.
+            if voice == nil, isComplete || text.count > 40 { voice = Self.voice(for: text) }
+            let utterance = AVSpeechUtterance(string: next)
+            utterance.voice = voice ?? Self.voice(for: text)
+            said = Self.joined(said, next, in: text)
+            synthesizer.speak(utterance)
+        }
+        if isComplete { said = ""; voice = nil; if !synthesizer.isSpeaking { onFinished?() } }
+    }
 
-    public func stop() { synthesizer.stopSpeaking(at: .immediate) }
+    /// The complete sentences of `text` not yet said; all the rest once it is complete. Nil when
+    /// there is nothing new, or the text no longer starts with what was said.
+    nonisolated static func next(in text: String, after said: String, isComplete: Bool) -> String? {
+        guard text.hasPrefix(said) else { return nil }
+        var rest = text.dropFirst(said.count)
+        if !isComplete {
+            // A sentence is complete once something follows its end.
+            guard let end = rest.indices.dropLast().last(where: { ".!?।\n".contains(rest[$0]) && rest[rest.index(after: $0)].isWhitespace }) else { return nil }
+            rest = rest[...end]
+        }
+        let next = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+        return next.count > 1 ? next : nil
+    }
+
+    /// `said` grown to the end of `next` inside `text`.
+    nonisolated static func joined(_ said: String, _ next: String, in text: String) -> String {
+        guard let range = text.range(of: next, range: text.index(text.startIndex, offsetBy: said.count)..<text.endIndex) else { return text }
+        return String(text[..<range.upperBound])
+    }
+
+    public var isSpeaking: Bool { synthesizer.isSpeaking || isWriting && !said.isEmpty }
+
+    public func stop() {
+        said = ""; voice = nil; isWriting = false
+        synthesizer.stopSpeaking(at: .immediate)
+    }
+
+    /// The answer will not grow any more (it failed, for one).
+    public func close() { isWriting = false }
+
+    private func ended() {
+        if !synthesizer.isSpeaking, !isWriting { onFinished?() }
+    }
+
+    private final class Ear: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
+        var onEnd: (@Sendable () -> Void)?
+        func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { onEnd?() }
+    }
 
     /// The answer without what only makes sense on screen: tool steps, code blocks, Markdown marks
     /// and link addresses. A long answer ends at a sentence.

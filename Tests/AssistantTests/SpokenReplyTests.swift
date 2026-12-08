@@ -28,6 +28,17 @@ struct SpokenReplyTests {
         #expect(text.hasSuffix("sentence."))
     }
 
+    @Test("An answer still being written is read sentence by sentence")
+    func sentences() {
+        #expect(SpokenReply.next(in: "It is sunny", after: "", isComplete: false) == nil)
+        #expect(SpokenReply.next(in: "It is sunny. Tomor", after: "", isComplete: false) == "It is sunny.")
+        let said = SpokenReply.joined("", "It is sunny.", in: "It is sunny. Tomor")
+        #expect(SpokenReply.next(in: "It is sunny. Tomorrow rain is", after: said, isComplete: false) == nil)
+        #expect(SpokenReply.next(in: "It is sunny. Tomorrow rain is likely.", after: said, isComplete: true) == "Tomorrow rain is likely.")
+        #expect(SpokenReply.next(in: "Version 2.5 is", after: "", isComplete: false) == nil)
+        #expect(SpokenReply.next(in: "Something else", after: said, isComplete: true) == nil)
+    }
+
     @Test("A Hindi answer is recognised as Hindi")
     func hindi() {
         #expect(SpokenReply.language(of: "भारत की राजधानी नई दिल्ली है।") == "hi")
