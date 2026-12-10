@@ -125,7 +125,7 @@ private struct SettingsWindowView: View {
         case .welcome: OnboardingView(app: app)
         case .general: GeneralPane(app: app)
         case .agents: AgentsPane(app: app)
-        case .assistant: ProvidersPane(settings: app.providers, voice: app.voiceSettings, hey: app.heyChirkut, browser: app.browserSettings, chat: app.chatStore, memory: app.memory)
+        case .assistant: ProvidersPane(settings: app.providers, voice: app.voiceSettings, hey: app.heyChirkut, browser: app.browserSettings, chat: app.chatStore, memory: app.memory, feedback: app.feedback)
         case .models: ModelsPane(settings: app.providers)
         case .calendar: CalendarPane(store: app.calendar)
         case .island: IslandPane(notch: app.notch)
@@ -243,7 +243,7 @@ private struct GeneralPane: View {
                 ))
                 .help("After 2 minutes and again after 5, unless you are already in that app")
                 .accessibilityIdentifier("toggle-remind")
-                Text("Shortcuts: ⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open or close · ⌃⌥C type in Chat · hold ⌃⌥V to talk · ⌃⌥1 to 4 pick an answer · ⌃⌥Return main button · ⌃⌥M mute · ⌃⌥Q quiet")
+                Text("Shortcuts: ⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open or close · ⌃⌥C type in Chat · hold ⌃⌥V to talk · ⌃⌥S stop talking · ⌃⌥1 to 4 pick an answer · ⌃⌥Return main button · ⌃⌥M mute · ⌃⌥Q quiet")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

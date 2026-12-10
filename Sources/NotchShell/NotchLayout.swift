@@ -141,7 +141,7 @@ enum NotchLayout {
 
     /// The banner alone (the Claude finished, AirPods and permission images): one row, no tabs.
     static func bannerSize(restingHeight: CGFloat) -> CGSize {
-        CGSize(width: (540 * IslandStyle.current.width.scale).rounded() + 2 * openShoulder,
+        CGSize(width: (460 * IslandStyle.current.width.scale).rounded() + 2 * openShoulder,
                height: restingHeight + contentTop + 58 + contentBottom)
     }
 

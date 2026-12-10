@@ -45,7 +45,7 @@ public final class SpokenReply {
             // One voice for the whole answer, chosen once there is enough to tell the language.
             if voice == nil, isComplete || text.count > 40 { voice = Self.voice(for: text) }
             said = Self.joined(said, next, in: text)
-            if let chosen = Self.packVoice { for sentence in Self.sentences(next) { speak(sentence, as: chosen) } } else { speak(next, with: voice ?? Self.voice(for: text)) }
+            if let chosen = Self.packVoice { for sentence in Self.sentences(next) { speak(sentence, as: chosen) } } else { speak(Acting.hidden(next), with: voice ?? Self.voice(for: text)) }
         }
         if isComplete { said = ""; voice = nil; if waiting.isEmpty { onFinished?() } }
     }
@@ -53,8 +53,40 @@ public final class SpokenReply {
     private func speak(_ text: String, with voice: AVSpeechSynthesisVoice?) {
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice
-        waiting.insert(ObjectIdentifier(utterance))
-        synthesizer.speak(utterance)
+        let id = ObjectIdentifier(utterance)
+        waiting.insert(id)
+        guard DuplexAudio.shared.isRunning else { return synthesizer.speak(utterance) }
+        // In a conversation: made into sound here and played by the echo-cancelling engine.
+        // Written on the synthesizer's own thread: the callback must not belong to the main actor.
+        synthesizer.write(utterance, toBufferCallback: Self.collecting { [weak self] samples, rate in
+            guard let self, self.waiting.contains(id) else { return }
+            DuplexAudio.shared.play(samples, rate: rate, semitones: 0) { [weak self] in self?.ended(id) }
+        })
+    }
+
+    /// Gathers one sentence's sound, then hands it over on the main actor.
+    nonisolated private static func collecting(_ done: @escaping @MainActor ([Float], Double) -> Void) -> AVSpeechSynthesizer.BufferCallback {
+        let sound = Collected()
+        return { buffer in
+            guard let pcm = buffer as? AVAudioPCMBuffer else { return }
+            if pcm.frameLength > 0 { return sound.add(pcm) }
+            let (samples, rate) = sound.all()
+            Task { @MainActor in done(samples, rate) }
+        }
+    }
+
+    /// The pieces of one sentence as the synthesizer writes them.
+    private final class Collected: @unchecked Sendable {
+        private let lock = NSLock()
+        private var samples: [Float] = [], rate = 22050.0
+        func add(_ buffer: AVAudioPCMBuffer) {
+            lock.lock(); defer { lock.unlock() }
+            rate = buffer.format.sampleRate
+            let count = Int(buffer.frameLength)
+            if let data = buffer.floatChannelData?[0] { samples += UnsafeBufferPointer(start: data, count: count) }
+            else if let data = buffer.int16ChannelData?[0] { samples += UnsafeBufferPointer(start: data, count: count).map { Float($0) / 32768 } }
+        }
+        func all() -> ([Float], Double) { lock.lock(); defer { lock.unlock() }; return (samples, rate) }
     }
 
     /// A voice from the pack: each sentence is made after the one before it, and played in order.
@@ -68,12 +100,15 @@ public final class SpokenReply {
             await before?.value
             guard let self, self.waiting.contains(id) else { return }
             do {
-                let sound = try await chosen.pack.engine.speech(sentence, voice: chosen.name)
+                var sound: [Float] = []
+                for phrase in Acting.phrases(sentence, isSerious: AssistantInstructions.isSerious) {
+                    sound += Acting.performed(try await chosen.pack.engine.speech(phrase.text, voice: chosen.name, feeling: phrase.feeling), rate: chosen.pack.rate, pause: phrase.pause, tone: phrase.tone)
+                }
                 guard self.waiting.contains(id) else { return }
                 try self.player.play(sound, rate: chosen.pack.rate, semitones: chosen.semitones) { [weak self] in self?.ended(id) }
             } catch {
                 guard self.waiting.contains(id) else { return }
-                self.speak(sentence, with: Self.voice(for: sentence))
+                self.speak(Acting.hidden(sentence), with: Self.voice(for: sentence))
                 self.ended(id)
             }
         }
@@ -119,6 +154,13 @@ public final class SpokenReply {
     nonisolated static func joined(_ said: String, _ next: String, in text: String) -> String {
         guard let range = text.range(of: next, range: text.index(text.startIndex, offsetBy: said.count)..<text.endIndex) else { return text }
         return String(text[..<range.upperBound])
+    }
+
+    /// How loud the voice is right now, for the character's mouth; nil when Chirkut speaks with a
+    /// Mac voice it cannot measure (the mouth then keeps its own rhythm).
+    public var voiceLevel: Float? {
+        if synthesizer.isSpeaking { return nil }
+        return VoiceMeter.level
     }
 
     public var isSpeaking: Bool { !waiting.isEmpty || isWriting && !said.isEmpty }

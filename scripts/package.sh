@@ -71,6 +71,15 @@ ENGINE=$(scripts/fetch-llama.sh)
 mkdir -p "$APP/Contents/Resources/llama"
 cp "$ENGINE"/* "$APP/Contents/Resources/llama/"
 
+echo "==> Second ear (transcribe.cpp MIT, sherpa-onnx Apache-2.0, ONNX Runtime MIT)"
+EAR=$(scripts/fetch-ear.sh)
+mkdir -p "$APP/Contents/Frameworks/Ear"
+mkdir -p "$APP/Contents/Frameworks/Ear/transcribe" "$APP/Contents/Frameworks/Ear/sherpa" "$APP/Contents/Resources/EarLicences"
+cp "$EAR"/transcribe/*.dylib "$APP/Contents/Frameworks/Ear/transcribe/"
+cp "$EAR"/sherpa/*.dylib "$APP/Contents/Frameworks/Ear/sherpa/"
+# Frameworks holds code only, or the bundle cannot be signed.
+cp -R "$EAR/transcribe/licenses" "$APP/Contents/Resources/EarLicences/transcribe"
+
 # The helper for the optional Mithi voices; the voices and their Python are a download (VoicePack.swift).
 mkdir -p "$APP/Contents/Resources/voices"
 cp -R packaging/voices/mithi "$APP/Contents/Resources/voices/"
@@ -101,10 +110,22 @@ done
 codesign --force $ENGINE_RUNTIME $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/Resources/llama/llama-server"
 codesign --force $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/Resources/voices/supertonic/libonnxruntime.1.dylib"
 codesign --force $ENGINE_RUNTIME $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/Resources/voices/supertonic/chirkut-voice"
+# Loaded into the app itself: signed by the same identity, or the hardened runtime refuses them.
+for library in "$APP"/Contents/Frameworks/Ear/*/*.dylib; do
+    codesign --force $TIMESTAMP --sign "$IDENTITY" "$library"
+done
 for helper in chirkut-hook chirkut-cli chirkut-browser-host; do
     codesign --force --options runtime $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/MacOS/$helper"
 done
-codesign --force --options runtime $TIMESTAMP --entitlements packaging/Chirkut.entitlements \
+# The second ear's libraries load into the app. With a Developer ID they share its team and load as
+# they are; ad-hoc and self-signed builds have no team, so only those may load libraries they signed.
+ENTITLEMENTS=packaging/Chirkut.entitlements
+if [ "$IDENTITY" = "-" ] || [ "$IDENTITY" = "$LOCAL_IDENTITY" ]; then
+    ENTITLEMENTS="$DIST/Chirkut-local.entitlements"
+    cp packaging/Chirkut.entitlements "$ENTITLEMENTS"
+    /usr/libexec/PlistBuddy -c "Add :com.apple.security.cs.disable-library-validation bool true" "$ENTITLEMENTS"
+fi
+codesign --force --options runtime $TIMESTAMP --entitlements "$ENTITLEMENTS" \
     --sign "$IDENTITY" "$APP"
 codesign --verify --strict --deep "$APP"
 

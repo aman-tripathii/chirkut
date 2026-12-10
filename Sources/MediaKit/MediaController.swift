@@ -67,6 +67,15 @@ public final class MediaController {
         }
     }
 
+    /// Starts a player that is not playing, opening it when needed; it goes on where it was. False
+    /// when it is not installed or did not start. Cannot choose a song: that needs the player's own account.
+    public func start(_ player: MediaPlayer) async -> Bool {
+        guard Self.isInstalled(player) else { return false }
+        return await Self.run("tell application id \"\(player.bundleID)\" to play", limit: 20) != nil
+    }
+
+    public static func isInstalled(_ player: MediaPlayer) -> Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: player.bundleID) != nil }
+
     /// Moves `track` to `seconds` from its start.
     public func seek(to seconds: Double, in track: NowPlaying) {
         if let player = track.player, isRunning(player) {
@@ -87,6 +96,23 @@ public final class MediaController {
     /// Runs a script in its own process; nil on any error (including "not authorised") or when the
     /// player does not answer in time. Never in the app: a player that hangs, or macOS's permission
     /// question waiting behind a locked screen, froze all of Chirkut (2026-12-08).
+    /// Turns Spotify and Music down to `fraction` of their own volume, or back to what they were
+    /// (`fraction` nil). Only these two can be set from outside; other apps are left as they are.
+    public func dim(to fraction: Double?) async {
+        if let fraction {
+            for app in ["Spotify", "Music"] {
+                let script = "if application \"\(app)\" is running then tell application \"\(app)\" to get sound volume"
+                guard let reply = await Self.run(script, limit: 2), let volume = Int(reply.trimmingCharacters(in: .whitespacesAndNewlines)) else { continue }
+                dimmed[app] = volume
+                _ = await Self.run("tell application \"\(app)\" to set sound volume to \(Int(Double(volume) * fraction))", limit: 2)
+            }
+        } else {
+            for (app, volume) in dimmed { _ = await Self.run("if application \"\(app)\" is running then tell application \"\(app)\" to set sound volume to \(volume)", limit: 2) }
+            dimmed = [:]
+        }
+    }
+    private var dimmed: [String: Int] = [:]
+
     nonisolated static func run(_ source: String, limit: Double = 8) async -> String? {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {

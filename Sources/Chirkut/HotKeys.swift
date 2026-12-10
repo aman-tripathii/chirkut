@@ -72,6 +72,7 @@ final class HotKeys {
         static let t = UInt32(kVK_ANSI_T)
         static let m = UInt32(kVK_ANSI_M)
         static let v = UInt32(kVK_ANSI_V)
+        static let s = UInt32(kVK_ANSI_S)
         static let space = UInt32(kVK_Space)
         static let returnKey = UInt32(kVK_Return)
         static let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4].map(UInt32.init)

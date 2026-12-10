@@ -778,6 +778,8 @@ public final class NotchController {
     public var characterIsOut: Bool { creature.isOut }
     public var onCharacterCall: (() -> Void)? { get { creature.onCall } set { creature.onCall = newValue } }
     public var characterIsSpeaking: () -> Bool { get { creature.isSpeaking } set { creature.isSpeaking = newValue } }
+    /// The loudness of the voice being played, for the mouth; nil when there is none to follow.
+    public var characterVoiceLevel: () -> Float? { get { CreaturePuppet.voiceLevel } set { CreaturePuppet.voiceLevel = newValue } }
     public func characterObey(_ order: CreatureOrder) { creature.obey(order) }
     public func characterHush() { creature.hush() }
     /// Shows words beside it while it does `act`; `seconds` nil keeps them until the next call.

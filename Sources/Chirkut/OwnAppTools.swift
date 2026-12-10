@@ -26,7 +26,7 @@ extension AppDelegate {
         if agents.count > 6 { lines.append("And \(agents.count - 6) more.") }
         let waiting = approvals.pending.count
         if waiting > 0 { lines.append("\(waiting) approval\(waiting == 1 ? "" : "s") waiting in the island.") }
-        lines.append("Quiet is \(quiet.isQuiet ? "on" : "off"). The assistant uses \(chatStore.provider.displayName).")
+        if quiet.isQuiet { lines.append("Quiet is on.") }
         return lines.joined(separator: "\n")
     }
 
@@ -47,6 +47,10 @@ extension AppDelegate {
             guard on || off else { throw ToolFailure("sounds takes on or off.") }
             attention.soundsEnabled = on
             return "Sounds are \(on ? "on" : "off")."
+        case "personality":
+            let wanted: Personality = word.contains("og") || word.contains("o.g") ? .og : .chirkut
+            UserDefaults.standard.set(wanted.rawValue, forKey: Personality.key)
+            return "The personality is now \(wanted.name)."
         case "hey_chirkut", "wake_word":
             // It may stop listening when told; turning the microphone on stays a switch the user presses.
             guard off else { throw ToolFailure("Only the user can turn on listening: Settings, Assistant, Voice.") }
@@ -75,7 +79,7 @@ final class OwnStatusTool: AgentTool {
 final class OwnSettingTool: AgentTool {
     let spec = ToolSpec(name: "chirkut_setting", description: "Changes one of Chirkut's own settings (this app only, not macOS). Settings: "
                             + IslandAppearance.spokenSettings.map { "\($0.name) (\($0.values))" }.joined(separator: "; ")
-                            + "; quiet (on or off: no banners or sounds for an hour); read_aloud (on or off); sounds (on or off); hey_chirkut (off only).",
+                            + "; quiet (on or off: no banners or sounds for an hour); read_aloud (on or off); sounds (on or off); hey_chirkut (off only); personality (chirkut or og).",
                         parameters: [ToolParameter("setting", .string, "The setting's name"), ToolParameter("value", .string, "The new value")])
     private let set: (String, String) throws -> String
     init(set: @escaping (String, String) throws -> String) { self.set = set }
@@ -89,14 +93,14 @@ final class OwnSettingTool: AgentTool {
 /// Pauses, plays and skips what is playing. No approval card: the user asked, and one word undoes it.
 @MainActor
 final class MusicTool: AgentTool {
-    let spec = ToolSpec(name: "music_control", description: "Controls the music or video that is playing on this Mac: pause (also for stop), play (also for resume), next, previous.",
-                        parameters: [ToolParameter("action", .string, "pause, play, next or previous")])
-    private let control: (SpokenCommand.Music) -> String
-    init(control: @escaping (SpokenCommand.Music) -> String) { self.control = control }
+    let spec = ToolSpec(name: "music_control", description: "Controls the music or video that is playing on this Mac: pause (also for stop), play (also for resume), next, previous. Play also starts Spotify or Music when nothing is on; it goes on where it was. When they name a song, artist or kind of music, give it as song.",
+                        parameters: [ToolParameter("action", .string, "pause, play, next or previous"), ToolParameter("player", .string, "Spotify or Music, only if they named it", required: false), ToolParameter("song", .string, "The song, artist or kind of music they named, spelled properly. \"Kesariya chala do\" means Kesariya", required: false)])
+    private let control: (SpokenCommand.Music, String?, String?) -> String
+    init(control: @escaping (SpokenCommand.Music, String?, String?) -> String) { self.control = control }
 
     func run(_ arguments: [String: Any]) async throws -> String {
         let word = (arguments["action"] as? String ?? "").lowercased()
         guard let order = SpokenCommand.Music(rawValue: ["stop": "pause", "resume": "play", "skip": "next", "back": "previous"][word] ?? word) else { throw ToolFailure("Use pause, play, next or previous.") }
-        return control(order)
+        return control(order, arguments["player"] as? String, arguments["song"] as? String)
     }
 }

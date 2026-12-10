@@ -41,6 +41,10 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     /// The model is able enough to decide for itself what a request needs (`Mind`). Gives its address.
     public var mind: (() async throws -> (baseURL: URL, key: String))?
     /// What was decided about the latest sentence, so answering it does not decide again.
+    /// How many more answers stay gentle after something serious was said.
+    private var gentle = 0
+    /// Not told yet.
+    private var jokes: [String] = []
     private var judged: (heard: String, decision: Mind.Decision)?
     /// Tools not to offer now (the browser's, while no browser is connected).
     public var hidden: () -> Set<String> = { [] }
@@ -60,6 +64,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     public func reset() {
         restored = []
         offered = []
+        gentle = 0
         runner?.reset()
     }
 
@@ -96,7 +101,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     }
                     // A small local model chooses well among a few tools and badly among thirty.
                     var only: [String]?
-                    var system = AssistantInstructions.agent
+                    var system = AssistantInstructions.agent, about = AssistantInstructions.aboutUser, note = "", examples: [(String, String)] = []
+                    AssistantInstructions.isSerious = false
                     let known = self.judged?.heard == prompt ? self.judged?.decision : nil
                     let made = known == nil ? await self.judge(prompt, wasCalled: true) : nil
                     if let decision = known ?? made {
@@ -106,7 +112,20 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         // Kept only while the talk is still about it.
                         if !ToolPicker.pointsBack(prompt) { runner.forgetReadings() }
                         (backend as? OpenAIAgentBackend)?.mustCall = decision.need.mustLook && !names.isEmpty
-                        system = AssistantInstructions.companion + (names.isEmpty ? AssistantInstructions.companionTalks : AssistantInstructions.companionActs) + (decision.isHindi ? AssistantInstructions.hindi : "\n- Answer in English.") + "\n" + AssistantInstructions.now
+                        // "I did not sleep all night" after a breakup is judged light; it is not.
+                        let isSerious = decision.isSerious || decision.need == .chat && self.gentle > 0
+                        self.gentle = decision.isSerious ? 2 : max(0, self.gentle - 1)
+                        AssistantInstructions.isSerious = isSerious
+                        system = Personality.current.companion(isSerious: isSerious, isHindi: decision.isHindi, hasTools: !names.isEmpty) + (self.isOnDevice ? Personality.aboutSelf : "")
+                        var extra = ""
+                        if decision.need == .joke, Personality.current == .og {
+                            if self.jokes.isEmpty { self.jokes = OGScript.jokes.shuffled() }
+                            extra = " Tell this joke, word for word, with at most one short line of your own: " + self.jokes.removeLast()
+                        }
+                        if isSerious, Personality.current == .og { extra = " They are hurting. No jokes, no scolding, no slang. Softly: first one kind line about what they feel, then one small question or step. Short." }
+                        note = "(Not said by the user: " + AssistantInstructions.now + extra + ")"
+                        examples = Personality.current.examples(isSerious: isSerious)
+                        about = AssistantInstructions.facts + (Personality.current == .og ? "" : AssistantInstructions.spoken)
                     } else if self.isOnDevice {
                         let hidden = self.hidden()
                         let names = ToolPicker.pick(for: prompt, from: self.tools.map(\.spec.name).filter { !hidden.contains($0) }, earlier: self.offered)
@@ -115,7 +134,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         if names.isEmpty { system = AssistantInstructions.base }
                     }
                     // With nothing to offer, the prompt must not describe tools, or the model makes calls up.
-                    _ = try await runner.send(prompt, system: system + AssistantInstructions.aboutUser, only: only, window: self.isOnDevice ? 14_000 : nil) { event in
+                    _ = try await runner.send(prompt, system: system + about, only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: examples) { event in
                         switch event {
                         case .text(let turnText):
                             text = turnText
@@ -183,6 +202,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         case "list_shortcuts": "Listing your shortcuts"
         case "run_shortcut": "Running the shortcut"
         case "undo_last_action": "Undoing"
+        case "battery": "Checking the battery"
+        case "write_feedback": "Writing that down"
         case "weather": "Checking the weather"
         case "scroll": "Scrolling"
         case "move_character": "Moving"

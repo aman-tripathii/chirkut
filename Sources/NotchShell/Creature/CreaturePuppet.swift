@@ -28,6 +28,9 @@ final class CreaturePuppet: SKNode {
     private static let clipScale: CGFloat = 1.51, keyScale: CGFloat = 1.366
 
     private let parts: [String: SKTexture]
+    /// How loud Chirkut's voice is now; nil when there is no voice to follow.
+    @MainActor static var voiceLevel: () -> Float? = { nil }
+
     private let trunk: SKSpriteNode, head = SKNode(), fur: SKSpriteNode, tuft: SKSpriteNode, mouth: SKSpriteNode, prop = SKSpriteNode()
     private let arms: [Limb], legs: [Limb]
     private var eyes: [Eye] = []
@@ -166,15 +169,18 @@ final class CreaturePuppet: SKNode {
             eye.upper.vectorFloat2Value = vector_float2(Float(128 - 146 * upper), Float(-10 + 34 * upper))
             eye.lower.vectorFloat2Value = vector_float2(Float(-135 + 110 * lower), Float(24 * lower))
         }
-        let talks = body[.talk] > 0.4, yawns = body.beat.mouth == .yawn && body[.yawn] > 0.1
-        let shape: CreatureMouth = talks ? (sin(t * 5.3) > 0.1 ? .grin : .open) : body.beat.mouth == .yawn && !yawns ? .smile : body.beat.mouth
+        // With a voice playing, the mouth follows its loudness and closes when it stops; without one
+        // (reading aloud is off, or a Mac voice), it keeps its own rhythm while the words show.
+        let voice = Self.voiceLevel()
+        let talks = body[.talk] > 0.4 && (voice.map { $0 > 0.008 } ?? true), yawns = body.beat.mouth == .yawn && body[.yawn] > 0.1
+        let shape: CreatureMouth = talks ? (voice.map { $0 > 0.035 ? .open : .grin } ?? (sin(t * 5.3) > 0.1 ? .grin : .open)) : body.beat.mouth == .yawn && !yawns ? .smile : body.beat.mouth
         let picture = parts["mouth_\(shape.rawValue)"]!, angle = 0.18 + turn * 0.9, size = shape == .smile ? 1 : Self.clipScale
         mouth.texture = picture
         mouth.setScale(1) // a sprite's size includes its scale
         mouth.size = CGSize(width: picture.size().width * size, height: picture.size().height * size)
         mouth.position = CGPoint(x: 65 + (sin(angle) - sin(0.18)) * 225, y: (shape == .smile ? 148 : yawns ? 96 : 140) - nod * 2)
         mouth.xScale = max(0.25, cos(angle)) * (yawns ? 0.5 + 0.4 * body[.yawn] : 1)
-        mouth.yScale = talks ? 0.8 + 0.25 * sin(t * 17 + 2 * sin(t * 6.1)) : yawns ? 0.2 + 0.7 * body[.yawn] : 1
+        mouth.yScale = talks ? (voice.map { 0.7 + min(CGFloat($0) * 7, 0.6) } ?? 0.8 + 0.25 * sin(t * 17 + 2 * sin(t * 6.1))) : yawns ? 0.2 + 0.7 * body[.yawn] : 1
     }
 
     private func drawLegs(_ body: CreatureBody, _ hip: CGPoint, _ turn: CGFloat, _ stride: CGFloat, _ gait: CGFloat, _ way: CGFloat) {

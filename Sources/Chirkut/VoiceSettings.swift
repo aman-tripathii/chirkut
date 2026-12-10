@@ -80,6 +80,8 @@ final class VoiceSettings {
 struct VoiceSection: View {
     let voice: VoiceSettings
     let hey: HeyChirkut
+    @AppStorage(TalkKey.key) private var talkKeyChoice = TalkKey.Choice.off.rawValue
+    @AppStorage(DuplexAudio.dimKey) private var dimOthers = "mid"
     private let packs = VoicePack.all
     /// The owner's picks first (2026-12-08), then the other voices as they are. "@4" is four semitones up.
     private static let picks: [(id: String, name: String)] = [
@@ -196,6 +198,20 @@ struct VoiceSection: View {
         }
         Toggle("Listen for \u{201C}Hey Chirkut\u{201D}", isOn: Binding(get: { hey.isEnabled }, set: { hey.isEnabled = $0 }))
             .accessibilityIdentifier("settings-hey-chirkut")
+        Picker("Talk key", selection: $talkKeyChoice) {
+            ForEach(TalkKey.Choice.allCases, id: \.self) { Text($0.label).tag($0.rawValue) }
+        }
+        .onChange(of: talkKeyChoice) { TalkKey.shared.refresh() }
+        .accessibilityIdentifier("settings-talk-key")
+        Picker("While you talk, other sound", selection: $dimOthers) {
+            Text("Goes down a lot").tag("mid")
+            Text("Goes down a little").tag("min")
+        }
+        .accessibilityIdentifier("settings-dim-others")
+        Text("Music and videos keep playing, quieter, while you talk with Chirkut, and stop only if you ask. With headphones, Spotify and Music go down to 30%.")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text("Tap the key on its own to start talking, like saying \u{201C}Hey Chirkut\u{201D}; tap it again to end. Typing with it works as before." + (AXIsProcessTrusted() ? "" : " Needs Chirkut's Accessibility permission (System Settings, Privacy & Security)."))
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         Text("Keeps your Mac's microphone on, so macOS shows its orange dot. Everything is heard on this Mac, no sound is saved, and it stops while the screen is locked. Say the name once: the conversation stays open until you say \u{201C}bye\u{201D} or are quiet for half a minute (you hear a soft tink).")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         HStack {
@@ -212,7 +228,7 @@ struct VoiceSection: View {
                 Spacer()
                 Button("Teach more") { hey.teach() }.accessibilityIdentifier("settings-hey-teach")
             } else {
-                Text(hey.learned.isEmpty ? "Teach it your voice: say it four times." : "Knows how you say it.").foregroundStyle(.secondary)
+                Text(hey.learned.isEmpty ? "Teach it your voice: say it four times." : "Also answers to: " + hey.learned.joined(separator: ", ")).foregroundStyle(.secondary)
                 Spacer()
                 if !hey.learned.isEmpty { Button("Forget") { hey.forget() }.accessibilityIdentifier("settings-hey-forget") }
                 Button("Teach") { hey.teach() }.accessibilityIdentifier("settings-hey-teach")
@@ -232,6 +248,27 @@ struct VoiceSection: View {
             }
             .font(.callout)
             .accessibilityIdentifier("settings-hey-heard")
+        }
+        if SecondEar.hasRecogniser {
+            Toggle("Hear Hinglish and its name better", isOn: Binding(
+                get: { UserDefaults.standard.object(forKey: HeyChirkut.hearsBetterKey) as? Bool ?? true },
+                set: { UserDefaults.standard.set($0, forKey: HeyChirkut.hearsBetterKey) }))
+                .accessibilityIdentifier("settings-hey-hears-better")
+            Text("A second recogniser on this Mac (Qwen3-ASR) listens to each sentence again. It writes \u{201C}Chirkut\u{201D} where dictation writes \u{201C}Chiku\u{201D}. Adds about a quarter of a second.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        if SecondEar.hasVoicePrint {
+            Toggle("Only my voice", isOn: Binding(get: { hey.onlyMine }, set: { hey.onlyMine = $0 }))
+                .accessibilityIdentifier("settings-hey-only-mine")
+            HStack {
+                let learned = hey.voiceProfile?.prints.count ?? 0
+                Text(learned >= HeyChirkut.printsWanted ? "Knows your voice. Other people and the TV are ignored, unless they say its name."
+                     : "Learning your voice from the times you call it by name: \(learned) of \(HeyChirkut.printsWanted).")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if learned > 0 { Button("Forget my voice") { hey.forgetVoice() }.accessibilityIdentifier("settings-hey-forget-voice") }
+            }
+            .font(.callout)
         }
         if let problem = hey.problem {
             HStack {

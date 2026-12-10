@@ -234,11 +234,14 @@ struct ProvidersPane: View {
     var browser: BrowserSettings?
     var chat: ChatStore?
     var memory: UserMemory?
+    var feedback: FeedbackNotes?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            PersonalitySection()
             if let voice, let hey { VoiceSection(voice: voice, hey: hey) }
             if let memory { MemorySection(memory: memory) }
+            if let feedback { FeedbackSection(notes: feedback) }
             if let browser { BrowserSection(settings: browser) }
             if let chat { ChatHistorySection(store: chat) }
             Text("Apple Intelligence runs on this Mac and needs nothing. To use a cloud model, add your own API key: it is stored in your Keychain and sent only to that provider.")

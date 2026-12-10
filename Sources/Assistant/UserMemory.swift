@@ -117,9 +117,14 @@ extension AssistantInstructions {
     @MainActor static var facts = ""
     /// The question now being answered was spoken. Set by `ChatStore`.
     @MainActor static var isSpoken = false
-    /// Added to every brain's instructions.
-    @MainActor static var aboutUser: String {
-        facts + (isSpoken ? "\n\nThis question was spoken and your answer is read aloud. Start with the answer itself, in one or two short spoken sentences, more only when asked to explain, summarise or tell a story. No greeting, no filler, no closing question, and do not mention the date unless asked. No lists, headings, symbols, links or email addresses. The words may be slightly misheard: go by what was likely meant." : "")
+    /// The answer being given is about something hard, so the voice slows down.
+    @MainActor static var isSerious = false
+    /// Added to the instructions of every brain without `Mind`.
+    @MainActor static var aboutUser: String { (Personality.current == .og ? Personality.ogBrief : "") + facts + spoken }
+    @MainActor static var spoken: String {
+        guard isSpoken else { return "" }
+        if Personality.current == .og { return "\n\nThis question was spoken and your answer is read aloud: one to three short sentences, more only for a story or an explanation. No lists, headings, emoji or symbols. The words may be slightly misheard: go by what was likely meant." }
+        return "\n\nThis question was spoken and your answer is read aloud. Start with the answer itself, in one or two short spoken sentences, more only when asked to explain, summarise or tell a story. No greeting, no filler, no closing question, and do not mention the date unless asked. No lists, headings, symbols, links or email addresses. The words may be slightly misheard: go by what was likely meant."
     }
 }
 

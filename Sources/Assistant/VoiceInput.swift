@@ -66,6 +66,9 @@ public final class VoiceInput {
     private var limitTask: Task<Void, Never>?
     /// Called when the time limit ends a session on its own.
     public var onTimeLimit: (() -> Void)?
+    /// Words the recogniser should expect (the front app's name), besides Chirkut's own.
+    public var hints: [String] = []
+    private var deviceChange: NSObjectProtocol?
     /// This session's limit; the prompter listens for much longer than a dictation.
     public var maxDuration: Duration = VoiceInput.maxDuration
 
@@ -127,6 +130,9 @@ public final class VoiceInput {
                 throw VoiceError.unsupportedLanguage(Self.displayName(locale))
             }
             let analyzer = SpeechAnalyzer(modules: [transcriber])
+            let context = AnalysisContext()
+            context.contextualStrings[.general] = ["Chirkut"] + hints
+            try await analyzer.setContext(context)
             try await analyzer.prepareToAnalyze(in: format)
             // Released while the model was loading: stop here.
             guard isListening else { await analyzer.cancelAndFinishNow(); return }
@@ -140,6 +146,11 @@ public final class VoiceInput {
             input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat, block: feed.tapBlock())
             engine.prepare()
             try engine.start()
+            // The microphone changed (headphones in or out): what was heard so far is sent, rather
+            // than the engine stopping silently mid-sentence (Clicky PR #156).
+            deviceChange = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { if self?.isListening == true { self?.onTimeLimit?() } }
+            }
             // Held here first, so a release during the next await tears all of it down.
             self.engine = engine
             self.analyzer = analyzer
@@ -208,6 +219,8 @@ public final class VoiceInput {
     }
 
     private func teardownAudio() {
+        if let deviceChange { NotificationCenter.default.removeObserver(deviceChange) }
+        deviceChange = nil
         engine?.inputNode.removeTap(onBus: 0)
         engine?.stop()
         engine = nil

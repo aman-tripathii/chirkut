@@ -118,7 +118,7 @@ struct ChatView: View {
         let isUser = message.role == .user
         return HStack {
             if isUser { Spacer(minLength: 40) }
-            Text(message.text.isEmpty ? "…" : hinglish ? Hinglish.write(message.text) : message.text)
+            Text(message.text.isEmpty ? "…" : hinglish ? Hinglish.write(Acting.hidden(message.text)) : Acting.hidden(message.text))
                 .font(.system(size: 13))
                 .textSelection(.enabled)
                 .padding(.horizontal, 10)

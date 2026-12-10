@@ -167,7 +167,9 @@ public final class AgentRunner {
     /// Runs one request to completion. Returns the final answer text.
     /// - Parameter window: about how many characters of earlier conversation the model can hold.
     /// - Parameter only: the tools offered for this request (by name); nil offers all of them.
-    public func send(_ prompt: String, system: String, only: [String]? = nil, window: Int? = nil, onEvent: @escaping (AgentEvent) -> Void) async throws -> String {
+    /// `note` goes with the question and is not kept; `examples` go before the conversation, and are not kept either. What changes every time belongs there: in the
+    /// system prompt it makes a local model read the whole conversation again.
+    public func send(_ prompt: String, system: String, only: [String]? = nil, window: Int? = nil, note: String = "", examples: [(String, String)] = [], onEvent: @escaping (AgentEvent) -> Void) async throws -> String {
         let specs = only.map { names in names.compactMap { name in self.specs.first { $0.name == name } } } ?? self.specs
         messages = Self.repaired(messages)
         if let window { messages = Self.fitted(messages, to: window) }
@@ -175,7 +177,10 @@ public final class AgentRunner {
         var answer = ""
         for _ in 0..<Self.maxSteps {
             try Task.checkCancellation()
-            let turn = try await backend.turn(messages: messages, tools: specs, system: system) { onEvent(.text($0)) }
+            var sent = messages
+            if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }) { sent[asked] = .user(prompt + "\n\n" + note) }
+            sent = examples.flatMap { [AgentMessage.user($0.0), .assistant(text: $0.1, calls: [], rawAnthropic: nil)] } + sent
+            let turn = try await backend.turn(messages: sent, tools: specs, system: system) { onEvent(.text($0)) }
             messages.append(.assistant(text: turn.text, calls: turn.calls, rawAnthropic: turn.rawAnthropic))
             answer = turn.text
             guard !turn.calls.isEmpty else { return answer }

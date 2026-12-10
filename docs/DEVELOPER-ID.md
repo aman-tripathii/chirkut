@@ -1,0 +1,61 @@
+# Waiting for the Apple Developer ID
+
+Things deferred until Chirkut is signed with a paid Apple Developer ID, and other work that must happen before
+anyone but the owner installs it. Update this file whenever something new is deferred, and tick items off when they
+are done and verified.
+
+Started 2026-12-09. Local builds today are signed with the self-made "Chirkut Local Signing" certificate, which has
+no Apple team.
+
+## Signing and the hardened runtime
+
+- [ ] **Sign with the Developer ID.** Set `CHIRKUT_SIGN_IDENTITY` to the "Developer ID Application: ... (TEAMID)"
+  identity for `scripts/package.sh`. Check: `codesign -dv dist/Chirkut.app` shows the TeamIdentifier.
+- [ ] **The library-validation exception goes away by itself.** Local builds add
+  `com.apple.security.cs.disable-library-validation` so the app can load its own second-ear libraries
+  (`Contents/Frameworks/Ear`). `package.sh` adds it only for ad-hoc and local signing. Check: the entitlement is absent
+  (`codesign -d --entitlements - dist/Chirkut.app`) and a conversation still logs "second ear: ready".
+- [ ] **The engines get the hardened runtime.** In local builds `llama-server` and the Supertonic helper
+  (`chirkut-voice`) run without it, because the hardened runtime refuses libraries from a different team. With a team
+  they get `--options runtime`. Check: a local model answers, and the Supertonic voice speaks.
+- [ ] **Notarise.** Submit with `notarytool`, staple the app and the DMG, and confirm Gatekeeper accepts it on a Mac
+  that never built it (`spctl -a -vv`).
+- [ ] **MediaRemote adapter.** Its framework is signed inside out today. Confirm notarisation accepts the Perl-run
+  adapter and its framework.
+
+## Permissions and the Keychain
+
+- [ ] **Permission prompts stop repeating.** With no team, macOS treats every new local build as a new app: the
+  Keychain password, the microphone, Accessibility and Screen Recording can be asked again. With the Developer ID
+  they should be asked once. Check after two consecutive builds.
+- [ ] **Voice print into the Keychain.** Local builds keep the user's voice print in
+  `~/Library/Application Support/Chirkut/Ear/voice-profile.json` (0600). Developer ID builds use the Keychain
+  (`VoiceProfile.usesKeychain`). **Add a one-time move from the file to the Keychain, then delete the file**, or users
+  coming from a local build relearn their voice from five calls.
+- [ ] **Provider keys** (BYOK) already live in the Keychain; confirm they are read without a prompt after an update.
+
+## Downloads the app must do itself (owner's Mac has them installed by hand)
+
+- [ ] **Qwen3-ASR 0.6B Q4_K_M** (590 MB) for the second recogniser, from huggingface.co/handy-computer/Qwen3-ASR-0.6B-gguf,
+  with a pinned sha256 and a Download button with progress, like the voice packs.
+- [ ] **CAM++ voice print model** (28 MB), sha256 `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b`,
+  same treatment.
+- [ ] Settings shows these features only once the download is there (it already hides them when the files are missing).
+
+## Licences and legal, before selling
+
+- [ ] Ship the licence and notice files of transcribe.cpp (MIT), sherpa-onnx (Apache-2.0) and ONNX Runtime (MIT) in
+  the app (transcribe.cpp's are in `Contents/Resources/EarLicences`; sherpa-onnx's are not yet).
+- [ ] CAM++ voice model: training data undisclosed, may include VoxCeleb (CC BY-SA). Legal read on whether
+  share-alike reaches trained weights.
+- [ ] "Bhidu": trademark check (Jackie Shroff, classes 25 and 41, May 2024 order).
+- [ ] espeak-ng (GPL-3.0) under the Mithi voices: have the arrangement checked or replace it.
+- [ ] Supertonic voices (OpenRAIL-M): pass its use restrictions on to users (Settings does at Download).
+- [ ] LFM model licence, Gemini terms (character art was made with it), Open-Meteo commercial plan.
+- [ ] A licence file for Chirkut itself.
+
+## Distribution
+
+- [ ] Early-access website with codes (no public DMG host, no in-app updates for now).
+- [ ] Remove or hide development switches in release builds if wanted: `CHIRKUT_TALK_LOG`, `CHIRKUT_DEV_TALK`,
+  `CHIRKUT_OPEN_TAB`, `CHIRKUT_EAR_LIBS`. They are harmless (environment only) but should be listed for review.

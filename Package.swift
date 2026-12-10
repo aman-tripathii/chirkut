@@ -56,7 +56,10 @@ let package = Package(
         .target(name: "MediaKit", dependencies: ["BundleTools"]),
 
         // The assistant: chat providers (Apple's on-device model first) and the conversation.
-        .target(name: "Assistant", dependencies: ["BundleTools"]),
+        .target(name: "Assistant", dependencies: ["BundleTools", "CEar"]),
+
+        // A second recogniser and a voice print, loaded at run time from libraries in the app.
+        .target(name: "CEar", exclude: ["vendor"]),
 
         // Runs helpers bundled in a downloaded app (the media adapter, the model engine).
         .target(name: "BundleTools"),

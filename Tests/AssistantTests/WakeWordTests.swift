@@ -14,6 +14,30 @@ struct WakeWordTests {
     @Test("Ordinary talk does not", arguments: ["hey Jack can you come here", "hey check this out", "hey Chuck", "he checked the list", "I like chicken", "hey Charlie", "play Coldplay", "the cheque is here", "hey Siri what's the weather", "Chirkut is an app"])
     func sleeps(heard: String) { #expect(WakeMatcher().command(in: heard) == nil) }
 
+    /// 2026-12-09: with people talking nearby, dictation heard "Hey Chirkut" as only "Chirkut".
+    @Test("Its name alone, said on its own, calls it", arguments: ["Chirkut", "chirkut.", "Chir kut", "चिरकुट", "Chiku"])
+    func nameAlone(heard: String) { #expect(WakeMatcher().command(in: heard) == "") }
+
+    @Test("What follows the call is the order, with or without the hey")
+    func afterCall() {
+        #expect(WakeMatcher.afterCall("Chirkut, tell me a joke") == "tell me a joke")
+        #expect(WakeMatcher.afterCall("Hey Chico tell me a joke") == "tell me a joke")
+        #expect(WakeMatcher.afterCall("Chiku what is up") == "what is up")
+    }
+
+    @Test("But not a near name alone", arguments: ["chaka", "Chuck", "Chiku is a fruit"])
+    func nearNameAlone(heard: String) { #expect(WakeMatcher().command(in: heard) == nil) }
+
+    /// 2026-12-09 trial: "bye-bye" and "stop bye" over an answer were not taken as goodbye.
+    @Test("Goodbyes end it, as dictation writes them", arguments: ["bye", "bye-bye", "Bye bye.", "stop bye", "stop, bye", "okay thank you bye", "that's all", "alvida", "okay thanks Chiku bye", "thank you Chirkut, bye", "okay take rest bye", "okay, talk later, bye"])
+    func goodbye(heard: String) { #expect(WakeMatcher.isGoodbye(heard)) }
+
+    @Test("Talk about leaving does not", arguments: ["say bye to mom", "bye is a word", "tell me a story", "how do you say bye in Hindi", "can you say bye"])
+    func notGoodbye(heard: String) { #expect(!WakeMatcher.isGoodbye(heard)) }
+
+    @Test("Stop words stop it", arguments: ["stop", "stop it", "wait", "bas", "ruko", "please stop"])
+    func stop(heard: String) { #expect(WakeMatcher.isStop(heard)) }
+
     @Test("It learns what it hears from you, but nothing too ordinary")
     func learns() {
         #expect(WakeMatcher.teachable("Hey, chocolate.") == "hey chocolate")
@@ -65,20 +89,72 @@ struct WakeWordTests {
         #expect(!gate.isOpen)
     }
 
+    /// Measured 2026-12-09 in the user's room: a steady hum near 0.015, and a voice across the
+    /// table at about twice that, which a 2.5 times rule threw away.
+    @Test("A voice at twice a steady hum still opens the gate")
+    func gateInHum() {
+        var gate = SpeechGate()
+        for _ in 0..<600 { _ = gate.hear(0.015, seconds: 0.1) }
+        #expect(!gate.isOpen)
+        _ = gate.hear(0.03, seconds: 0.1)
+        #expect(gate.isOpen)
+    }
+
     /// Development: CHIRKUT_WAKE=<audio file> plays it in real time into the real recogniser and prints what wakes it.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["CHIRKUT_WAKE"] != nil)) @MainActor
     func recording() async throws {
         let listener = WakeListener(), file = try AVAudioFile(forReading: URL(fileURLWithPath: ProcessInfo.processInfo.environment["CHIRKUT_WAKE"]!))
         var log: [String] = []
-        listener.onEvent = { if case .pause(let said) = $0 { log.append("said: \(said) | order: \(WakeMatcher().command(in: said) ?? "-")") } }
+        var hearing = ""
+        listener.onEvent = { event in
+            switch event {
+            case .pause(let said): hearing = ""; log.append("said: \(said) | order: \(WakeMatcher().command(in: said) ?? "-")")
+            case .heard(let text): hearing = text
+            }
+        }
         let ear = try await listener.listen(), size = AVAudioFrameCount(file.processingFormat.sampleRate * 0.1)
         while file.framePosition < file.length, let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: size) {
             try file.read(into: buffer, frameCount: size)
             ear.hear(buffer)
             try await Task.sleep(for: .milliseconds(100))
         }
-        try await Task.sleep(for: .seconds(1))
+        try await Task.sleep(for: .seconds(3))
         listener.stop()
+        if !hearing.isEmpty { log.append("still hearing: \(hearing)") }
         try log.joined(separator: "\n").write(toFile: ProcessInfo.processInfo.environment["CHIRKUT_WAKE"]! + ".txt", atomically: true, encoding: .utf8)
+    }
+}
+
+/// 2026-12-09: dictation heard the name as "Nature", "Chico", "Sudarshan". A miss the user follows
+/// with a call that works is learned, exactly, once it has happened twice.
+@Suite("Learning how its name is misheard")
+struct NameLearnerTests {
+    private func learner() -> NameLearner {
+        let store = UserDefaults(suiteName: "NameLearnerTests-\(UUID().uuidString)")!
+        return NameLearner(store: store)
+    }
+
+    @Test("A short call that did not wake is a candidate", arguments: [("Hey Nature", "hey nature"), ("hey Chico.", "hey chico"), ("A check", nil), ("hey what is the time", nil), ("tell me a joke", nil), ("Hey", nil)] as [(String, String?)])
+    func candidate(heard: String, phrase: String?) { #expect(NameLearner.candidate(heard) == phrase) }
+
+    @Test("Learned after two misses each followed by a call that worked")
+    func learnsTwice() {
+        var learner = learner()
+        let start = Date()
+        learner.missed("Hey Nature", at: start)
+        #expect(learner.woke(at: start.addingTimeInterval(3)) == nil)
+        learner.missed("Hey Nature", at: start.addingTimeInterval(60))
+        #expect(learner.woke(at: start.addingTimeInterval(64)) == "hey nature")
+    }
+
+    @Test("Not when the call came too late, or a miss was not followed by one")
+    func needsTheCall() {
+        var learner = learner()
+        let start = Date()
+        learner.missed("Hey Nature", at: start)
+        #expect(learner.woke(at: start.addingTimeInterval(30)) == nil)
+        learner.missed("Hey Nature", at: start.addingTimeInterval(60))
+        learner.missed("Hey Nature", at: start.addingTimeInterval(120))
+        #expect(learner.woke(at: start.addingTimeInterval(200)) == nil)
     }
 }

@@ -1,28 +1,29 @@
 import Foundation
 
 /// What to make of something heard, decided by the model and not by lists of words: was it said to
-/// Chirkut, what does answering it need, and in which language. Three words of output, so it costs
+/// Chirkut, what does answering it need, in which language, and is it serious. Four words of output, so it costs
 /// about a fifth of a second.
 ///
 /// Measured 2026-12-08 with Gemma 4 E4B on 32 sentences written after the prompt: follow-ups
 /// recognised 10 of 10, other people and songs ignored 10 of 10, the right need 20 of 22. Models
 /// under 2 GB cannot do this (LFM3 1.7B heard 0 of 14 follow-ups).
 public struct Mind: Sendable {
-    public struct Decision: Equatable, Sendable { public let isForMe: Bool; public let need: Need; public let isHindi: Bool }
+    public struct Decision: Equatable, Sendable { public let isForMe: Bool; public let need: Need; public let isHindi: Bool; public var isSerious = false }
 
     public enum Need: String, CaseIterable, Sendable {
-        case chat, screen, weather, calendar, reminder, note, memory, music, open, files, clock, sum, agents, settings, move, control, clipboard
+        case chat, joke, screen, weather, calendar, reminder, note, memory, music, open, files, clock, sum, agents, settings, move, control, clipboard, battery, feedback
 
         var meaning: String {
             switch self {
-            case .chat: "talk, joke, advice, facts, ideas, explain, how long or how old, opinions, small talk, questions about you"
+            case .chat: "talk, advice, facts, ideas, explain, how long or how old, opinions, small talk, questions about you"
+            case .joke: "tell a joke, one more joke, make me laugh"
             case .screen: "look at what is on their screen or in the open window or page"
             case .weather: "weather, rain, temperature, clothes for the weather"
             case .calendar: "what is planned, meetings, am I free"
             case .reminder: "be reminded of something (remind me, yaad dila dena)"
             case .note: "write something down as a note"
             case .memory: "remember or forget a fact about them"
-            case .music: "stop, play or skip what is playing now"
+            case .music: "play a song (\"gaana chala do\", \"Kesariya chala do\", any name with play, chala do, baja or laga do), start Spotify, stop, skip"
             case .open: "open an app or a website"
             case .files: "find files"
             case .clock: "what time or date it is now, nothing else"
@@ -32,16 +33,19 @@ public struct Mind: Sendable {
             case .move: "move yourself: go, sit, come, dance, sleep, hide"
             case .control: "click, type, scroll or press keys in an app"
             case .clipboard: "what they copied, or copy text"
+            case .battery: "battery level, charging"
+            case .feedback: "pass feedback about you on to your developer"
             }
         }
 
         /// Answering means looking something up, so the model must look before it speaks: told only
-        /// to, it answers from imagination. Never for things that change something.
-        var mustLook: Bool { [.screen, .weather, .calendar, .clock, .sum, .agents, .clipboard].contains(self) }
+        /// to, it answers from imagination. Not for things that change something, except music: it said
+        /// "the music has stopped" and had done nothing, and one word undoes a wrong pause.
+        var mustLook: Bool { [.screen, .weather, .calendar, .clock, .sum, .agents, .clipboard, .battery, .music].contains(self) }
 
         var tools: [String] {
             switch self {
-            case .chat: []
+            case .chat, .joke: []
             case .screen: ["read_front_window", "read_screen_text"]
             case .weather: ["weather"]
             case .calendar: ["calendar_events"]
@@ -58,27 +62,31 @@ public struct Mind: Sendable {
             case .move: ["move_character"]
             case .control: ["ui_snapshot", "ui_click", "ui_type", "ui_press_keys", "scroll", "browser_tabs", "browser_read_page", "browser_snapshot", "browser_click", "browser_type", "undo_last_action"]
             case .clipboard: ["read_clipboard", "copy_to_clipboard"]
+            case .battery: ["battery"]
+            case .feedback: ["write_feedback"]
             }
         }
     }
 
-    /// Small models are touchy: with the "three words" line first, questions on a new subject were
+    /// Small models are touchy: with the "four words" line first, questions on a new subject were
     /// taken for someone else's. After any change run LocalBrainTests with sentences of both kinds.
     static let instructions = """
     You sort what the microphone of Chirkut, a voice assistant on a Mac, just heard. English, Hindi and Hinglish; speech recognition may garble words.
 
     First word. The microphone is open during a conversation, so other people, phone calls and songs are heard too.
-    - me: it continues the conversation with Chirkut (a follow-up question, a reaction, a comment on the answer, thanks, hello), or is something one asks an assistant.
-    - other: talk between people (names, plans, food, "bro", "yaar", "mummy", "sir", asking a person to do or hand over something), one side of a phone call, song lyrics, or words that make no sense here.
+    - me: it continues the conversation with Chirkut (a follow-up question, a reaction, a comment on the answer, thanks, hello, good night), or is something one asks an assistant or tells a friend who listens: a question, a wish for advice, how they feel, what they plan.
+    - other: talk to a person in the room (their name, "bro", "mummy", "sir", plans to meet, asking them to do or hand over something), one side of a phone call, song lyrics, or words that make no sense here.
     A reaction to Chirkut's last words ("that was bad", "one more", "your Hindi is poor") or the next part of what they were telling Chirkut is for the assistant.
     Ask yourself: does it fit what Chirkut just said, or would only a person in the room or on the phone answer it?
 
-    Answer with three words: me or other, then the need, then hindi or english.
+    Answer with four words: me or other, then the need, then hindi or english, then light or serious.
 
     Second word. What Chirkut needs to answer. "chat" when in doubt.
     \(Need.allCases.map { "- \($0.rawValue): \($0.meaning)" }.joined(separator: "\n"))
 
-    Third word. hindi when the words are Hindi, also in Latin letters ("kya chal raha hai"); english otherwise.
+    Third word. hindi when the words are Hindi, also in Latin letters ("kya chal raha hai"). english when the words are English ("I am sad", "my father is ill"), whatever they feel.
+
+    Fourth word. How they are. serious only when they are in real trouble or pain: sad, lonely, hurt or injured, illness, death, fear, a breakup, crying, losing a job, wanting to give up. It stays serious while they still talk about it. Everything else is light, also complaints, teasing, work and money questions.
     """
 
     /// `turns`: the exchanges so far. `wasCalled`: said with its name or the key, so it is for Chirkut.
@@ -90,20 +98,31 @@ public struct Mind: Sendable {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "temperature": 0, "max_tokens": 10,
-            "grammar": "root ::= " + (wasCalled ? "\"me \"" : "(\"me \" | \"other \")") + " (" + Need.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: " | ") + ") (\" hindi\" | \" english\")",
+        var body: [String: Any] = [
+            "temperature": 0, "max_tokens": 14,
+            "grammar": "root ::= " + (wasCalled ? "\"me \"" : "(\"me \" | \"other \")") + " (" + Need.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: " | ") + ") (\" hindi\" | \" english\") (\" light\" | \" serious\")",
             "messages": [["role": "system", "content": instructions],
                          ["role": "user", "content": "Conversation so far:\n\(before.isEmpty ? "(none)" : before)\n\nNow heard\(wasCalled ? " (said to Chirkut by name)" : ""): \"\(heard.prefix(500))\""]],
-        ] as [String: Any])
+        ]
+        // How sure it is that this was for someone else. The server refuses a request that asks for none.
+        if !wasCalled { body["logprobs"] = true; body["top_logprobs"] = 10 }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
         return request
     }
 
+    /// How sure the model must be that a sentence was for Chirkut. Measured 2026-12-08:
+    /// 48 of 51 sentences really said to him heard, 139 of 144 invented ones, and 122 of 134 for other
+    /// people ignored. Lower lets more strangers in.
+    static let sure = 0.7
+
     static func decision(from data: Data) -> Decision? {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let message = (object["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any] else { return nil }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let choice = (object["choices"] as? [[String: Any]])?.first, let message = choice["message"] as? [String: Any] else { return nil }
         let words = (message["content"] as? String ?? "").split(separator: " ").map(String.init)
-        guard words.count == 3, let need = Need(rawValue: words[1]) else { return nil }
-        return Decision(isForMe: words[0] == "me", need: need, isHindi: words[2] == "hindi")
+        guard words.count == 4, let need = Need(rawValue: words[1]) else { return nil }
+        let first = ((choice["logprobs"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["top_logprobs"] as? [[String: Any]] ?? []
+        func chance(_ word: String) -> Double { first.first { ($0["token"] as? String)?.trimmingCharacters(in: .whitespaces) == word }.flatMap { ($0["logprob"] as? NSNumber)?.doubleValue }.map(exp) ?? 0 }
+        let me = chance("me"), other = chance("other")
+        return Decision(isForMe: me + other > 0 ? me / (me + other) >= (need == .music ? 0.05 : sure) : words[0] == "me", need: need, isHindi: words[2] == "hindi", isSerious: words[3] == "serious")
     }
 }
 

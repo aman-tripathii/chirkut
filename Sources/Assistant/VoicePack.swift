@@ -192,11 +192,11 @@ public final class VoiceEngine {
     }
 
     /// Mono, at the pack's rate.
-    func speech(_ text: String, voice: String) async throws -> [Float] {
+    func speech(_ text: String, voice: String, feeling: String? = nil) async throws -> [Float] {
         warm()
         guard let input, process?.isRunning == true else { throw VoicePack.Problem("The voice is not running.") }
         let id = UUID().uuidString, hindi = text.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) }
-        let line = try JSONSerialization.data(withJSONObject: ["id": id, "text": pack.kind == .supertonic ? SupertonicText.prepared(text) : text, "lang": hindi ? "hi" : "en", "voice": voice, "steps": 8, "speed": 1.05] as [String: Any]) + Data("\n".utf8)
+        let line = try JSONSerialization.data(withJSONObject: ["id": id, "text": pack.kind == .supertonic ? SupertonicText.prepared(text, feeling: feeling) : text, "lang": hindi ? "hi" : "en", "voice": voice, "steps": 8, "speed": SupertonicText.speed(of: text, isSerious: AssistantInstructions.isSerious)] as [String: Any]) + Data("\n".utf8)
         return try await withCheckedThrowingContinuation { continuation in
             waiting[id] = continuation
             do { try input.write(contentsOf: line) } catch { finish(id, .failure(error)) }
@@ -251,11 +251,13 @@ final class SpeechPlayer {
 
     /// `onEnd` once it has been heard. `semitones`: deeper below 0, lighter above.
     func play(_ samples: [Float], rate: Double, semitones: Float, onEnd: @escaping @MainActor () -> Void) throws {
+        // In a conversation the echo-cancelling engine plays it: it can only take away what it plays.
+        if DuplexAudio.shared.isRunning { return DuplexAudio.shared.play(samples, rate: rate, semitones: semitones, onEnd: onEnd) }
         guard !samples.isEmpty, let wanted = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1), let buffer = AVAudioPCMBuffer(pcmFormat: wanted, frameCapacity: AVAudioFrameCount(samples.count)) else { return onEnd() }
         buffer.frameLength = buffer.frameCapacity
         samples.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
         if format != wanted {
-            if format == nil { engine.attach(node); engine.attach(pitch) } else { stop() }
+            if format == nil { engine.attach(node); engine.attach(pitch); VoiceMeter.watch(engine.mainMixerNode) } else { stop() }
             engine.connect(node, to: pitch, format: wanted)
             engine.connect(pitch, to: engine.mainMixerNode, format: wanted)
             format = wanted
@@ -268,13 +270,16 @@ final class SpeechPlayer {
         node.play()
     }
 
-    func stop() { if format != nil { node.stop(); engine.stop() } }
+    func stop() {
+        DuplexAudio.shared.silence()
+        if format != nil { node.stop(); engine.stop() }
+    }
 }
 
 /// Text as Supertonic reads it, with a laugh, sigh or breath where the words call for one.
 enum SupertonicText {
     // Cleaning adapted from supertone-inc/supertonic @ 1e9799e, swift/Sources/Helper.swift, licence MIT.
-    static func prepared(_ sentence: String) -> String {
+    static func prepared(_ sentence: String, feeling given: String? = nil) -> String {
         var text = sentence.decomposedStringWithCompatibilityMapping
         text = String(String.UnicodeScalarView(text.unicodeScalars.filter { !$0.properties.isEmojiPresentation && !(0x2600...0x27BF).contains($0.value) && $0.value != 0xFE0F }))
         for (old, new) in ["–": "-", "—": ", ", "‑": "-", "_": " ", "“": "\"", "”": "\"", "‘": "'", "’": "'", "`": "'", "[": " ", "]": " ", "|": " ", "/": " ", "#": " ", "<": " ", ">": " ", "*": " ", "@": " at ", "&": " and "] {
@@ -282,7 +287,13 @@ enum SupertonicText {
         }
         text = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         if let last = text.last, !".!?;:,'\")।…".contains(last) { text += "." }
-        return (feeling(in: sentence).map { "<\($0)> " } ?? "") + text
+        return ((given ?? feeling(in: sentence)).map { "<\($0)> " } ?? "") + text
+    }
+
+    /// The same pace for everything sounds flat: quicker when excited or asking, slower when it is serious.
+    static func speed(of sentence: String, isSerious: Bool) -> Double {
+        if isSerious { return 0.93 }
+        return sentence.contains("!") ? 1.16 : sentence.contains("?") ? 1.1 : 1.05
     }
 
     /// Decided by the words, not the model: small models laugh at everything.

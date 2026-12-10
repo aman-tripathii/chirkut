@@ -9,7 +9,7 @@ public enum Hinglish {
     public static var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
     /// For the screen; text without Hindi letters comes back unchanged.
-    public static func shown(_ text: String) -> String { isOn ? write(text) : text }
+    public static func shown(_ text: String) -> String { isOn ? write(Acting.hidden(text)) : Acting.hidden(text) }
 
     public static func write(_ text: String) -> String {
         guard text.unicodeScalars.contains(where: isHindi) else { return text }

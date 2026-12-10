@@ -86,9 +86,19 @@ struct PresentationTests {
         #expect(IslandActivity.charging(percent: 140).trailingText == "100%")
     }
 
-    @Test("A banner is one row: wide and short")
+    /// 2026-12-09: the user found the 540-point banner large; it is about a sixth narrower.
+    @Test("A banner is one row: short, and narrower than it was")
     func bannerSize() {
-        let size = NotchLayout.bannerSize(restingHeight: 37)
-        #expect(size.width > 500 && size.height < 130)
+        let size = NotchLayout.bannerSize(restingHeight: 37), shoulders = 2 * NotchLayout.openShoulder
+        #expect(size.width - shoulders <= 470 && size.width - shoulders >= 440 && size.height < 130)
+    }
+}
+
+@Suite("Orders from the 2026-12-09 trial")
+struct TrialOrderTests {
+    @Test("Go left and sit (there) is an order to the character", arguments: ["go left and sit there", "go left and sit"])
+    func goLeft(heard: String) {
+        guard case .character(let order)? = SpokenCommand.parse(heard) else { Issue.record("not an order: \(heard)"); return }
+        #expect(order.places.contains(.left))
     }
 }

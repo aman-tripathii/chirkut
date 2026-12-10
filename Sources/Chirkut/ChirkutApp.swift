@@ -51,7 +51,7 @@ struct ChirkutApp: App {
                 get: { UserDefaults.standard.bool(forKey: AppDelegate.shortcutsKey) },
                 set: { UserDefaults.standard.set($0, forKey: AppDelegate.shortcutsKey); appDelegate.applyShortcuts() }
             ))
-            .help("⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open/close · ⌃⌥C chat · hold ⌃⌥V to talk · ⌃⌥1-4 pick · ⌃⌥Return main button · ⌃⌥M mute · ⌃⌥Q quiet")
+            .help("⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open/close · ⌃⌥C chat · hold ⌃⌥V to talk · ⌃⌥S stop talking · ⌃⌥1-4 pick · ⌃⌥Return main button · ⌃⌥M mute · ⌃⌥Q quiet")
             .accessibilityIdentifier("menu-shortcuts")
             Toggle("Sounds", isOn: Binding(
                 get: { appDelegate.attention.soundsEnabled },
@@ -125,6 +125,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lyricsKey: String?
     private lazy var shownRomanized = appearance.value.romanizeLyrics
     private var heldMusic = false
+    /// Spotify and Music were turned down for a conversation (headphones).
+    private var dimmedMusic = false
+    /// Asked for during a conversation: starts when that is over, or it would be heard as the user.
+    private var playerToStart: MediaPlayer?
+    let feedback = FeedbackNotes()
     private(set) var nowPlaying: NowPlaying?
 
     /// Every event updates the session list and clears approval cards the session has moved past.
@@ -446,7 +451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         providers.tools = ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
             + UITools.all(log: undoLog) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
             + [OwnStatusTool(status: { [weak self] in self?.ownStatus() ?? "" }), OwnSettingTool(set: { [weak self] name, value in try self?.setOwn(name, to: value) ?? "" }),
-               MusicTool(control: { [weak self] order in self?.controlMusic(order) ?? "" })] + MemoryTools.all(memory)
+               MusicTool(control: { [weak self] order, player, song in self?.controlMusic(order, player: player, song: song) ?? "" }), BatteryTool(), FeedbackTool(notes: feedback)] + MemoryTools.all(memory)
             + BrowserTools.all(call: { [browserLink] method, params in try await browserLink.request(method, params: params) },
                                log: undoLog)
         // Development: CHIRKUT_APPLE_BENCH=<file of prompts, one per line> asks Apple's model each one with the
@@ -488,6 +493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
         chatStore.use(providers.makeProvider())
         notch.characterIsSpeaking = { [spokenReply] in spokenReply.isSpeaking }
+        notch.characterVoiceLevel = { [spokenReply, voiceSettings] in voiceSettings.spokenReplies ? spokenReply.voiceLevel : nil }
         chatStore.onVoiceProgress = { [weak self] text in self?.characterThinks(text); self?.speak(text, isComplete: false) }
         spokenReply.onFinished = { [weak self, spokenReply] in self?.heyChirkut.answered(spokenReply.lastSpoken) }
         chatStore.onVoiceEnd = { [weak self, spokenReply] problem in
@@ -622,6 +628,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let voice = VoiceInput()
     let voiceSettings = VoiceSettings()
     let heyChirkut = HeyChirkut()
+    let talkKey = TalkKey.shared
     let memory = UserMemory(file: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Chirkut/Memory/facts.json"))
     private let spokenReply = SpokenReply()
     let browserLink = BrowserLink()
@@ -633,8 +640,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Opens Chat and starts hearing; the draft fills as the user speaks. With the character out,
     /// it listens instead and the words show beside it.
-    func startVoice() {
+    func startVoice(heldByKey: Bool = false) {
         guard !voice.isListening else { return }
+        voice.hints = NSWorkspace.shared.frontmostApplication?.localizedName.map { [$0] } ?? []
+        if heldByKey { watchHeldKey() }
         spokenReply.stop() // or the microphone would hear it
         warmVoice()
         heyChirkut.isPaused = true
@@ -662,6 +671,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
     }
+
+    /// macOS can miss a key release (a busy main thread, an event tap switched off), and then
+    /// push-to-talk would listen until its time limit. While it listens, the keys are looked at:
+    /// once Control or Option is up, it is over (Clicky PR #156).
+    private func watchHeldKey() {
+        heldKeyWatch?.cancel()
+        heldKeyWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, self.voice.isListening else { return }
+                let flags = CGEventSource.flagsState(.combinedSessionState)
+                if !flags.contains(.maskControl) || !flags.contains(.maskAlternate) { return self.finishVoice(send: true) }
+            }
+        }
+    }
+    private var heldKeyWatch: Task<Void, Never>?
 
     /// Stops hearing; sends the draft when anything was heard.
     func finishVoice(send: Bool) {
@@ -763,8 +788,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .init(keyCode: HotKeys.Key.q) { [weak self] in self?.toggleQuiet() },
             .init(keyCode: HotKeys.Key.c) { [notch] in notch.toggleTyping(tab: .chat) },
             // Hold to talk, let go to send.
-            .init(keyCode: HotKeys.Key.v, action: { [weak self] in self?.startVoice() },
+            .init(keyCode: HotKeys.Key.v, action: { [weak self] in self?.startVoice(heldByKey: true) },
                   onRelease: { [weak self] in self?.finishVoice(send: true) }),
+            // Stops Chirkut talking, nothing else: on speakers its voice cannot be talked over.
+            .init(keyCode: HotKeys.Key.s) { [weak self] in
+                guard let self, self.spokenReply.isSpeaking || self.chatStore.isResponding else { return }
+                self.hushAnswer()
+                self.notch.characterHush()
+            },
             .init(keyCode: HotKeys.Key.m) { [weak self] in
                 guard let self else { return }
                 attention.soundsEnabled.toggle()
@@ -883,9 +914,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
     }
 
-    /// Pauses what plays when a conversation starts and plays it again after, unless the user said
-    /// something about the music meanwhile.
+    /// What plays while the user talks with Chirkut. On the Mac's own speakers echo cancelling
+    /// dims it (Settings) and takes it out of what Chirkut hears, so it plays on, like with Siri.
+    /// With headphones the microphone cannot hear it: Spotify and Music go down to 30%. Anything
+    /// else (other speakers) would be heard as the user, so it pauses and plays again after.
     func holdMusic(_ hold: Bool) {
+        if !hold, let player = playerToStart {
+            playerToStart = nil
+            heldMusic = false
+            Task { _ = await media.start(player); refreshMedia() }
+            return
+        }
+        if hold, DuplexAudio.shared.isRunning { return }
+        if DuplexAudio.headphonesOn || dimmedMusic {
+            guard hold != dimmedMusic else { return }
+            dimmedMusic = hold
+            Task { [media] in await media.dim(to: hold ? 0.3 : nil) }
+            return
+        }
         if hold, let track = nowPlaying, track.isPlaying {
             heldMusic = true
             sendMedia(.playPause, for: track)
@@ -901,12 +947,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// chirkut://talk, from the user's own shortcut.
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard UserDefaults.standard.bool(forKey: HeyChirkut.siriKey), urls.contains(where: { $0.scheme == "chirkut" && $0.host() == "talk" }) else { return }
+        // Development: CHIRKUT_DEV_TALK=1 lets a test start a conversation without changing the setting.
+        let allowed = UserDefaults.standard.bool(forKey: HeyChirkut.siriKey) || ProcessInfo.processInfo.environment["CHIRKUT_DEV_TALK"] == "1"
+        guard allowed, urls.contains(where: { $0.scheme == "chirkut" && $0.host() == "talk" }) else { return }
         heyChirkut.talk()
     }
 
     /// Does what was asked of the music and says what really happened.
-    func controlMusic(_ order: SpokenCommand.Music) -> String {
+    func controlMusic(_ order: SpokenCommand.Music, player named: String? = nil, song: String? = nil) -> String {
+        if order == .play { heyChirkut.endsAfterAnswer = true }
+        if order == .play, let song = song?.trimmingCharacters(in: .whitespacesAndNewlines), !song.isEmpty, let words = song.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+            // Choosing a track by name needs the user's own Spotify account; its search page needs nothing.
+            let spotify = MediaController.isInstalled(.spotify)
+            guard let page = URL(string: spotify ? "spotify:search:" + words : "https://www.youtube.com/results?search_query=" + words), NSWorkspace.shared.open(page) else { return "The search could not be opened." }
+            heldMusic = false
+            return "Nothing is playing yet. \(spotify ? "Spotify" : "YouTube") is open with the search for \(song). Tell the user to press play on the one they want."
+        }
+        if order == .pause { playerToStart = nil }
+        let wanted: MediaPlayer? = named.flatMap { $0.lowercased().contains("spotify") ? .spotify : $0.lowercased().contains("music") ? .music : nil }
+        if order == .play, !heldMusic, nowPlaying == nil || wanted != nil && nowPlaying?.player != wanted {
+            guard let player = wanted ?? [.spotify, .music].first(where: MediaController.isInstalled), MediaController.isInstalled(player) else { return "That player is not installed." }
+            let name = player == .spotify ? "Spotify" : "Music"
+            if heyChirkut.isTalking { playerToStart = player; return "\(name) starts when this conversation is over, right after this answer." }
+            Task { _ = await media.start(player); refreshMedia() }
+            return "Starting \(name)."
+        }
         if heldMusic {
             // It is already waiting for this conversation: decide what happens after it.
             switch order {
@@ -943,6 +1008,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        SecondEar.shared.shutdown()
         mediaTask?.cancel()
         media.system?.stop()
         usageTask?.cancel()

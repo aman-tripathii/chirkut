@@ -18,7 +18,7 @@ extension AppDelegate {
         guard !heard.isEmpty else { notch.characterSay("I did not hear anything.", doing: nil, seconds: 2.5); return true }
         switch command {
         case .character(let order):
-            notch.characterSay(order.free ? "Yay!" : ["Okay!", "On it!", "Sure!"].randomElement()!, doing: nil, seconds: 1.6)
+            notch.characterSay(order.free ? "Yay!" : Personality.current.obeys.randomElement()!, doing: nil, seconds: 1.6)
             notch.characterObey(order)
         case .scroll(let way, let little):
             do {
@@ -112,8 +112,17 @@ extension AppDelegate {
         heyChirkut.onHearing = { [weak self] order in
             if order == "" { self?.warmVoice() }
             guard let self, self.notch.characterIsOut else { return }
-            if let order { self.notch.characterSay(order.isEmpty ? "Yes?" : Hinglish.shown(order), doing: .listen, seconds: 12) } else { self.notch.characterHush() }
+            if let order { self.notch.characterSay(order.isEmpty ? Personality.current.greets : Hinglish.shown(order), doing: .listen, seconds: 12) } else { self.notch.characterHush() }
         }
+        // Said over the answer while it held its voice: the brain decides who it was for.
+        heyChirkut.onBargeIn = { [weak self] said in
+            guard let self else { return }
+            Task {
+                if let judge = self.chatStore.provider as? JudgingProvider, let decision = await judge.judge(said, wasCalled: false), !decision.isForMe { return self.heyChirkut.goOn() }
+                self.heyChirkut.takeOver()
+            }
+        }
+        heyChirkut.onSilentMicrophone = { [weak self] in self?.notch.flash("I cannot hear you: the microphone is silent (muted, or the lid is closed)", for: .seconds(6)) }
         heyChirkut.canJudge = { [weak self] in (self?.chatStore.provider as? JudgingProvider)?.canJudge ?? false }
         heyChirkut.onOrder = { [weak self] order, wasCalled in
             guard let self else { return }
@@ -141,6 +150,8 @@ extension AppDelegate {
         heyChirkut.onTalking = { [weak self] talking in self?.holdMusic(talking) }
         notch.onCharacterCall = { [weak self] in self?.heyChirkut.talk() }
         heyChirkut.start()
+        talkKey.onTap = { [weak self] in self?.heyChirkut.toggleTalk() }
+        talkKey.refresh()
     }
 
     private func ask(_ question: String) {
@@ -149,7 +160,7 @@ extension AppDelegate {
         if case .unavailable(let reason) = chatStore.status { return notch.characterSay(reason, doing: .think, seconds: 8) { [weak self] in self?.notch.open(tab: .chat) } }
         let typed = chatStore.draft
         chatStore.draft = question
-        notch.characterSay("Hmm…", doing: .think, seconds: 120)
+        notch.characterSay(Personality.current.thinks, doing: .think, seconds: 120)
         chatStore.send(byVoice: true)
         chatStore.draft = typed
     }

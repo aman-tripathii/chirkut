@@ -7,7 +7,8 @@ Every file that copies or adapts code from another project gets a row here and a
 
 | File in Chirkut | Source repo @ commit | Source path | Licence | What was taken |
 |---|---|---|---|---|
-| _none yet_ | | | | |
+| Sources/CEar/vendor/transcribe.h | github.com/handy-computer/transcribe.cpp @ fcdf11c (v0.6.0) | include/transcribe.h | MIT, (c) 2026 The transcribe.cpp authors | The whole header, unmodified, to call the library through its own types |
+| Sources/CEar/ear.c (the speaker-embedding declarations) | github.com/k2-fsa/sherpa-onnx @ v2.0.3 | sherpa-onnx/c-api/c-api.h | Apache-2.0 | The config struct and eleven function signatures |
 
 ## Vendored projects (unmodified, built and bundled)
 
@@ -31,6 +32,11 @@ Every file that copies or adapts code from another project gets a row here and a
 | Supertonic 3 voices (optional download, not in the app) | huggingface.co/Supertone/supertonic-3 @ 3cadd1e, every file's sha256 pinned in Sources/Assistant/VoicePack.swift | OpenRAIL-M: commercial use allowed; its use restrictions (no harm, deception, impersonation, medical advice) must be passed on to users, as Settings does at the Download button |
 | packaging/voices/supertonic/main.mm and SupertonicText | adapted from supertone-inc/supertonic @ 1e9799e, swift/Sources/Helper.swift | MIT, (c) 2025 Supertone Inc. |
 | ONNX Runtime 1.32.0 (the Supertonic helper's library) | github.com/microsoft/onnxruntime, official osx-arm64 archive, sha256 pinned in scripts/build-supertonic.sh; its notices ship beside it | MIT, (c) Microsoft Corporation. Its usage reporting is turned off, and the helper has no network |
+
+| transcribe.cpp 0.6.0 libraries (libtranscribe, ggml) | github.com/handy-computer/transcribe.cpp v0.6.0, official macos-arm64-metal archive, sha256 pinned in scripts/fetch-ear.sh; its licences ship in Contents/Resources/EarLicences | MIT | The second recogniser (SecondEar.swift). Bundled in Contents/Frameworks/Ear, re-signed with Chirkut's identity, loaded into the app |
+| sherpa-onnx 2.0.3 C API and its ONNX Runtime | github.com/k2-fsa/sherpa-onnx v2.0.3, official osx-arm64-shared-no-tts-lib archive, sha256 pinned in scripts/fetch-ear.sh | Apache-2.0 (sherpa-onnx), MIT (ONNX Runtime, Microsoft) | The voice print. Same bundling as above. **Ship their licence and notice files with a public release** |
+| Qwen3-ASR 0.6B, Q4_K_M GGUF (download, not in the app) | huggingface.co/handy-computer/Qwen3-ASR-0.6B-gguf, converted from Qwen/Qwen3-ASR-0.6B @ 5eb1441 | Apache-2.0 | The second recogniser's model. **Before shipping: the app's own download with a pinned sha256** (installed by hand on the owner's Mac for now) |
+| 3D-Speaker CAM++ zh_en 16k advanced, ONNX (download, not in the app) | sherpa-onnx release speaker-recongition-models, sha256 53cab20b…4574b; original iic/speech_campplus_sv_zh_en_16k-common_advanced | Apache-2.0 (model card). Training data undisclosed; its English part may come from VoxCeleb, whose site says CC BY-SA. **Before selling: legal read on whether share-alike reaches trained weights** | The voice print model |
 
 ## SwiftPM dependencies
 
