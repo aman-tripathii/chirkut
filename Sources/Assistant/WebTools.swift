@@ -14,6 +14,8 @@ public enum WebTools {
     public static let keychainAccount = "context.dev"
     public static let searchKey = "web.search"
     public static let wikipediaKey = "web.wikipedia"
+    /// The person accepted searching without zero data retention while their account lacks it.
+    public static let withoutRetentionKey = "web.allowWithoutRetention"
 
     static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -25,10 +27,11 @@ public enum WebTools {
 
     /// The tools to offer: search and page reading with a key and the switch on, Wikipedia with its switch.
     @MainActor
-    public static func all(key: String?, search: Bool, wikipedia: Bool, send: @escaping WebSender = WebTools.send) -> [AgentTool] {
+    public static func all(key: String?, search: Bool, wikipedia: Bool, withoutRetention: Bool = false,
+                           send: @escaping WebSender = WebTools.send) -> [AgentTool] {
         var tools: [AgentTool] = []
         if search, let key, !key.isEmpty {
-            let client = ContextDev(key: key, send: send)
+            let client = ContextDev(key: key, send: send, withoutRetention: withoutRetention)
             tools += [WebSearchTool(client: client), ReadWebPageTool(client: client)]
         }
         if wikipedia { tools.append(WikipediaTool(send: send)) }
@@ -36,12 +39,24 @@ public enum WebTools {
     }
 
     /// One real search (about 2 credits), for Settings' Check button: nil when it works, else why not.
-    public static func check(key: String, send: @escaping WebSender = WebTools.send) async -> String? {
+    public enum CheckResult: Equatable, Sendable {
+        case retained, notRetained, failed(String)
+        public var text: String {
+            switch self {
+            case .retained: "Working: a test search came back with zero data retention confirmed."
+            case .notRetained: "Working, without zero data retention: context.dev may keep what Chirkut searches."
+            case .failed(let why): why
+            }
+        }
+    }
+
+    public static func check(key: String, withoutRetention: Bool, send: @escaping WebSender = WebTools.send) async -> CheckResult {
         do {
-            _ = try await ContextDev(key: key, send: send).call("search", ["query": "news today", "numResults": 1])
-            return nil
+            let (_, retained) = try await ContextDev(key: key, send: send, withoutRetention: withoutRetention)
+                .send("search", ["query": "news today", "numResults": 1])
+            return retained ? .retained : .notRetained
         } catch {
-            return error.localizedDescription
+            return .failed(error.localizedDescription)
         }
     }
 
@@ -62,14 +77,17 @@ struct ContextDev: Sendable {
     static let base = URL(string: "https://api.context.dev/v1/web/")!
     let key: String
     let send: WebSender
+    /// Accepted in Settings: when context.dev says the account has no zero data retention, ask
+    /// again without it. Retention is still asked for first, so it is used once the account has it.
+    var withoutRetention = false
 
     enum Failure: LocalizedError, Equatable {
-        case noRetention, refused(String), unreadable
+        case noRetention, refused(String), notEnabled(String), unreadable
         /// For the person (Settings) and, prefixed by `forModel`, for the model.
         var errorDescription: String? {
             switch self {
             case .noRetention: "context.dev answered without confirming zero data retention, so the answer was not used."
-            case .refused(let why): "context.dev said: \(why)"
+            case .refused(let why), .notEnabled(let why): "context.dev said: \(why)"
             case .unreadable: "context.dev sent an answer Chirkut could not read."
             }
         }
@@ -81,28 +99,44 @@ struct ContextDev: Sendable {
         ToolFailure("WEB SEARCH DID NOT RUN. No results were found and nothing was looked up. Reason: \(failure.localizedDescription) Tell the user in one short sentence that web search is not working right now and why, and do not answer the question from memory as if you had searched.")
     }
 
-    /// POSTs `body` (with zero data retention added) and returns the JSON, or throws.
+    /// POSTs `body` asking for zero data retention, and returns the JSON, or throws.
     func call(_ path: String, _ body: [String: Any]) async throws -> [String: Any] {
+        try await send(path, body).object
+    }
+
+    /// The JSON and whether retention was confirmed. Without it only when accepted in Settings and
+    /// context.dev said the account lacks it; any other refusal or a missing confirmation fails.
+    func send(_ path: String, _ body: [String: Any]) async throws -> (object: [String: Any], retained: Bool) {
+        do {
+            return (try await post(path, body, retained: true), true)
+        } catch Failure.notEnabled(let message) {
+            guard withoutRetention else { throw Failure.refused(message) }
+            Self.log.info("\(path, privacy: .public): asking again without zero data retention (accepted in Settings)")
+            return (try await post(path, body, retained: false), false)
+        }
+    }
+
+    private func post(_ path: String, _ body: [String: Any], retained: Bool) async throws -> [String: Any] {
         var request = URLRequest(url: Self.base.appendingPathComponent(path))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         var body = body
-        body["zdr"] = "enabled"
+        body["zdr"] = retained ? "enabled" : "disabled"
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await send(request)
+        let (data, response) = try await self.send(request)
         let http = response as? HTTPURLResponse
         let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         let zdr = http?.value(forHTTPHeaderField: "X-Context-ZDR") ?? "missing"
         let code = object?["error_code"] as? String ?? "-"
-        let headers = (http?.allHeaderFields.keys.compactMap { $0 as? String }.filter { $0.lowercased().hasPrefix("x-") } ?? []).sorted().joined(separator: ",")
-        Self.log.info("\(path, privacy: .public): HTTP \(http?.statusCode ?? 0), error \(code, privacy: .public), X-Context-ZDR \(zdr, privacy: .public), headers \(headers, privacy: .public)")
+        Self.log.info("\(path, privacy: .public): HTTP \(http?.statusCode ?? 0), error \(code, privacy: .public), asked retention \(retained), X-Context-ZDR \(zdr, privacy: .public)")
         guard let http, http.statusCode == 200 else {
             // Never echo the key: only context.dev's own message and code.
             let message = (object?["message"] as? String) ?? (object?["error_code"] as? String) ?? "error \(http?.statusCode ?? 0)"
+            if code == "ZDR_NOT_ENABLED", retained { throw Failure.notEnabled(message) }
             throw Failure.refused(message)
         }
-        guard http.value(forHTTPHeaderField: "X-Context-ZDR")?.lowercased() == "true" else { throw Failure.noRetention }
+        if retained, http.value(forHTTPHeaderField: "X-Context-ZDR")?.lowercased() != "true" { throw Failure.noRetention }
         guard let object else { throw Failure.unreadable }
         return object
     }

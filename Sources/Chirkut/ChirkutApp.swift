@@ -852,7 +852,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func webTools() -> [AgentTool] {
         WebTools.all(key: KeychainStore().read(WebTools.keychainAccount),
                      search: UserDefaults.standard.bool(forKey: WebTools.searchKey),
-                     wikipedia: UserDefaults.standard.bool(forKey: WebTools.wikipediaKey))
+                     wikipedia: UserDefaults.standard.bool(forKey: WebTools.wikipediaKey),
+                     withoutRetention: UserDefaults.standard.bool(forKey: WebTools.withoutRetentionKey))
     }
 
     /// A web setting or the key changed: swap the web tools, keep the rest.

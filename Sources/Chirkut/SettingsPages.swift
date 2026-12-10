@@ -429,6 +429,7 @@ private struct WebCard: View {
     let app: AppDelegate
     @AppStorage(WebTools.searchKey) private var search = true
     @AppStorage(WebTools.wikipediaKey) private var wikipedia = true
+    @AppStorage(WebTools.withoutRetentionKey) private var withoutRetention = false
     @State private var hasKey = KeychainStore().contains(WebTools.keychainAccount)
     @State private var draft = ""
     @State private var problem: String?
@@ -455,6 +456,15 @@ private struct WebCard: View {
                         .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
                     SKMore { Link("Get a key", destination: URL(string: "https://www.context.dev/")!) }
                 }
+            }
+            if hasKey {
+                SKLine(label: "Search without zero data retention",
+                       sub: withoutRetention ? "Accepted. Chirkut still asks for retention first, and uses it once your account has it." : "Off: searches stop if your account has no zero data retention.",
+                       info: "Only matters while context.dev has not turned on zero data retention for your account. With this on, context.dev may keep what Chirkut searches for and the pages it reads, and its terms let it use them to train models. Its servers are in the US. Your questions can include personal details, so turn this on only if you accept that.") {
+                    SKSwitch(isOn: Binding(get: { withoutRetention }, set: { withoutRetention = $0; checked = nil; app.refreshWebTools() }),
+                             id: "settings-web-without-retention")
+                }
+                .disabled(!search)
             }
             SKLine(label: "Wikipedia", info: "Facts about people, places and things, from Wikipedia's free public service. No key. What you ask is sent to Wikipedia.") {
                 SKSwitch(isOn: Binding(get: { wikipedia }, set: { wikipedia = $0; app.refreshWebTools() }), id: "settings-web-wikipedia")
@@ -483,8 +493,7 @@ private struct WebCard: View {
         checking = true
         checked = nil
         Task {
-            let why = await WebTools.check(key: key)
-            checked = why ?? "Working: a test search came back with zero data retention confirmed."
+            checked = await WebTools.check(key: key, withoutRetention: withoutRetention).text
             checking = false
         }
     }

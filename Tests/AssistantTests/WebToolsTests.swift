@@ -8,12 +8,15 @@ final class FakeWeb: @unchecked Sendable {
     var status = 200
     var headers = ["X-Context-ZDR": "true"]
     var body: Any = [:]
+    /// Answers in turn, one per request; when empty, the fields above answer.
+    var script: [(status: Int, headers: [String: String], body: Any)] = []
 
     var sender: WebSender {
         { [self] request in
             requests.append(request)
-            let data = try JSONSerialization.data(withJSONObject: body)
-            return (data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!)
+            let next = script.isEmpty ? (status, headers, body) : script.removeFirst()
+            let data = try JSONSerialization.data(withJSONObject: next.2)
+            return (data, HTTPURLResponse(url: request.url!, statusCode: next.0, httpVersion: nil, headerFields: next.1)!)
         }
     }
 
@@ -80,13 +83,13 @@ struct WebToolsTests {
     func check() async {
         let ok = FakeWeb()
         ok.body = ["results": []]
-        #expect(await WebTools.check(key: key, send: ok.sender) == nil)
+        #expect(await WebTools.check(key: key, withoutRetention: false, send: ok.sender) == .retained)
         let refused = FakeWeb()
         refused.status = 403
         refused.body = ["error_code": "ZDR_NOT_ENABLED", "message": "Zero data retention is not enabled for your organization."]
-        let why = await WebTools.check(key: key, send: refused.sender)
-        #expect(why?.contains("Zero data retention is not enabled") == true && why?.contains(key) == false)
-        #expect((refused.sentJSON()["zdr"] as? String) == "enabled")
+        let result = await WebTools.check(key: key, withoutRetention: false, send: refused.sender)
+        #expect(result.text.contains("Zero data retention is not enabled") && !result.text.contains(key))
+        #expect((refused.sentJSON()["zdr"] as? String) == "enabled" && refused.requests.count == 1)
     }
 
     @Test("Reading a page takes its main text, cut to size; only web addresses are read")
@@ -146,5 +149,68 @@ struct WebToolsTests {
         #expect(ToolPicker.pick(for: "read https://example.com/story for me", from: all).contains("read_web_page"))
         #expect(ToolPicker.pick(for: "aaj ka sone ka price kitne ka hai", from: all).contains("web_search"))
         #expect(Mind.Need.web.tools == ["web_search", "read_web_page", "wikipedia"] && Mind.Need.web.mustLook)
+    }
+
+    // MARK: Without zero data retention (accepted in Settings)
+
+    private let notEnabled: (status: Int, headers: [String: String], body: Any) =
+        (403, [:], ["error_code": "ZDR_NOT_ENABLED", "message": "Zero data retention is not enabled for your organization."])
+    private let found: Any = ["results": [["title": "T", "url": "https://t", "description": "d"]]]
+
+    private func search(_ web: FakeWeb, without: Bool) async throws -> String {
+        let tool = try #require(WebTools.all(key: key, search: true, wikipedia: false, withoutRetention: without, send: web.sender).first)
+        return try await tool.run(["query": "q"])
+    }
+
+    @Test("Not accepted: an account without retention stops the search after one request")
+    func notAccepted() async {
+        let web = FakeWeb()
+        web.script = [notEnabled]
+        await #expect(throws: ToolFailure.self) { try await search(web, without: false) }
+        #expect(web.requests.count == 1)
+    }
+
+    @Test("Accepted: retention is asked first, then the search runs without it")
+    func accepted() async throws {
+        let web = FakeWeb()
+        web.script = [notEnabled, (200, [:], found)]
+        let out = try await search(web, without: true)
+        #expect(out.contains("https://t") && web.requests.count == 2)
+        #expect(web.sentJSON(0)["zdr"] as? String == "enabled" && web.sentJSON(1)["zdr"] as? String == "disabled")
+    }
+
+    @Test("Accepted, but the account has retention now: it is used, one request")
+    func usesRetentionWhenThere() async throws {
+        let web = FakeWeb()
+        web.script = [(200, ["X-Context-ZDR": "true"], found)]
+        _ = try await search(web, without: true)
+        #expect(web.requests.count == 1 && web.sentJSON(0)["zdr"] as? String == "enabled")
+    }
+
+    @Test("Accepted covers only a missing entitlement: other refusals and a missing confirmation still fail")
+    func onlyThatCase() async {
+        let required = FakeWeb()
+        required.script = [(403, [:], ["error_code": "ZDR_REQUIRED", "message": "This organization requires ZDR"])]
+        await #expect(throws: ToolFailure.self) { try await search(required, without: true) }
+        #expect(required.requests.count == 1)
+        let unconfirmed = FakeWeb()
+        unconfirmed.script = [(200, [:], found)]
+        await #expect(throws: ToolFailure.self) { try await search(unconfirmed, without: true) }
+        #expect(unconfirmed.requests.count == 1)
+    }
+
+    @Test("Settings' check says which way it works")
+    func checkModes() async {
+        let off = FakeWeb()
+        off.script = [notEnabled, (200, [:], ["results": []])]
+        #expect(await WebTools.check(key: key, withoutRetention: true, send: off.sender) == .notRetained)
+        let on = FakeWeb()
+        on.script = [(200, ["X-Context-ZDR": "true"], ["results": []])]
+        #expect(await WebTools.check(key: key, withoutRetention: true, send: on.sender) == .retained)
+        let refused = FakeWeb()
+        refused.script = [notEnabled]
+        if case .failed(let why) = await WebTools.check(key: key, withoutRetention: false, send: refused.sender) {
+            #expect(why.contains("not enabled") && !why.contains(key))
+        } else { Issue.record("should have failed") }
     }
 }
