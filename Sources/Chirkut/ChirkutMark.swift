@@ -3,8 +3,30 @@ import AppKit
 /// The character as a one-colour mark, for the menu bar and small labels: a scruffy head with two
 /// uneven eyes looking up to the side, and its scribble of hair. A template image, so macOS gives
 /// it the menu bar's colour.
+///
+/// Since 2026-12-10 the bundled drawing (design/icons/mark.svg) is used: Chirkut's eyes under its
+/// spiral of hair; with "!!" while an agent needs you; eyes closed while listening is asleep. The head below is the fallback for a bare
+/// build without resources.
 enum ChirkutMark {
-    static func image(size: CGFloat = 18) -> NSImage {
+    static func image(size: CGFloat = 18, alert: Bool = false, asleep: Bool = false) -> NSImage {
+        if let drawn = drawn(alert ? "mark-alert" : asleep ? "mark-asleep" : "mark", size: size) { return drawn }
+        return head(size: size)
+    }
+
+    private static func drawn(_ name: String, size: CGFloat) -> NSImage? {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("Icons/\(name).svg"),
+              let image = NSImage(contentsOf: url) else { return nil }
+        image.size = NSSize(width: size, height: size)
+        image.isTemplate = true
+        image.accessibilityDescription = switch name {
+        case "mark-alert": "Chirkut: an agent needs you"
+        case "mark-asleep": "Chirkut: not listening"
+        default: "Chirkut"
+        }
+        return image
+    }
+
+    private static func head(size: CGFloat) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
             let transform = NSAffineTransform()
             transform.scale(by: rect.width / 18)

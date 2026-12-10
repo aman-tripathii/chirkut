@@ -22,6 +22,9 @@ Every file that copies or adapts code from another project gets a row here and a
 |---|---|---|
 | design/icon/app-icon.png, design/character/*.jpg, design/character/puppet/parts | The owner, with Google Gemini (2026-12-07) | Check Gemini's terms for commercial use before a public launch |
 | design/icon/app-icon-small.svg, the menu bar mark (ChirkutMark.swift) | Drawn in this repository, after the same character | |
+| design/icons/*.svg (the Settings icons) | Drawn in this repository by design/icons/draw.py, in the pencil style of the character art | |
+| design/fonts/Kalam-Bold.ttf, Kalam-Regular.ttf | Indian Type Foundry, from github.com/google/fonts (ofl/kalam) | SIL Open Font License 1.1 (design/fonts/OFL.txt, bundled beside the fonts). Used for the name in the Settings sidebar |
+| design/logos/*.svg | gilbarbara/logos@d6960edc1b7309d392c76e40d3a320df7f9ff85c, simple-icons@16.30.0 | CC0-1.0. Per-file source in design/logos/icons-credits.json. The marks are their owners' trademarks, shown only to name the product a setting connects to |
 
 ## Prebuilt binaries (downloaded when packaging, bundled)
 

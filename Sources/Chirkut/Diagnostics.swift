@@ -95,29 +95,3 @@ final class DiagnosticsCopier {
     }
 }
 
-struct DiagnosticsSection: View {
-    let app: AppDelegate
-
-    var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Something wrong, or just testing? Copy this report and send it to the person who shared Chirkut with you, with a screenshot. It has your Mac's model, screen sizes and Chirkut's settings. No names, files, songs, messages or keys.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button(app.diagnostics.label) { app.diagnostics.copy(app) }
-                    .accessibilityIdentifier("about-copy-report")
-                if let text = app.diagnostics.copied {
-                    Text(text)
-                        .font(.system(size: 11, design: .monospaced))
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("about-report-text")
-                }
-            }
-            .padding(6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } label: {
-            Text("Report")
-        }
-    }
-}

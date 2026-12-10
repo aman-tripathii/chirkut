@@ -33,6 +33,10 @@ struct ChirkutApp: App {
                     .accessibilityIdentifier("menu-connect-claude-code")
             }
             Divider()
+            if appDelegate.heyChirkut.isAsleep {
+                Button("Listen for \u{201C}Hey Chirkut\u{201D} again") { appDelegate.heyChirkut.wakeUp() }
+                    .accessibilityIdentifier("menu-listen-again")
+            }
             Button("Open Chat") { appDelegate.openTab(.chat) }
                 .accessibilityIdentifier("menu-open-chat")
             Button("Weekly recap") { appDelegate.openSettingsWindow(.recap) }
@@ -65,7 +69,9 @@ struct ChirkutApp: App {
                 .keyboardShortcut("q")
                 .accessibilityIdentifier("menu-quit")
         } label: {
-            Image(nsImage: ChirkutMark.image())
+            // The "!!" while any agent is waiting for an answer.
+            Image(nsImage: ChirkutMark.image(alert: appDelegate.notch.state.items.contains { $0.status == .needsYou },
+                                              asleep: appDelegate.heyChirkut.isAsleep))
         }
     }
 }

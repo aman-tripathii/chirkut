@@ -152,28 +152,3 @@ struct RecapCard: View {
     }
 }
 
-/// Settings › Weekly recap.
-struct RecapPane: View {
-    let store: RecapStore
-
-    var body: some View {
-        HStack {
-            Picker("", selection: Binding(get: { store.showsLastWeek }, set: { store.showsLastWeek = $0 })) {
-                Text("This week").tag(false)
-                Text("Last week").tag(true)
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-            .accessibilityIdentifier("recap-week")
-            Spacer()
-            Button(store.copyLabel) { store.copyImage() }
-                .disabled(store.week.isEmpty)
-                .accessibilityIdentifier("recap-copy")
-        }
-        .frame(maxWidth: 500)
-        RecapCard(week: store.week, title: store.showsLastWeek ? "Last week" : "This week")
-        Text("Counted on this Mac from your connected agents, and never sent anywhere. Only numbers are kept: no prompts, commands, files or project names. Time is when at least one agent was working. Approved and denied are answers you gave in the notch.")
-            .font(.caption).foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: 500, alignment: .leading)
-    }
-}

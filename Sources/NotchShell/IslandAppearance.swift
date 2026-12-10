@@ -7,7 +7,9 @@ import SwiftUI
 /// (`beatMeter`, `downloads`) or costs a lot of CPU (`animatedMeter`) stays off until chosen.
 public struct IslandAppearance: Codable, Hashable, Sendable {
     public enum Accent: String, Codable, CaseIterable, Identifiable, Sendable {
-        case orange, amber, green, teal, blue, pink, graphite
+        // No blue and no violet or pink anywhere in Chirkut (docs/DESIGN.md). A stored
+        // "blue" or "pink" from before 2026-12-10 decodes to the default.
+        case orange, amber, green, teal, graphite
         public var id: String { rawValue }
         public var title: String { rawValue.capitalized }
         public var color: Color {
@@ -16,8 +18,6 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
             case .amber: Color(red: 0.96, green: 0.74, blue: 0.30)
             case .green: Color(red: 0.36, green: 0.80, blue: 0.48)
             case .teal: Color(red: 0.30, green: 0.78, blue: 0.80)
-            case .blue: Color(red: 0.36, green: 0.62, blue: 0.98)
-            case .pink: Color(red: 0.96, green: 0.48, blue: 0.62)
             case .graphite: Color(white: 0.82)
             }
         }

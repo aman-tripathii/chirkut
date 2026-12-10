@@ -89,6 +89,11 @@ mkdir -p "$APP/Contents/Resources/Character"
 cp design/character/*.jpg "$APP/Contents/Resources/Character/"
 mkdir -p "$APP/Contents/Resources/Character/parts"
 cp design/character/puppet/parts/*.png "$APP/Contents/Resources/Character/parts/"
+# Settings window: Kalam for the name (OFL) and CC0 product logos (design/logos/icons-credits.json).
+mkdir -p "$APP/Contents/Resources/Fonts" "$APP/Contents/Resources/Logos" "$APP/Contents/Resources/Icons"
+cp design/fonts/*.ttf design/fonts/OFL.txt "$APP/Contents/Resources/Fonts/"
+cp design/logos/*.svg "$APP/Contents/Resources/Logos/"
+cp design/icons/*.svg "$APP/Contents/Resources/Icons/"
 
 echo "==> Icon"
 swift scripts/make-icon.swift "$DIST/AppIcon.iconset"

@@ -10,8 +10,9 @@ and browser gate do not apply. Every UI change follows this file.
   secondary 60%, tertiary 45%). Colour means state, nothing decorative.
 - State colours, one each: orange = needs you, blue = working, green = done, red = risk or error,
   gray = idle. A card carries its state colour only as a dot, a badge or a thin edge.
-- One accent at most (the system accent, in Settings and the chat panel). Never violet or lavender
-  (OKLCH hue 270-330) anywhere.
+- No accent colour (the owner, 2026-12-09): never the system accent, never blue, never violet or
+  lavender (OKLCH hue 270-330) anywhere in Chirkut, Settings and the chat panel included. Switches
+  that are on, selections and the main button are white; the selected row is a stronger fill.
 - Real icons keep their own full colours: the session's app (Terminal, iTerm, VS Code, Cursor), the
   agent, the media app. Never a drawn stand-in for a product that has a real icon.
 

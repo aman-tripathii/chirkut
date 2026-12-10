@@ -57,4 +57,14 @@ struct AppearanceTests {
         let size = NotchLayout.openSize(.init(tab: .home), restingHeight: 37, appearance: IslandAppearance())
         #expect(size.width > 900 && size.height < 230, "all four widgets")
     }
+
+    @Test("A blue or pink accent saved before they were removed loads as the default, keeping the rest")
+    func removedAccents() throws {
+        for old in ["blue", "pink"] {
+            let json = #"{"accent":"\#(old)","creatureSize":120,"lyrics":false}"#
+            let look = try JSONDecoder().decode(IslandAppearance.self, from: Data(json.utf8))
+            #expect(look.accent == IslandAppearance().accent)
+            #expect(look.creatureSize == 120 && !look.lyrics)
+        }
+    }
 }

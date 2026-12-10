@@ -1,0 +1,692 @@
+import AppKit
+import Assistant
+import AVFoundation
+import NotchShell
+import SwiftUI
+
+// The Settings pages with the most controls: Notch, Chirkut, Listening, Assistant, Models.
+// Drawn with SettingsKit; every explanation sits behind an (i).
+
+// MARK: - Notch
+
+struct NotchPage: View {
+    let app: AppDelegate
+    private var look: AppearanceSettings { app.appearance }
+
+    var body: some View {
+        SKPage(title: "Notch", subtitle: "How the notch looks and what it shows when closed.",
+               tip: "Point at the notch to open it. It closes when the pointer leaves.") {
+            SKCard(title: "Look") {
+                SKLine(label: "Theme") {
+                    SKSegmented(selection: look.binding(\.theme), options: IslandAppearance.Theme.allCases.map { ($0, $0.title) })
+                }
+                SKLine(label: "Glass") {
+                    SKSlider(value: look.binding(\.glassClarity), left: "Solid", right: "Clear")
+                        .disabled(look.value.theme == .black).opacity(look.value.theme == .black ? 0.5 : 1)
+                }
+                SKLine(label: "Colour") {
+                    HStack(spacing: 9) {
+                        ForEach(IslandAppearance.Accent.allCases) { accent in
+                            Button { look.value.accent = accent } label: {
+                                Circle().fill(accent.color).frame(width: 18, height: 18)
+                                    .overlay(Circle().strokeBorder(SK.ink.opacity(look.value.accent == accent ? 0.85 : 0), lineWidth: 2).padding(-3))
+                            }
+                            .buttonStyle(.plain)
+                            .help(accent.title).accessibilityLabel(accent.title)
+                            .accessibilityIdentifier("appearance-accent-\(accent.rawValue)")
+                        }
+                    }
+                }
+            }
+            SKCard(title: "Closed notch") {
+                SKLine(label: "Show", info: "Auto shows agents when any run, otherwise music. Both puts agents left of the notch and music right.") {
+                    SKSegmented(selection: look.binding(\.resting), options: IslandAppearance.Resting.allCases.map { ($0, $0.title) })
+                        .accessibilityIdentifier("quick-resting")
+                }
+                SKLine(label: "Width", info: "How far the closed notch reaches to each side. Wider fits longer lyric lines at full size.") {
+                    SKSlider(value: look.binding(\.closedWidth), step: 0.05, left: "Snug", right: "Wide")
+                        .accessibilityIdentifier("appearance-closed-width")
+                }
+                SKLine(label: "Message banners", info: "Shows WhatsApp, Messages and other notifications in the notch, with Open and Reply. Read through Accessibility; nothing is stored or sent.") {
+                    SKSegmented(selection: Binding(get: { app.bannerMirror.filter }, set: { app.bannerMirror.filter = $0 }),
+                                options: BannerFilter.allCases.map { ($0, $0.shortTitle) })
+                        .accessibilityIdentifier("quick-banners")
+                }
+                SKLine(label: "Plan usage beside the notch", sub: "On Agents and Home") { SKSwitch(isOn: look.binding(\.showMeters)) }
+            }
+            SKCard(title: "Open notch") {
+                SKLine(label: "Width") {
+                    SKSegmented(selection: look.binding(\.width), options: IslandAppearance.Width.allCases.map { ($0, $0.title) })
+                }
+                SKLine(label: "Corners") { SKSlider(value: look.binding(\.cornerRadius), range: 16...40, step: 2, left: "Square", right: "Round") }
+                SKLine(label: "Text size", sub: textSize) { SKSlider(value: look.binding(\.textOffset), range: -3...3, step: 1, left: "Smaller", right: "Larger") }
+                SKLine(label: "Open on hover", sub: look.value.hoverDelay == 0 ? "Instantly" : "After \(Int(look.value.hoverDelay)) ms") {
+                    SKSlider(value: look.binding(\.hoverDelay), range: 0...800, step: 50, left: "At once", right: "Slower")
+                }
+                SKLine(label: "Animations") {
+                    SKSegmented(selection: look.binding(\.motion), options: IslandAppearance.Motion.allCases.map { ($0, $0.title) })
+                }
+                SKLine(label: "Display", info: "On a display without a notch the island floats as a glass card below the top edge.") {
+                    SKSegmented(selection: look.binding(\.display), options: IslandAppearance.Display.allCases.map { ($0, $0.title) })
+                }
+                SKLine(label: "Name of the selected tab") { SKSwitch(isOn: look.binding(\.tabLabels)) }
+            }
+            SKCard(title: "Tabs") {
+                ForEach(IslandTab.allCases) { tab in
+                    SKLine(label: tab.title, sub: tab.canHide ? nil : "Always shown") {
+                        SKSwitch(isOn: Binding(get: { app.notch.state.visibleTabs.contains(tab) },
+                                               set: { app.notch.setTab(tab, visible: $0) }), id: "island-tab-\(tab.rawValue)")
+                            .disabled(!tab.canHide).opacity(tab.canHide ? 1 : 0.5)
+                    }
+                }
+            }
+            SKCard(title: "Music") {
+                SKLine(label: "Lyrics in the Music tab", info: "From LRCLIB (lrclib.net), a free lyrics database. Chirkut sends it only the song's title, artist, album and length.") {
+                    SKSwitch(isOn: look.binding(\.lyrics))
+                }
+                SKLine(label: "Current line on the closed notch", info: "Under: one line below the notch, which steps aside when the pointer comes near. Beside: split around the notch; it can cover menus or menu bar icons.") {
+                    if look.value.lyricsUnderNotch {
+                        SKSegmented(selection: look.binding(\.lyricPlace), options: IslandAppearance.LyricPlace.allCases.map { ($0, $0.title) })
+                            .accessibilityIdentifier("lyric-place")
+                    }
+                    SKSwitch(isOn: look.binding(\.lyricsUnderNotch), id: "quick-lyrics")
+                }
+                .disabled(!look.value.lyrics)
+                SKLine(label: "Lyrics in English letters", info: "Hindi, Punjabi and other scripts in Latin letters, converted on this Mac. Some words come out approximate.") {
+                    SKSwitch(isOn: look.binding(\.romanizeLyrics), id: "quick-romanize")
+                }
+                SKLine(label: "Move with the music", info: "The meters follow the real beat. macOS asks to let Chirkut record system audio. Chirkut listens only to the app playing the song, only while it plays. Nothing is saved or sent.") {
+                    if look.value.beatMeter, app.beatMeter.status == .silent {
+                        Button("Allow audio") { GeneralPage.openPrivacy("Privacy_ScreenCapture") }
+                            .buttonStyle(.skDark).accessibilityIdentifier("appearance-beat-settings")
+                    }
+                    SKSwitch(isOn: look.binding(\.beatMeter), id: "appearance-beat")
+                }
+                SKLine(label: "Animate the level meter", info: "Moves while music plays. Costs up to 10% CPU all the time music is on. Move with the music costs less.") {
+                    SKSwitch(isOn: look.binding(\.animatedMeter))
+                }
+            }
+            SKCard(title: "Beside the notch") {
+                SKLine(label: "Headphones and speakers connecting", sub: "With their battery") { SKSwitch(isOn: look.binding(\.deviceBanners)) }
+                SKLine(label: "Browser downloads", info: "Watches your Downloads folder for files a browser is still saving. macOS asks you to allow it the first time.") {
+                    SKSwitch(isOn: look.binding(\.downloads))
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Reset to defaults") { look.value = IslandAppearance() }
+                    .buttonStyle(.skOutline).accessibilityIdentifier("appearance-reset")
+            }
+        }
+    }
+
+    private var textSize: String {
+        let offset = Int(look.value.textOffset)
+        return offset == 0 ? "Default" : offset > 0 ? "+\(offset) pt" : "\u{2212}\(-offset) pt"
+    }
+}
+
+// MARK: - Chirkut
+
+struct ChirkutPage: View {
+    let app: AppDelegate
+    @AppStorage(Personality.key) private var personality = Personality.chirkut
+    @AppStorage(Hinglish.key) private var hinglish = true
+    private var look: AppearanceSettings { app.appearance }
+    private var voice: VoiceSettings { app.voiceSettings }
+
+    var body: some View {
+        SKPage(title: "Chirkut", subtitle: "Who Chirkut is, how it sounds and where it goes.",
+               pill: SKPill(text: personality.name, kind: .ok),
+               tip: "Double-click Chirkut to talk, or pick it up and drop it anywhere.") {
+            SKCard(title: "Personality") {
+                SKChoices(selection: $personality, choices: [
+                    .init(value: .chirkut, name: "Chirkut", sub: "Warm and witty", art: "Character/saluting.jpg"),
+                    .init(value: .og, name: "Chirkut OG", sub: "Street-smart, Hinglish", art: "Character/waving.jpg"),
+                ])
+                .accessibilityIdentifier("settings-personality")
+                Text(personality == .og ? "Your street-smart Mumbai friend. Always talks Hinglish, and turns gentle when things are serious. Best with Gemma 4 E4B or a cloud model." : "Warm and witty. Answers in the language you speak.")
+                    .font(.system(size: 11.5)).foregroundStyle(SK.ink3).padding(.bottom, 4)
+            }
+            SKCard(title: "On screen") {
+                SKLine(label: "Let Chirkut out of the notch", info: "It swings out, walks about, types while your agents work, waves when one needs you, cheers when one finishes and dances to your music. Click to tickle it, or pick it up.") {
+                    SKSwitch(isOn: look.binding(\.creature), id: "appearance-creature")
+                }
+                if look.value.creature {
+                    SKLine(label: "Size", sub: "\(Int(look.value.creatureSize)) pt") {
+                        SKSlider(value: look.binding(\.creatureSize), range: 72...200, step: 4, left: "Tiny", right: "Large")
+                            .accessibilityIdentifier("appearance-creature-size")
+                    }
+                }
+                SKLine(label: "In banners and empty tabs", info: "Its face on the closed notch shows how your agents are doing.") {
+                    SKSwitch(isOn: look.binding(\.character), id: "appearance-character")
+                }
+            }
+            SKCard(title: "Voice") {
+                SKLine(label: "Voice") {
+                    Button("Play") { voice.playSample() }.buttonStyle(.skOutline).accessibilityIdentifier("settings-voice-sample")
+                    VoicePicker(voice: voice)
+                }
+                SKLine(label: "Read answers aloud", sub: "When you ask by voice", info: "Talking again, Stop or ⌃⌥M (mute) ends it.") {
+                    SKSwitch(isOn: Binding(get: { voice.spokenReplies }, set: { voice.spokenReplies = $0 }), id: "settings-spoken-replies")
+                }
+                SKLine(label: "Hindi in English letters", info: "\u{201C}Ek din\u{201D} instead of \u{201C}एक दिन\u{201D}, in Chat and beside the character. The voice is not affected.") {
+                    SKSwitch(isOn: $hinglish, id: "settings-hinglish")
+                }
+            }
+            SKSection(symbol: "waveform", title: "Voice packs", subtitle: "Male voices that run on this Mac.")
+            ForEach(VoicePack.all, id: \.kindName) { pack in VoicePackItem(pack: pack, voice: voice) }
+        }
+        .onAppear { voice.refreshVoices() }
+        .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in voice.refreshVoices() }
+    }
+}
+
+/// The voice menu: the owner's picks, the other pack voices, then the Mac's own.
+private struct VoicePicker: View {
+    let voice: VoiceSettings
+
+    var body: some View {
+        let ready = VoicePack.all.filter(\.isReady)
+        SKMenuButton(title: title) {
+        Picker("", selection: Binding(get: { voice.voiceID }, set: { voice.voiceID = $0 })) {
+            Text("Most natural installed" + (voice.voices.first.map { ": " + $0.name.replacingOccurrences(of: #" \((Premium|Enhanced)\)"#, with: "", options: .regularExpression) } ?? "")).tag("")
+            ForEach(VoiceSettings.picks.filter { pick in ready.contains { pick.id.hasPrefix($0.prefix) } }, id: \.id) { Text($0.name).tag($0.id) }
+            Divider()
+            ForEach(ready, id: \.kindName) { pack in
+                ForEach(pack.voices.filter { name in !VoiceSettings.picks.contains { $0.id == pack.prefix + name } }, id: \.self) { Text("\($0.capitalized) (\(pack.kindName))").tag(pack.prefix + $0) }
+            }
+            Divider()
+            ForEach(voice.voices, id: \.identifier) { Text(VoiceSettings.label($0)).tag($0.identifier) }
+        }
+        .labelsHidden().pickerStyle(.inline)
+        }
+        .accessibilityIdentifier("settings-voice-choice")
+    }
+
+    private var title: String {
+        let id = voice.voiceID
+        if id.isEmpty { return "Most natural installed" }
+        if let pick = VoiceSettings.picks.first(where: { $0.id == id }) { return pick.name }
+        if let pack = VoicePack.all.first(where: { id.hasPrefix($0.prefix) }) { return "\(id.dropFirst(pack.prefix.count).capitalized) (\(pack.kindName))" }
+        return voice.voices.first { $0.identifier == id }.map(VoiceSettings.label) ?? "Voice"
+    }
+}
+
+private struct VoicePackItem: View {
+    let pack: VoicePack
+    let voice: VoiceSettings
+
+    var body: some View {
+        let supertonic = pack.kind == .supertonic
+        SKItem(tile: .symbol(supertonic ? "waveform" : "person.wave.2"), name: pack.kindName,
+               badge: supertonic ? "Most emotion" : "Best Hindi",
+               description: description,
+               meta: supertonic ? "400 MB  •  0.5 GB while talking  •  OpenRAIL-M" : "1.2 GB  •  1.1 GB while talking  •  needs uv") {
+            switch pack.state {
+            case .ready:
+                SKStatus(text: "Installed")
+                SKMore {
+                    Button("Delete") { pack.remove(); if voice.voiceID.hasPrefix(pack.prefix) { voice.voiceID = "" } }
+                        .accessibilityIdentifier("settings-\(pack.kind.rawValue)-delete")
+                }
+            case .installing(let step):
+                ProgressView().controlSize(.small)
+                Text(step).font(.system(size: 11.5)).foregroundStyle(SK.ink3)
+            case .missing, .failed:
+                Button("Download") { Task { await pack.install() } }.buttonStyle(.skDark)
+                    .accessibilityIdentifier("settings-\(pack.kind.rawValue)-install")
+                SKInfo(text: supertonic
+                       ? "By downloading you accept the model's licence and its use restrictions (huggingface.co/Supertone/supertonic-3): no harm, deception or impersonation, and no medical advice."
+                       : "Includes espeak-ng (GPL-3.0), run as a separate program. Needs uv.")
+            }
+        }
+    }
+
+    private var description: String {
+        if case .failed(let problem) = pack.state { return problem }
+        return pack.kind == .supertonic ? "Five male voices that laugh, sigh and breathe." : "Five Indian male voices, English and Hindi."
+    }
+}
+
+// MARK: - Listening
+
+struct ListeningPage: View {
+    let app: AppDelegate
+    @AppStorage(DuplexAudio.dimKey) private var dimOthers = "mid"
+    @AppStorage(HeyChirkut.siriKey) private var siri = false
+    private var hey: HeyChirkut { app.heyChirkut }
+    private var voice: VoiceSettings { app.voiceSettings }
+
+    var body: some View {
+        SKPage(title: "Listening", subtitle: "How Chirkut hears you, and only you.",
+               pill: !hey.isEnabled ? SKPill(text: "Not listening", kind: .lock)
+                   : hey.isAsleep ? SKPill(text: "Asleep", kind: .wait) : SKPill(text: "Listening on this Mac"),
+               tip: "Nothing you say is saved. All hearing happens on this Mac.") {
+            SKCard(title: "Hey Chirkut") {
+                SKLine(label: "Listen for \u{201C}Hey Chirkut\u{201D}", sub: heard,
+                       info: "Keeps your Mac's microphone on, so macOS shows its orange dot. No sound is saved, and it stops while the screen is locked. The conversation stays open until you say \u{201C}bye\u{201D} or are quiet for half a minute.") {
+                    if hey.isEnabled || hey.lesson != nil { LevelBars(level: Double(hey.level)) }
+                    SKSwitch(isOn: Binding(get: { hey.isEnabled }, set: { hey.isEnabled = $0 }), id: "settings-hey-chirkut")
+                }
+                if hey.isEnabled {
+                    SKLine(label: "Stop listening when idle",
+                           sub: hey.isAsleep ? "Asleep now. Tap your talk key, double-click Chirkut, or press Listen again." : nil,
+                           info: "After this long with no conversation the microphone turns off and the orange dot goes away. The time counts from the end of each conversation, never during one, and music or other people talking do not keep it awake. Tap your talk key, double-click Chirkut or ask Siri to start again.") {
+                        if hey.isAsleep {
+                            Button("Listen again") { hey.wakeUp() }.buttonStyle(.skDark).accessibilityIdentifier("settings-hey-wake")
+                        }
+                        SKSegmented(selection: Binding(get: { hey.idleMinutes }, set: { hey.idleMinutes = $0 }),
+                                    options: IdleClock.choices.map { ($0, $0 == 0 ? "Never" : "\($0) min") })
+                            .accessibilityIdentifier("settings-hey-idle")
+                    }
+                }
+                SKLine(label: "Language", sub: speechModel) {
+                    if case .missing = voice.model {
+                        Button("Download from Apple") { voice.download() }.buttonStyle(.skDark).accessibilityIdentifier("settings-voice-download")
+                    }
+                    SKPopup(selection: Binding(get: { voice.language }, set: { voice.language = $0 }),
+                            options: [("", "Same as this Mac")] + voice.languages.map { ($0.id, $0.name) })
+                        .accessibilityIdentifier("settings-voice-language")
+                }
+                teach
+                if let problem = hey.problem {
+                    SKLine(label: problem) {
+                        if hey.needsModel {
+                            Button(hey.isDownloading ? "Downloading…" : "Download from Apple") { hey.download() }
+                                .buttonStyle(.skDark).disabled(hey.isDownloading).accessibilityIdentifier("settings-hey-download")
+                        }
+                    }
+                    .foregroundStyle(SK.risk)
+                }
+            }
+            if SecondEar.hasRecogniser || SecondEar.hasVoicePrint {
+                SKCard(title: "Hearing") {
+                    if SecondEar.hasRecogniser {
+                        SKLine(label: "Hear Hinglish and its name better", info: "A second recogniser on this Mac (Qwen3-ASR) listens to each sentence again. It writes \u{201C}Chirkut\u{201D} where dictation writes \u{201C}Chiku\u{201D}. Adds about a quarter of a second.") {
+                            SKSwitch(isOn: Binding(
+                                get: { UserDefaults.standard.object(forKey: HeyChirkut.hearsBetterKey) as? Bool ?? true },
+                                set: { UserDefaults.standard.set($0, forKey: HeyChirkut.hearsBetterKey) }), id: "settings-hey-hears-better")
+                        }
+                    }
+                    if SecondEar.hasVoicePrint {
+                        let learned = hey.voiceProfile?.prints.count ?? 0
+                        SKLine(label: "Only my voice",
+                               sub: learned >= HeyChirkut.printsWanted ? "Knows your voice" : "Learning your voice: \(learned) of \(HeyChirkut.printsWanted)",
+                               info: "Other people and the TV are ignored, unless they say its name. It learns from the times you call it by name.") {
+                            if learned > 0 {
+                                SKMore { Button("Forget my voice") { hey.forgetVoice() }.accessibilityIdentifier("settings-hey-forget-voice") }
+                            }
+                            SKSwitch(isOn: Binding(get: { hey.onlyMine }, set: { hey.onlyMine = $0 }), id: "settings-hey-only-mine")
+                        }
+                    }
+                }
+            }
+            SKCard(title: "While you talk") {
+                SKLine(label: "Other sound", info: "Music and videos keep playing, quieter, while you talk with Chirkut, and stop only if you ask.") {
+                    SKSegmented(selection: $dimOthers, options: [("mid", "A lot quieter"), ("min", "A little quieter")])
+                        .accessibilityIdentifier("settings-dim-others")
+                }
+                SKLine(label: "Let Siri start a conversation",
+                       info: "In the Shortcuts app make one called Chirkut with the action \u{201C}Open URLs\u{201D} and this address: chirkut://talk. Then say \u{201C}Hey Siri, Chirkut\u{201D}. Siri is the one waiting, so the orange dot shows only while you talk.") {
+                    SKSwitch(isOn: $siri, id: "settings-hey-siri")
+                }
+            }
+        }
+        .onAppear { voice.refresh(); hey.isWatched = true }
+        .onDisappear { hey.isWatched = false; if hey.lesson != nil { hey.stopTeaching() } }
+    }
+
+    private var heard: String? {
+        guard hey.isEnabled || hey.lesson != nil else { return nil }
+        guard let heard = hey.lastHeard else { return "Say something: the bars move when it hears you." }
+        return "Heard: \u{201C}\(heard.text)\u{201D}" + (heard.woke ? "  ✓" : "")
+    }
+
+    private var speechModel: String? {
+        switch voice.model {
+        case .checking: "Checking the speech model…"
+        case .installed: "Speech model on this Mac"
+        case .missing: "Apple's speech model is not on this Mac yet"
+        case .unsupported: "On-device speech does not support this language"
+        case .downloading: "Downloading…"
+        case .failed(let message): "Download failed: \(message)"
+        }
+    }
+
+    @ViewBuilder private var teach: some View {
+        if let lesson = hey.lesson {
+            SKLine(label: lesson.count == 0 ? "Say \u{201C}Hey Chirkut\u{201D}, then pause" : "Got it. Say it again",
+                   sub: "\(lesson.count) of \(HeyChirkut.lessons) learned") {
+                Button("Stop") { hey.stopTeaching() }.buttonStyle(.skOutline).accessibilityIdentifier("settings-hey-teach-stop")
+            }
+        } else {
+            SKLine(label: "Teach it how you say the name",
+                   sub: hey.justLearned ? "Learned. Try it: \u{201C}Hey Chirkut, come here\u{201D}" : hey.learned.isEmpty ? nil : "Also answers to: " + hey.learned.joined(separator: ", "),
+                   info: "Say \u{201C}Hey Chirkut\u{201D} four times, the way you say it.") {
+                if !hey.learned.isEmpty {
+                    SKMore { Button("Forget") { hey.forget() }.accessibilityIdentifier("settings-hey-forget") }
+                }
+                Button(hey.justLearned || !hey.learned.isEmpty ? "Teach more" : "Teach the name") { hey.teach() }
+                    .buttonStyle(.skOutline).accessibilityIdentifier("settings-hey-teach")
+            }
+        }
+    }
+}
+
+/// Five bars that rise with the microphone level.
+private struct LevelBars: View {
+    let level: Double
+    var body: some View {
+        let lit = Int((min(level.squareRoot() * 2.5, 1) * 5).rounded())
+        HStack(alignment: .bottom, spacing: 2.5) {
+            ForEach(0..<5, id: \.self) { index in
+                Capsule().fill(index < lit ? SK.brown : SK.control)
+                    .frame(width: 3.5, height: 6 + CGFloat(index) * 2.5)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: lit)
+        .accessibilityIdentifier("settings-hey-heard")
+        .accessibilityLabel("Microphone level")
+    }
+}
+
+// MARK: - Assistant
+
+struct AssistantPage: View {
+    let app: AppDelegate
+    @State private var tools = UserDefaults.standard.object(forKey: ProviderSettings.toolsKey) as? Bool ?? true
+    private var settings: ProviderSettings { app.providers }
+
+    var body: some View {
+        let brain = settings.choices.first { $0.id == settings.selectedID }?.name ?? "Apple Intelligence"
+        SKPage(title: "Assistant", subtitle: "The brain Chirkut thinks with, and what it remembers.",
+               pill: SKPill(text: brain.replacingOccurrences(of: " (on this Mac)", with: ""), kind: brain.contains("on this Mac") ? .lock : .ok),
+               tip: "Say \u{201C}remember that…\u{201D} or \u{201C}forget…\u{201D} any time.") {
+            SKCard(title: "Brain") {
+                SKLine(label: "Think with", info: "Apple Intelligence runs on this Mac and needs nothing. Downloaded models appear here, and so does any cloud service whose key you add under Models.") {
+                    SKPopup(selection: Binding(get: { settings.selectedID }, set: { settings.select($0) }),
+                            options: settings.choices.map { ($0.id, $0.name) })
+                        .accessibilityIdentifier("settings-brain")
+                }
+                SKLine(label: "Use tools", info: "Lets the assistant look things up on this Mac: the time, your calendar, the song playing. Actions ask you first.") {
+                    SKSwitch(isOn: Binding(get: { tools }, set: { tools = $0; settings.toolsEnabled = $0 }), id: "settings-tools")
+                }
+            }
+            MemoryCard(memory: app.memory)
+            ChatsCard(store: app.chatStore)
+            BrowserItems(settings: app.browserSettings)
+        }
+    }
+}
+
+private struct MemoryCard: View {
+    @Bindable var memory: UserMemory
+    @State private var showsFacts = false
+
+    var body: some View {
+        SKCard(title: "Memory") {
+            SKLine(label: "Learn about me from what I say", info: "Picked out on this Mac and kept only here. Never passwords or long numbers. If you choose a cloud model, it sees these facts with your questions.") {
+                SKSwitch(isOn: $memory.learns, id: "settings-memory-learns")
+            }
+            SKLine(label: "What it knows", sub: memory.facts.isEmpty ? "Nothing yet" : "\(memory.facts.count) \(memory.facts.count == 1 ? "fact" : "facts")") {
+                if !memory.facts.isEmpty {
+                    if memory.facts.count > 1 {
+                        SKMore { Button("Forget everything", role: .destructive) { memory.forgetAll() }.accessibilityIdentifier("settings-memory-clear") }
+                    }
+                    Button(showsFacts ? "Hide" : "Show facts") { withAnimation(.snappy) { showsFacts.toggle() } }.buttonStyle(.skOutline)
+                }
+            }
+            if showsFacts {
+                ForEach(memory.facts) { fact in
+                    HStack(alignment: .top) {
+                        Text(fact.text).font(.system(size: 12.5)).foregroundStyle(SK.ink2).fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button { memory.forget(fact.id) } label: { SKGlyph("xmark.circle.fill", size: 15).foregroundStyle(SK.ink3) }
+                            .buttonStyle(.plain).accessibilityLabel("Forget: \(fact.text)")
+                    }
+                    .padding(.vertical, 3)
+                }
+            }
+        }
+    }
+}
+
+private struct ChatsCard: View {
+    let store: ChatStore
+
+    var body: some View {
+        SKCard(title: "Chats") {
+            SKLine(label: "Keep past chats", info: "The last \(ChatArchive.limit) chats are saved on this Mac only. Reopen one from the clock in Chat. Turning this off stops saving and hides them; it does not delete them.") {
+                SKMore { Button("Delete all past chats…", role: .destructive, action: confirmDelete).accessibilityIdentifier("settings-delete-chats") }
+                SKSwitch(isOn: Binding(get: { store.keepsHistory }, set: {
+                    UserDefaults.standard.set($0, forKey: AppDelegate.chatHistoryKey)
+                    store.keepsHistory = $0
+                }), id: "settings-keep-chats")
+            }
+        }
+    }
+
+    private func confirmDelete() {
+        let alert = NSAlert()
+        alert.messageText = "Delete all past chats?"
+        alert.informativeText = "They are removed from this Mac and cannot be brought back."
+        alert.addButton(withTitle: "Delete").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { store.deleteHistory() }
+    }
+}
+
+private struct BrowserItems: View {
+    let settings: BrowserSettings
+
+    var body: some View {
+        SKSection(symbol: "globe", title: "Browser", subtitle: "With the Chirkut extension, the assistant reads pages you open and acts after you approve.")
+        ForEach(settings.browsers) { browser in
+            let ready = settings.registered.contains(browser.id)
+            let live = settings.connected == browser.name
+            SKItem(tile: browser.id == "chrome" ? .logo("chrome") : .symbol("globe"), name: browser.name,
+                   description: live ? "Connected. Links open at once; buttons ask first." : ready ? "Ready. Load the extension (chirkut-chrome) in it." : "Not connected.",
+                   meta: "Password and card fields are never touched") {
+                if ready {
+                    SKStatus(text: live ? "Connected" : "Ready", tone: live ? .ok : .wait)
+                    SKMore { Button("Disconnect") { settings.disconnect(browser) }.accessibilityIdentifier("settings-browser-disconnect-\(browser.id)") }
+                } else {
+                    Button("Connect") { settings.connect(browser) }.buttonStyle(.skDark)
+                        .accessibilityIdentifier("settings-browser-connect-\(browser.id)")
+                }
+            }
+        }
+        if let problem = settings.problem {
+            Text(problem).font(.system(size: 12)).foregroundStyle(SK.risk)
+        }
+        Color.clear.frame(height: 0).onAppear { settings.refresh() }
+    }
+}
+
+// MARK: - Models
+
+struct ModelsPage: View {
+    @Bindable var settings: ProviderSettings
+    @State private var tab = Tab.device
+    enum Tab: Hashable { case device, cloud }
+    private let device = DeviceProfile.current
+
+    var body: some View {
+        SKPage(title: "Models", subtitle: "Choose and manage the models that power Chirkut.",
+               pill: SKPill(text: "Downloads checked", kind: .ok),
+               tip: tab == .device ? "On-device models work offline and keep what you say on this Mac." : "Keys stay in your Keychain and go only to that provider.") {
+            ModelTabs(tab: $tab)
+            if tab == .device {
+                let recommended = ModelCatalog.recommended(for: device)?.id
+                ForEach(CatalogModel.Tier.allCases, id: \.self) { tier in
+                    let models = settings.catalogue.filter { $0.tier == tier }
+                    if !models.isEmpty {
+                        SKSection(symbol: "laptopcomputer", title: tier.title, subtitle: "Run on this Mac (\(Self.gigabytes(device.memoryBytes)) of memory).")
+                        ForEach(models) { model in ModelItem(model: model, settings: settings, recommended: model.id == recommended) }
+                    }
+                }
+                SKCard(title: "Add a model") {
+                    HStack {
+                        TextField("Paste a Hugging Face link to a GGUF model", text: $settings.linkDraft)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { settings.addFromLink() }
+                            .accessibilityIdentifier("model-link")
+                        if settings.isLooking { ProgressView().controlSize(.small) }
+                        Button("Add") { settings.addFromLink() }.buttonStyle(.skDark)
+                            .disabled(settings.isLooking || settings.linkDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .accessibilityIdentifier("model-link-add")
+                        SKInfo(text: "Chirkut reads the model's public page (file size, checksum, licence) and nothing else. Text models only.")
+                    }
+                    if let message = settings.linkMessage {
+                        Text(message).font(.system(size: 11.5)).foregroundStyle(SK.ink3).padding(.top, 4)
+                    }
+                }
+            } else {
+                SKSection(symbol: "cloud", title: "Cloud models", subtitle: "Bring your own key. Chirkut talks to the provider directly.")
+                ForEach(CloudService.allCases) { service in CloudItem(service: service, settings: settings) }
+            }
+        }
+    }
+
+    static func gigabytes(_ bytes: Int64) -> String { String(format: "%.1f GB", Double(bytes) / 1_073_741_824) }
+}
+
+/// On-device or Cloud, over a hairline.
+private struct ModelTabs: View {
+    @Binding var tab: ModelsPage.Tab
+    var body: some View {
+        HStack(spacing: 26) {
+            item(.device, "laptopcomputer", "On-device models")
+            item(.cloud, "cloud", "Cloud models")
+            Spacer()
+        }
+        .overlay(alignment: .bottom) { Rectangle().fill(SK.line).frame(height: 1) }
+    }
+
+    private func item(_ value: ModelsPage.Tab, _ symbol: String, _ title: String) -> some View {
+        Button { tab = value } label: {
+            VStack(spacing: 9) {
+                HStack(spacing: 7) { SKGlyph(symbol, size: 17); Text(title) }.font(.system(size: 13, weight: tab == value ? .semibold : .regular))
+                    .foregroundStyle(tab == value ? SK.ink : SK.ink2)
+                Rectangle().fill(tab == value ? SK.dark : .clear).frame(height: 2)
+            }
+            .fixedSize()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("models-tab-\(value == .device ? "device" : "cloud")")
+    }
+}
+
+private struct ModelItem: View {
+    let model: CatalogModel
+    let settings: ProviderSettings
+    let recommended: Bool
+    private var downloader: ModelDownloader { settings.downloader }
+
+    var body: some View {
+        let fit = ModelFit.of(model, on: DeviceProfile.current)
+        let open = ModelCatalog.openLicenses.contains(model.license.lowercased())
+        SKItem(tile: tile, name: model.name, badge: recommended ? "Recommended" : open ? nil : "Read the licence",
+               description: detail(fit),
+               meta: [model.maker, ModelsPage.gigabytes(model.sizeBytes), model.license.uppercased()].joined(separator: "  •  ")
+                   + (settings.stats[model.id].map { "\nOn this Mac: " + $0.summary } ?? "")) {
+            actions(fit)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("model-\(model.id)")
+    }
+
+    private var tile: SKTileKind {
+        switch model.maker {
+        case "Google": .logo("google-icon")
+        case "Hugging Face": .logo("hugging-face")
+        default: .symbol("cpu")
+        }
+    }
+
+    private func detail(_ fit: ModelFit) -> String {
+        if settings.measuring == model.id { return "Measuring on this Mac…" }
+        switch fit {
+        case .comfortable: return model.summary
+        case .tight: return model.summary + " Fits if you close other apps."
+        case .tooLarge: return "Too large for this Mac."
+        }
+    }
+
+    @ViewBuilder private func actions(_ fit: ModelFit) -> some View {
+        switch downloader.state(model) {
+        case .notDownloaded:
+            Button("Download") { downloader.download(model) }.buttonStyle(.skDark)
+                .disabled(fit == .tooLarge).opacity(fit == .tooLarge ? 0.5 : 1)
+                .accessibilityIdentifier("download-\(model.id)")
+            if model.id.hasPrefix("hf-") {
+                SKMore { Button("Remove from the list") { settings.removeCustom(model) }.accessibilityIdentifier("remove-\(model.id)") }
+            }
+        case .downloading(let fraction):
+            ProgressView(value: fraction).frame(width: 80).tint(SK.brown)
+            Text("\(Int(fraction * 100))%").font(.system(size: 11.5)).monospacedDigit().foregroundStyle(SK.ink3)
+            Button("Pause") { downloader.pause(model) }.buttonStyle(.skOutline).accessibilityIdentifier("pause-\(model.id)")
+        case .paused(let fraction):
+            Text(fraction > 0 ? "Paused at \(Int(fraction * 100))%" : "Paused").font(.system(size: 11.5)).foregroundStyle(SK.ink3)
+            Button("Resume") { downloader.download(model) }.buttonStyle(.skDark).accessibilityIdentifier("resume-\(model.id)")
+            SKMore { Button("Cancel download") { downloader.cancel(model) } }
+        case .verifying:
+            ProgressView().controlSize(.small)
+            Text("Checking…").font(.system(size: 11.5)).foregroundStyle(SK.ink3)
+        case .installed:
+            SKStatus(text: settings.selectedID == LocalModelProvider.id(for: model) ? "In use" : "Installed")
+            Button(settings.stats[model.id] == nil ? "Measure" : "Measure again") { settings.measure(model) }
+                .buttonStyle(.skOutline).disabled(settings.measuring != nil)
+                .help("Loads the model and asks it one short question, to show its real memory and speed on this Mac.")
+                .accessibilityIdentifier("measure-\(model.id)")
+            SKMore { Button("Delete", role: .destructive) { downloader.delete(model) }.accessibilityIdentifier("delete-\(model.id)") }
+        case .failed(let message):
+            Text(message).font(.system(size: 11.5)).foregroundStyle(SK.risk).lineLimit(2)
+            Button("Retry") { downloader.download(model) }.buttonStyle(.skDark)
+        }
+    }
+}
+
+private struct CloudItem: View {
+    let service: CloudService
+    let settings: ProviderSettings
+
+    var body: some View {
+        let state = settings.state(service)
+        VStack(alignment: .leading, spacing: 0) {
+            SKItem(tile: tile, name: service.displayName,
+                   description: state.message ?? (state.hasKey ? "Key saved in your Keychain." : "Paste your API key to use it."),
+                   meta: state.hasKey ? state.model : nil) {
+                if state.hasKey {
+                    SKPopup(selection: Binding(get: { state.model ?? "" }, set: { settings.setModel($0, for: service) }),
+                            options: (state.models.isEmpty ? [state.model].compactMap { $0 } : state.models).map { ($0, $0) })
+                        .accessibilityIdentifier("settings-model-\(service.rawValue)")
+                    SKMore {
+                        Button(state.loading ? "Loading…" : "Refresh models") { settings.loadModels(service) }.disabled(state.loading)
+                        Button("Remove key", role: .destructive) { settings.removeKey(service) }
+                            .accessibilityIdentifier("settings-remove-\(service.rawValue)")
+                    }
+                } else {
+                    SecureField("API key", text: Binding(get: { state.keyDraft }, set: { settings.setDraft($0, for: service) }))
+                        .textFieldStyle(.roundedBorder).frame(width: 180)
+                        .onSubmit { settings.saveKey(service) }
+                        .accessibilityIdentifier("settings-key-\(service.rawValue)")
+                    Button("Save") { settings.saveKey(service) }.buttonStyle(.skDark)
+                        .disabled(state.keyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    SKMore { Link("Get a key", destination: service.keyPage) }
+                }
+            }
+        }
+    }
+
+    private var tile: SKTileKind {
+        switch service {
+        case .anthropic: .logo("claude")
+        case .openAI: .logo("openai")
+        case .gemini: .logo("gemini")
+        case .openRouter: .symbol("arrow.triangle.branch")
+        }
+    }
+}

@@ -17,7 +17,47 @@ final class HeyChirkut {
     static let lessons = 4
 
     var isEnabled = UserDefaults.standard.bool(forKey: enabledKey) {
-        didSet { UserDefaults.standard.set(isEnabled, forKey: Self.enabledKey); refresh() }
+        didSet {
+            UserDefaults.standard.set(isEnabled, forKey: Self.enabledKey)
+            isAsleep = false
+            refresh()
+            if isEnabled { idle.restart() } else { idle.stop() }
+        }
+    }
+    /// Listening stopped by itself after a quiet while (IdleClock); a key, a click or Siri wakes it.
+    private(set) var isAsleep = false
+    /// Minutes of quiet before listening stops; 0 never.
+    var idleMinutes = IdleClock.minutes() {
+        didSet {
+            UserDefaults.standard.set(idleMinutes, forKey: IdleClock.key)
+            idle.minutes = idleMinutes
+            if isEnabled, !isAsleep { idle.restart() }
+        }
+    }
+    @ObservationIgnored private lazy var idle: IdleClock = {
+        let clock = IdleClock(minutes: idleMinutes)
+        clock.isBusy = { [weak self] in
+            guard let self else { return false }
+            return self.isTalking || self.waiting != nil || self.expectsOrder || self.lesson != nil || self.isAnswering()
+        }
+        clock.onIdle = { [weak self] in self?.fallAsleep() }
+        return clock
+    }()
+
+    private func fallAsleep() {
+        guard isEnabled, !isAsleep else { return }
+        log("asleep: \(idleMinutes) minutes without a conversation")
+        isAsleep = true
+        refresh()
+    }
+
+    /// Listening again after it stopped by itself, counting the quiet time afresh.
+    func wakeUp() {
+        guard isAsleep else { return }
+        log("awake")
+        isAsleep = false
+        refresh()
+        idle.restart()
     }
     private(set) var problem: String?
     private(set) var needsModel = false
@@ -85,6 +125,8 @@ final class HeyChirkut {
     /// Starts a conversation without the wake word.
     func talk() {
         guard !isLocked, !isPaused, lesson == nil, othersRecord.isEmpty else { return }
+        // A key, a click or Siri: listening comes back for good, not only for this conversation.
+        if isAsleep { log("awake"); isAsleep = false }
         isCalled = true
         isTalking = true
         repeats = 0
@@ -227,10 +269,11 @@ final class HeyChirkut {
             MainActor.assumeIsolated { self?.refresh() }
         }
         refresh()
+        if isEnabled { idle.restart() }
     }
 
     private func refresh() {
-        guard (isEnabled || lesson != nil || isCalled), !isPaused, !isLocked else {
+        guard ((isEnabled && !isAsleep) || lesson != nil || isCalled), !isPaused, !isLocked else {
             restart?.cancel()
             giveUp()
             listener.stop()
@@ -275,8 +318,8 @@ final class HeyChirkut {
 
     // MARK: Teaching
 
-    func teach() { giveUp(); lesson = []; problem = nil; lastHeard = nil; justLearned = false; refresh() }
-    func stopTeaching() { lesson = nil; refresh() }
+    func teach() { giveUp(); isAsleep = false; lesson = []; problem = nil; lastHeard = nil; justLearned = false; refresh() }
+    func stopTeaching() { lesson = nil; refresh(); if isEnabled { idle.restart() } }
 
     func forget() {
         learned = []
@@ -578,6 +621,8 @@ final class HeyChirkut {
         let called = isCalled
         isCalled = false
         if called, !isEnabled { refresh() }
+        // The quiet time counts from the end of each conversation.
+        if isEnabled { idle.restart() }
         if was { Self.play("Tink") }
         onEnd?()
     }
