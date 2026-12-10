@@ -435,6 +435,8 @@ struct AssistantPage: View {
 }
 
 /// Who the person is, in their own words: kept on this Mac and given to the brain as context.
+/// Drawn as Chirkut's own note about you, in its handwriting, rather than a form: the name large,
+/// what to call you, how to say it and the city in one sentence of inline fields, and a ruled note.
 private struct ProfileCard: View {
     let app: AppDelegate
     @State private var profile = UserProfile.load()
@@ -442,47 +444,141 @@ private struct ProfileCard: View {
 
     var body: some View {
         SKCard(title: "You") {
-            SKLine(label: "Your name") { field("Name", \.name, id: "profile-name") }
-            SKLine(label: "What should Chirkut call you", sub: profile.callMe.isEmpty && !profile.address.isEmpty ? "Your first name, \(profile.address), until you choose." : nil,
-                   info: "Chirkut uses this when it talks to you. Saying \u{201C}call me …\u{201D} to Chirkut changes it too.") {
-                field(profile.address.isEmpty ? "A name or nickname" : profile.address, \.callMe, id: "profile-call-me")
-            }
-            SKLine(label: "How to say it", info: "For Chirkut's voice only: spell your name the way it sounds, like Uh-mun for Aman. What you read on screen keeps the real spelling.") {
-                field("The way it sounds", \.sayItAs, id: "profile-say-it")
-                Button("Hear it") { app.sayAloud("Hi \(profile.address)! Is that how you say it?") }
-                    .buttonStyle(.skOutline).disabled(profile.address.isEmpty).accessibilityIdentifier("profile-hear")
-            }
-            SKLine(label: "Your city", sub: app.weather.error ?? app.weather.place.map { "Now \($0.name). Used for the weather." } ?? "For the weather. Only the city, never an address.") {
-                TextField(app.weather.place?.name ?? "City", text: $city)
-                    .textFieldStyle(.roundedBorder).frame(width: 180)
-                    .onSubmit(saveCity).accessibilityIdentifier("profile-city")
-                Button("Save", action: saveCity).buttonStyle(.skDark).disabled(city.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Text("Anything else Chirkut should know").font(.system(size: 13)).foregroundStyle(SK.ink)
-                    SKInfo(text: "Work, interests, how you like answers. Kept on this Mac and given to the brain you choose with each question. Up to \(UserProfile.aboutLimit) characters.")
-                    Spacer()
-                    Text("\(profile.about.count) / \(UserProfile.aboutLimit)").font(.system(size: 11)).foregroundStyle(profile.about.count > UserProfile.aboutLimit ? SK.risk : SK.ink3)
+            HStack(alignment: .center, spacing: 16) {
+                initial
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("", text: bound(\.name), prompt: Text("Your name").foregroundStyle(SK.ink3.opacity(0.7)))
+                        .textFieldStyle(.plain).font(SK.hand(26)).foregroundStyle(SK.ink)
+                        .accessibilityLabel("Your name").accessibilityIdentifier("profile-name")
+                    sentence
                 }
-                TextEditor(text: Binding(get: { profile.about }, set: { profile.about = String($0.prefix(UserProfile.aboutLimit)); profile.save() }))
-                    .font(.system(size: 13)).scrollContentBackground(.hidden)
-                    .padding(6).frame(height: 76)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(.white))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(SK.control))
-                    .accessibilityIdentifier("profile-about")
+                Spacer(minLength: 0)
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, 6)
+            note
         }
     }
 
-    private func field(_ prompt: String, _ key: WritableKeyPath<UserProfile, String>, id: String) -> some View {
-        TextField(prompt, text: Binding(get: { profile[keyPath: key] }, set: { profile[keyPath: key] = $0; profile.save() }))
-            .textFieldStyle(.roundedBorder).frame(width: 180).accessibilityIdentifier(id)
+    /// The first letter in a pencil circle; Chirkut's face before there is a name.
+    private var initial: some View {
+        ZStack {
+            Circle().fill(SK.tag)
+            Circle().strokeBorder(SK.brown.opacity(0.55), lineWidth: 1.5)
+            if let letter = profile.address.first ?? profile.name.first {
+                Text(String(letter).uppercased()).font(SK.hand(30)).foregroundStyle(SK.brown)
+            } else {
+                SKIcon(name: "chirkut", symbol: "person").foregroundStyle(SK.brown).padding(14)
+            }
+        }
+        .frame(width: 64, height: 64)
+        .accessibilityHidden(true)
+    }
+
+    /// "Chirkut calls you Aman · says it Uh-mun 🔈 · lives in Pune", each word an inline field.
+    private var sentence: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { callPart; dot; sayPart; dot; cityPart }
+            VStack(alignment: .leading, spacing: 6) { callPart; HStack(spacing: 6) { sayPart; dot; cityPart } }
+        }
+        .font(.system(size: 13)).foregroundStyle(SK.ink2)
+    }
+
+    private var dot: some View { Text("·").foregroundStyle(SK.ink3) }
+
+    private var callPart: some View {
+        HStack(spacing: 5) {
+            Text("Chirkut calls you")
+            inline(profile.address.isEmpty ? "a nickname" : profile.address, \.callMe, width: 96, id: "profile-call-me")
+            SKInfo(text: "What Chirkut calls you. Empty means your first name. Saying \u{201C}call me …\u{201D} to Chirkut changes it too.")
+        }
+    }
+
+    private var sayPart: some View {
+        HStack(spacing: 5) {
+            Text("says it")
+            inline("as it sounds", \.sayItAs, width: 96, id: "profile-say-it")
+            Button { app.sayAloud("Hi \(profile.address)! Is that how you say it?") } label: {
+                SKGlyph("person.wave.2", size: 17).foregroundStyle(profile.address.isEmpty ? SK.ink3 : SK.brown)
+            }
+            .buttonStyle(.plain).disabled(profile.address.isEmpty)
+            .help("Hear Chirkut say it").accessibilityLabel("Hear Chirkut say your name").accessibilityIdentifier("profile-hear")
+        }
+    }
+
+    private var cityPart: some View {
+        HStack(spacing: 5) {
+            Text("lives in")
+            TextField("", text: $city, prompt: Text(app.weather.place?.name ?? "your city").foregroundStyle(app.weather.place == nil ? SK.ink3 : SK.ink))
+                .textFieldStyle(.plain).font(.system(size: 13, weight: .medium)).foregroundStyle(SK.ink)
+                .frame(width: 96).onSubmit(saveCity)
+                .overlay(alignment: .bottom) { underline }
+                .help("Type a city and press Return. Used for the weather; never an address.")
+                .accessibilityLabel("Your city").accessibilityIdentifier("profile-city")
+            if let error = app.weather.error { Text(error).font(.system(size: 11)).foregroundStyle(SK.risk) }
+        }
+    }
+
+    /// Ruled paper in Chirkut's handwriting.
+    private var note: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text("Anything else Chirkut should know").font(.system(size: 12, weight: .medium)).foregroundStyle(SK.ink2)
+                SKInfo(text: "Work, interests, how you like answers. Kept on this Mac and given to the brain you choose with each question.")
+                Spacer()
+                Text("\(profile.about.count) / \(UserProfile.aboutLimit)").font(.system(size: 11)).foregroundStyle(SK.ink3)
+            }
+            ZStack(alignment: .topLeading) {
+                ruled
+                if profile.about.isEmpty {
+                    Text("I make apps, love cricket, and like short answers in Hinglish…")
+                        .font(SK.hand(16, bold: false)).foregroundStyle(SK.ink3.opacity(0.75))
+                        .padding(.horizontal, 14).padding(.top, 9).allowsHitTesting(false)
+                }
+                TextEditor(text: Binding(get: { profile.about }, set: { profile.about = String($0.prefix(UserProfile.aboutLimit)); profile.save() }))
+                    .font(SK.hand(16, bold: false)).foregroundStyle(SK.ink)
+                    .scrollContentBackground(.hidden).padding(.horizontal, 9).padding(.top, 5)
+                    .accessibilityLabel("Anything else Chirkut should know").accessibilityIdentifier("profile-about")
+            }
+            .frame(height: 96)
+            .background(RoundedRectangle(cornerRadius: 10).fill(SK.tip.opacity(0.55)))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(SK.line))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .padding(.top, 6)
+    }
+
+    /// Faint lines a notebook would have, under the handwriting.
+    private var ruled: some View {
+        Canvas { context, size in
+            var y: CGFloat = 31
+            while y < size.height {
+                context.stroke(Path { $0.move(to: CGPoint(x: 12, y: y)); $0.addLine(to: CGPoint(x: size.width - 12, y: y)) },
+                               with: .color(SK.brown.opacity(0.16)), lineWidth: 1)
+                y += 26
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var underline: some View {
+        Rectangle().fill(SK.brown.opacity(0.45)).frame(height: 1).offset(y: 3)
+    }
+
+    private func inline(_ prompt: String, _ key: WritableKeyPath<UserProfile, String>, width: CGFloat, id: String) -> some View {
+        TextField("", text: bound(key), prompt: Text(prompt).foregroundStyle(profile[keyPath: key].isEmpty && key == \.callMe && !profile.address.isEmpty ? SK.ink : SK.ink3))
+            .textFieldStyle(.plain).font(.system(size: 13, weight: .medium)).foregroundStyle(SK.ink)
+            .frame(width: width)
+            .overlay(alignment: .bottom) { underline }
+            .accessibilityIdentifier(id)
+    }
+
+    private func bound(_ key: WritableKeyPath<UserProfile, String>) -> Binding<String> {
+        Binding(get: { profile[keyPath: key] }, set: { profile[keyPath: key] = $0; profile.save() })
     }
 
     private func saveCity() {
-        let name = city
+        let name = city.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
         city = ""
         Task { await app.weather.choose(name) }
     }
