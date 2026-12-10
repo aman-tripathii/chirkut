@@ -55,6 +55,8 @@ struct RhythmBars: NSViewRepresentable {
 
     final class BarsView: NSView {
         private let bars = (0..<RhythmBars.count).map { _ in CALayer() }
+        /// Each bar's own size, before its rhythm shrinks it: for tests.
+        var barBounds: [CGRect] { bars.map(\.bounds) }
         private var shown: (moving: Bool, playing: Bool, seed: String, tempo: Double?)?
 
         init() {
@@ -86,7 +88,10 @@ struct RhythmBars: NSViewRepresentable {
             for (index, bar) in bars.enumerated() {
                 bar.removeAllAnimations()
                 bar.backgroundColor = NSColor.white.withAlphaComponent(shown.playing ? (index == 0 ? 0.95 : 0.75) : 0.45).cgColor
-                bar.frame = CGRect(x: CGFloat(index) * pitch, y: 0, width: width, height: bounds.height)
+                // Size and place, never `frame`: the bar is still shrunk from the last redraw,
+                // and a frame set through that shrink makes it several times too tall.
+                bar.bounds = CGRect(x: 0, y: 0, width: width, height: bounds.height)
+                bar.position = CGPoint(x: CGFloat(index) * pitch + width / 2, y: bounds.height / 2)
                 bar.cornerRadius = width / 2
                 let beat = beats[index]
                 // At rest the bars keep the song's shape, low; paused they all sit at a dot.

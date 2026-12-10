@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import NotchShell
 
@@ -77,4 +78,25 @@ struct RhythmBarsTests {
     }
 
     static let pinned = 0.37842990194467535
+}
+
+/// The bars stretched to about three times their slot after a song change or unlocking (seen
+/// 2026-12-10): each redraw set a frame on a bar that was still shrunk from the last one.
+@Suite("Rhythm bars, redrawn")
+@MainActor
+struct RhythmBarsRedrawTests {
+    @Test("However often they are redrawn, the bars stay the height of their slot")
+    func stayInSlot() {
+        let view = RhythmBars.BarsView()
+        view.frame = CGRect(x: 0, y: 0, width: 26, height: 14)
+        view.show(moving: true, playing: true, seed: "first song", tempo: nil)
+        view.layout()
+        // A new song, paused, playing again, and a fresh layout after unlocking.
+        view.show(moving: true, playing: true, seed: "second song", tempo: nil)
+        view.show(moving: false, playing: false, seed: "second song", tempo: nil)
+        view.show(moving: true, playing: true, seed: "second song", tempo: 1.2)
+        view.layout()
+        view.layout()
+        for bar in view.barBounds { #expect(abs(bar.height - 14) < 0.01, "bar height \(bar.height)") }
+    }
 }
