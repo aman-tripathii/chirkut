@@ -96,7 +96,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     var steps: [String] = []
                     var text = ""
                     func show() {
-                        let head = steps.joined(separator: "\n")
+                        let head = steps.joined(separator: "\n"), text = SpeakerLabel.removed(text)
                         continuation.yield(head.isEmpty ? text : text.isEmpty ? head : head + "\n\n" + text)
                     }
                     // A small local model chooses well among a few tools and badly among thirty.

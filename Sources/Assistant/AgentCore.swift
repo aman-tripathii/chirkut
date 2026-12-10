@@ -181,7 +181,10 @@ public final class AgentRunner {
             if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }) { sent[asked] = .user(prompt + "\n\n" + note) }
             sent = examples.flatMap { [AgentMessage.user($0.0), .assistant(text: $0.1, calls: [], rawAnthropic: nil)] } + sent
             let turn = try await backend.turn(messages: sent, tools: specs, system: system) { onEvent(.text($0)) }
-            messages.append(.assistant(text: turn.text, calls: turn.calls, rawAnthropic: turn.rawAnthropic))
+            // Claude's own blocks go back untouched; other models' text loses a "Chirkut:" label, so
+            // the next turn has none to copy.
+            messages.append(.assistant(text: turn.rawAnthropic == nil ? SpeakerLabel.removed(turn.text) : turn.text,
+                                       calls: turn.calls, rawAnthropic: turn.rawAnthropic))
             answer = turn.text
             guard !turn.calls.isEmpty else { return answer }
             var results: [ToolResult] = []
