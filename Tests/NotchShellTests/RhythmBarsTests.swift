@@ -44,5 +44,37 @@ struct RhythmBarsTests {
         }
     }
 
+    /// Lines every `gap` seconds with `words` words each, a minute of singing.
+    private func song(words: Int, gap: Double, count: Int = 30) -> IslandLyrics {
+        let text = Array(repeating: "la", count: words).joined(separator: " ")
+        return IslandLyrics(title: "t", status: .found, lines: (0..<count).map { .init(text: text, start: Double($0) * gap, end: nil) })
+    }
+
+    @Test("Dense lyrics make a faster pace than sparse ones, within range")
+    func lyricPace() throws {
+        let ballad = try #require(song(words: 4, gap: 4).tempo)   // 1 word a second
+        let pop = try #require(song(words: 8, gap: 4).tempo)      // 2
+        let rap = try #require(song(words: 16, gap: 4).tempo)     // 4
+        #expect(ballad < pop && pop < rap)
+        #expect(ballad == 0.75 && rap == 1.35)
+        // A faster pace means shorter beats, bar for bar, with the same pattern.
+        let slow = RhythmBars.beats(seed: "s", tempo: ballad), fast = RhythmBars.beats(seed: "s", tempo: rap)
+        for (a, b) in zip(slow, fast) { #expect(b.period < a.period && a.low == b.low) }
+        // No lyrics tempo leaves the song's own (pinned) rhythm untouched.
+        #expect(RhythmBars.beats(seed: "IYKYK|Jxggi|151", tempo: nil)[0].period == Self.pinned)
+    }
+
+    @Test("No pace from plain lyrics, too few lines, or a song that is mostly a break")
+    func lyricPaceUnknown() {
+        #expect(IslandLyrics(title: "t", status: .plain, lines: song(words: 8, gap: 4).lines).tempo == nil)
+        #expect(song(words: 8, gap: 4, count: 5).tempo == nil)
+        // Lines 30 s apart are breaks, not singing.
+        #expect(song(words: 8, gap: 30).tempo == nil)
+        // A long solo in the middle does not slow the song down.
+        var lines = song(words: 8, gap: 4).lines
+        lines = lines.enumerated().map { .init(text: $0.element.text, start: $0.element.start + ($0.offset >= 15 ? 60 : 0), end: nil) }
+        #expect(IslandLyrics(title: "t", status: .found, lines: lines).tempo == song(words: 8, gap: 4).tempo)
+    }
+
     static let pinned = 0.37842990194467535
 }

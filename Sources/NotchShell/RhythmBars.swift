@@ -6,17 +6,20 @@ import SwiftUI
 /// frames, so Chirkut itself does almost no work while they move: about 0.3% CPU, against 5% for
 /// SwiftUI bars on a timeline and 8 to 11% for the animated waveform symbol (measured on an M5,
 /// 30 seconds each). Nothing here listens to the sound. Each song gets its own steady rhythm from
-/// its title and artist, so two songs move differently and the same song always moves the same.
+/// its title and artist, so two songs move differently and the same song always moves the same;
+/// with synced lyrics, how densely the words come sets the pace.
 struct RhythmBars: NSViewRepresentable {
     let isPlaying: Bool
     /// The song's title and artist. Changing it changes the rhythm.
     let seed: String
+    /// The song's pace from its synced lyrics, when known; otherwise the seed picks one.
+    var tempo: Double? = nil
     var animated = true
 
     func makeNSView(context: Context) -> BarsView { BarsView() }
 
     func updateNSView(_ view: BarsView, context: Context) {
-        view.show(moving: isPlaying && animated, playing: isPlaying, seed: seed)
+        view.show(moving: isPlaying && animated, playing: isPlaying, seed: seed, tempo: tempo)
     }
 
     /// How one bar moves: a full rise and fall lasts `2 × period` seconds, starting `offset`
@@ -32,7 +35,7 @@ struct RhythmBars: NSViewRepresentable {
     /// The same seed always gives the same beats. A stable hash (FNV-1a), because Swift's own
     /// `Hasher` changes on every launch. One tempo per song, so the bars keep together, and a
     /// small spread per bar so they never move in step.
-    nonisolated static func beats(seed: String) -> [Beat] {
+    nonisolated static func beats(seed: String, tempo known: Double? = nil) -> [Beat] {
         var state = seed.utf8.reduce(UInt64(0xcbf2_9ce4_8422_2325)) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
         func next() -> Double {
             // SplitMix64, so neighbouring draws are unrelated.
@@ -42,7 +45,8 @@ struct RhythmBars: NSViewRepresentable {
             z = (z ^ (z >> 27)) &* 0x94d0_49bb_1331_11eb
             return Double((z ^ (z >> 31)) >> 11) / Double(1 << 53)
         }
-        let tempo = 0.8 + next() * 0.45 // 0.8x to 1.25x
+        let guessed = 0.8 + next() * 0.45 // 0.8x to 1.25x; drawn either way so the bars keep their pattern
+        let tempo = known ?? guessed
         return (0..<count).map { _ in
             let period = (0.32 + next() * 0.24) / tempo
             return Beat(period: period, offset: next() * period * 2, low: 0.2 + next() * 0.15)
@@ -51,7 +55,7 @@ struct RhythmBars: NSViewRepresentable {
 
     final class BarsView: NSView {
         private let bars = (0..<RhythmBars.count).map { _ in CALayer() }
-        private var shown: (moving: Bool, playing: Bool, seed: String)?
+        private var shown: (moving: Bool, playing: Bool, seed: String, tempo: Double?)?
 
         init() {
             super.init(frame: .zero)
@@ -62,9 +66,9 @@ struct RhythmBars: NSViewRepresentable {
 
         required init?(coder: NSCoder) { nil }
 
-        func show(moving: Bool, playing: Bool, seed: String) {
-            if let shown, shown == (moving, playing, seed) { return }
-            shown = (moving, playing, seed)
+        func show(moving: Bool, playing: Bool, seed: String, tempo: Double?) {
+            if let shown, shown.moving == moving, shown.playing == playing, shown.seed == seed, shown.tempo == tempo { return }
+            shown = (moving, playing, seed, tempo)
             restyle()
         }
 
@@ -75,7 +79,7 @@ struct RhythmBars: NSViewRepresentable {
 
         private func restyle() {
             guard let shown, bounds.width > 0 else { return }
-            let beats = RhythmBars.beats(seed: shown.seed)
+            let beats = RhythmBars.beats(seed: shown.seed, tempo: shown.tempo)
             let pitch = bounds.width / (CGFloat(bars.count) - 0.4), width = pitch * 0.6
             CATransaction.begin()
             CATransaction.setDisableActions(true)

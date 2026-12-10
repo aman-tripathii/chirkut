@@ -34,11 +34,33 @@ public struct IslandLyrics: Equatable, Sendable {
     public let title: String
     public let status: Status
     public let lines: [Line]
+    /// How fast the words come, as a pace for the level meters: 0.75 for a slow, sparse song to
+    /// 1.35 for dense rap. Nil without timed lines or with too little singing to judge.
+    public let tempo: Double?
 
     public init(title: String, status: Status, lines: [Line] = []) {
         self.title = title
         self.status = status
         self.lines = lines
+        tempo = status == .found ? Self.tempo(of: lines) : nil
+    }
+
+    /// Words per second over the sung part, mapped onto the meters' range. A gap longer than 12
+    /// seconds between lines is a break (an instrumental, a solo) and does not count.
+    static func tempo(of lines: [Line]) -> Double? {
+        guard lines.count >= 6 else { return nil }
+        var words = 0, seconds = 0.0
+        for (line, next) in zip(lines, lines.dropFirst()) {
+            let gap = next.start - line.start
+            let count = line.text.split(whereSeparator: \.isWhitespace).count
+            guard gap > 0, gap <= 12, count > 0 else { continue }
+            words += count
+            seconds += gap
+        }
+        guard seconds >= 20 else { return nil }
+        let rate = Double(words) / seconds
+        // About 1 word a second is a ballad, 2 is pop, 3.5 and more is rap.
+        return min(max(0.75 + (rate - 1.2) * 0.35, 0.75), 1.35)
     }
 
     /// The line being sung at `time` (seconds): the last one that has started. Nil before the first.
