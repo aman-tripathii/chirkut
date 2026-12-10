@@ -34,7 +34,7 @@ public struct HotKeyCombo: Codable, Hashable, Sendable {
 
 /// The actions a system-wide shortcut can run. Raw values are what is stored; never rename one.
 public enum ShortcutAction: String, CaseIterable, Codable, Sendable {
-    case toggleNotch, showWaiting, goToTerminal, typeInChat, talkWhileHeld, stopTalking, pressMain, mute, quietHour
+    case toggleNotch, showWaiting, goToTerminal, typeInChat, askSelection, talkWhileHeld, stopTalking, pressMain, mute, quietHour
 
     public var label: String {
         switch self {
@@ -42,6 +42,7 @@ public enum ShortcutAction: String, CaseIterable, Codable, Sendable {
         case .showWaiting: "Show the waiting card"
         case .goToTerminal: "Go to the agent's terminal"
         case .typeInChat: "Type in Chat"
+        case .askSelection: "Ask about the selected text"
         case .talkWhileHeld: "Talk, while held"
         case .stopTalking: "Stop talking"
         case .pressMain: "Press the main button"
@@ -58,6 +59,7 @@ public enum ShortcutAction: String, CaseIterable, Codable, Sendable {
         case .showWaiting: HotKeyCombo(keyCode: 0, modifiers: both, label: "A")
         case .goToTerminal: HotKeyCombo(keyCode: 17, modifiers: both, label: "T")
         case .typeInChat: HotKeyCombo(keyCode: 8, modifiers: both, label: "C")
+        case .askSelection: HotKeyCombo(keyCode: 44, modifiers: both, label: "/")
         case .talkWhileHeld: HotKeyCombo(keyCode: 9, modifiers: both, label: "V")
         case .stopTalking: HotKeyCombo(keyCode: 1, modifiers: both, label: "S")
         case .pressMain: HotKeyCombo(keyCode: 36, modifiers: both, label: "Return")

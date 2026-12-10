@@ -410,6 +410,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { [notch] in try? await Task.sleep(for: .seconds(6)); notch.misplace() }
         }
         if ProcessInfo.processInfo.environment["CHIRKUT_BEAT_DEMO"] == "1" { beatMeter.startDemo() }
+        // Development: CHIRKUT_FAKE_SELECTION=<text> shows it as if ⌃⌥/ had read it, 6 s after launch.
+        if let text = ProcessInfo.processInfo.environment["CHIRKUT_FAKE_SELECTION"], let selection = Selection(text: text, app: "Test") {
+            Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(6)); self?.show(selection) }
+        }
         if let name = ProcessInfo.processInfo.environment["CHIRKUT_OPEN_TAB"] {
             NotchController.ignoresHover = ProcessInfo.processInfo.environment["CHIRKUT_NO_HOVER"] == "1"
             NotchController.forceFloating = ProcessInfo.processInfo.environment["CHIRKUT_FLOATING"] == "1"
@@ -801,6 +805,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return Set(refused.compactMap { actions[$0] })
     }
 
+    /// ⌃⌥/: attaches the front app's selected text to the next question and opens Chat to ask it,
+    /// typed or spoken. Read before Chirkut takes focus, while that app still has the selection.
+    func askAboutSelection() {
+        Self.log.info("ask about selection: shortcut pressed")
+        guard AXIsProcessTrusted() else {
+            Self.log.info("ask about selection: no Accessibility permission")
+            notch.flash("Allow Chirkut in Accessibility to read selections")
+            return
+        }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            guard let selection = await SelectionReader.read() else {
+                self.notch.flash("Select some text first")
+                return
+            }
+            self.show(selection)
+        }
+    }
+
+    /// Puts the selection above the chat field and opens Chat for the question.
+    func show(_ selection: Selection) {
+        chatStore.selection = selection
+        let typingInChat = notch.state.mode == .expanded && notch.state.selectedTab == .chat && notch.state.isKey
+        if !typingInChat { notch.toggleTyping(tab: .chat) }
+    }
+
     /// Stops every shortcut while Settings records a new one, so the keys reach the recorder.
     func pauseShortcuts() { hotKeys.unregister() }
 
@@ -818,6 +848,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .pressMain: run = { [notch] in notch.pressPrimary() }
         case .quietHour: run = { [weak self] in self?.toggleQuiet() }
         case .typeInChat: run = { [notch] in notch.toggleTyping(tab: .chat) }
+        case .askSelection: run = { [weak self] in self?.askAboutSelection() }
         case .talkWhileHeld:
             // Hold to talk, let go to send.
             run = { [weak self] in self?.startVoice(heldByKey: true) }

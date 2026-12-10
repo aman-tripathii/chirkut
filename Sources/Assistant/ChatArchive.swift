@@ -51,7 +51,9 @@ extension Array where Element == ChatMessage {
                 line.isEmpty || ["✓ ", "✗ ", "› "].contains(where: line.hasPrefix)
             }.joined(separator: "\n")
             guard !text.isEmpty else { continue }
-            result += [question, ChatMessage(id: answer.id, role: .assistant, text: text)]
+            // A question about a selection goes back with it, so a follow-up still has the text.
+            result += [ChatMessage(id: question.id, role: .user, text: question.prompt),
+                       ChatMessage(id: answer.id, role: .assistant, text: text)]
         }
         return result
     }

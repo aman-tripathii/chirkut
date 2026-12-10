@@ -27,6 +27,7 @@ struct ChatView: View {
                     .accessibilityIdentifier("chat-error")
             }
             Divider()
+            if let selection = store.selection { chip(selection) }
             composer
         }
         .frame(minWidth: inIsland ? nil : 360, minHeight: inIsland ? nil : 360)
@@ -118,6 +119,11 @@ struct ChatView: View {
         let isUser = message.role == .user
         return HStack {
             if isUser { Spacer(minLength: 40) }
+            VStack(alignment: .trailing, spacing: 4) {
+                if let selection = message.selection {
+                    Text("\u{201C}\(selection.excerpt)\u{201D}").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
+                        .multilineTextAlignment(.trailing)
+                }
             Text(message.text.isEmpty ? "…" : hinglish ? Hinglish.write(Acting.hidden(message.text)) : Acting.hidden(message.text))
                 .font(.system(size: 13))
                 .textSelection(.enabled)
@@ -128,8 +134,30 @@ struct ChatView: View {
                         .fill(isUser ? Color.accentColor.opacity(0.85) : Color.secondary.opacity(0.12))
                 )
                 .foregroundStyle(isUser ? Color.white : Color.primary)
+            }
             if !isUser { Spacer(minLength: 40) }
         }
+    }
+
+    /// The selected text the next question is about (⌃⌥/), with a way to drop it.
+    private func chip(_ selection: Selection) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "text.quote").font(.system(size: 11)).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(selection.excerpt).font(.system(size: 12)).lineLimit(2)
+                Text(selection.app.map { "Selected in \($0). Ask about it, or press Return to explain it." } ?? "Ask about it, or press Return to explain it.")
+                    .font(.system(size: 10.5)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Button { store.selection = nil } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)) }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .help("Don't ask about this").accessibilityLabel("Remove the selection")
+                .accessibilityIdentifier("chat-selection-remove")
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.12)))
+        .padding(.horizontal, 12).padding(.top, 10)
+        .accessibilityIdentifier("chat-selection")
     }
 
     private var composer: some View {
@@ -143,7 +171,7 @@ struct ChatView: View {
                         .frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
-                .help(store.isListening ? "Stop and send" : "Speak (or hold ⌃⌥V). Heard on this Mac only.")
+                .help(store.isListening ? "Stop and send" : "Speak (or hold \(ShortcutMap.load().combo(for: .talkWhileHeld)?.display ?? "the talk shortcut")). Heard on this Mac only.")
                 .accessibilityIdentifier("chat-voice")
             }
             TextField(store.isListening ? "Listening…" : "Message Chirkut", text: Binding(get: { store.draft }, set: { store.draft = $0 }), axis: .vertical)

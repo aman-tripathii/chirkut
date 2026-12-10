@@ -12,6 +12,8 @@ public final class ChatStore {
     public private(set) var errorText: String?
     /// True while push-to-talk is hearing the user; the draft fills as they speak.
     public var isListening = false
+    /// Text selected in another app, sent with the next question, typed or spoken (⌃⌥/).
+    public var selection: Selection?
 
     public private(set) var provider: any ChatProvider
     private var replyTask: Task<Void, Never>?
@@ -78,18 +80,21 @@ public final class ChatStore {
     public func notice(_ text: String?) { errorText = text }
 
     public var canSend: Bool {
-        !isResponding && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && status.isReady
+        !isResponding && (selection != nil || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) && status.isReady
     }
 
     /// Sends the draft and streams the reply into a new assistant message.
     public func send(byVoice: Bool = false) {
-        let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend else { return }
+        let question = ChatMessage(role: .user, text: typed.isEmpty ? Selection.defaultQuestion : typed, selection: selection)
+        let prompt = question.prompt
         onInterrupt?()
         draft = ""
+        selection = nil
         errorText = nil
-        messages.append(ChatMessage(role: .user, text: prompt))
-        onAsked?(prompt)
+        messages.append(question)
+        onAsked?(question.text)
         let reply = ChatMessage(role: .assistant, text: "")
         messages.append(reply)
         isResponding = true
@@ -130,6 +135,7 @@ public final class ChatStore {
     public func newChat() {
         stop()
         messages = []
+        selection = nil
         chatID = UUID()
         replyID = nil
         errorText = nil
