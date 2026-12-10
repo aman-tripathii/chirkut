@@ -386,7 +386,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         meetings.start()
         bannerMirror.apply()
         power.onPluggedIn = { [notch] percent in notch.showActivity(.charging(percent: percent)) }
+        power.onChange = { [weak self] _ in self?.applyCalm() }
         power.start()
+        UserDefaults.standard.register(defaults: [BatteryCalm.key: true])
+        NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyCalm() }
+        }
+        applyCalm()
         audioDevices.onConnected = { [weak self] name in
             guard let self, self.appearance.value.deviceBanners else { return }
             Task { @MainActor [notch] in
@@ -1010,9 +1016,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Calmer on battery: on battery or in Low Power Mode, with the setting on (BatteryCalm).
+    func applyCalm() {
+        let calm = BatteryCalm.isCalm(setting: UserDefaults.standard.bool(forKey: BatteryCalm.key),
+                                      onAdapter: PowerMonitor.read().onAdapter,
+                                      lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        notch.setCalm(calm)
+        heyChirkut.calm = calm
+        updateBeat()
+    }
+
     private func updateBeat() {
         guard ProcessInfo.processInfo.environment["CHIRKUT_BEAT_DEMO"] != "1" else { return }
-        let playing = appearance.value.beatMeter ? nowPlaying.flatMap { $0.isPlaying ? $0 : nil } : nil
+        // Calmer on battery: no system audio capture; the rhythm bars stand in.
+        let playing = appearance.value.beatMeter && !notch.state.calm ? nowPlaying.flatMap { $0.isPlaying ? $0 : nil } : nil
         beatMeter.update(bundleID: playing?.bundleID, track: playing?.trackKey ?? "")
     }
 

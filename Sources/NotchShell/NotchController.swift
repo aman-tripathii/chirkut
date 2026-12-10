@@ -78,6 +78,8 @@ public final class NotchState {
 
     /// A fullscreen app covers the island's screen: no hover opening, no side wings.
     public internal(set) var fullscreen = false
+    /// Calmer on battery is in effect: the level meter stands still, the character moves slower.
+    public internal(set) var calm = false
     /// The row whose Compact button was pressed once and now asks to confirm.
     public internal(set) var compactArmedID: String?
     /// Safe requests that can be allowed together, and whether their review list is open.
@@ -618,6 +620,11 @@ public final class NotchController {
         state.media = media
         if state.lyrics?.title != media?.title { state.lyrics = nil }
         applyFrame()
+    }
+
+    /// Calmer on battery started or ended (BatteryCalm).
+    public func setCalm(_ calm: Bool) {
+        if calm != state.calm { state.calm = calm }
     }
 
     public func setBeatActive(_ active: Bool) {

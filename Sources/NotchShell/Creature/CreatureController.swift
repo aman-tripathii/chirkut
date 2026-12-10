@@ -173,7 +173,7 @@ final class CreatureController {
         panel.ignoresMouseEvents = pressedAt == nil && !view.body.contains(pointer)
         // At least 10 a second while the pointer is near, so a click on it is never missed.
         let near = view.body.insetBy(dx: -80, dy: -80).contains(pointer)
-        let next = 1 / max(brain.framesPerSecond, near ? 10 : 0)
+        let next = 1 / max(BatteryCalm.frames(brain.framesPerSecond, calm: state.calm), near ? 10 : 0)
         if next != interval {
             interval = next
             timer?.invalidate()

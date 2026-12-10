@@ -274,7 +274,8 @@ struct ListeningPage: View {
                 }
                 if hey.isEnabled {
                     SKLine(label: "Stop listening when idle",
-                           sub: hey.isAsleep ? "Asleep now. Tap your talk key, double-click Chirkut, or press Listen again." : nil,
+                           sub: hey.isAsleep ? "Asleep now. Tap your talk key, double-click Chirkut, or press Listen again."
+                               : hey.effectiveIdleMinutes != hey.idleMinutes ? "\(hey.effectiveIdleMinutes) minutes while on battery (Calmer on battery, in General)." : nil,
                            info: "After this long with no conversation the microphone turns off and the orange dot goes away. The time counts from the end of each conversation, never during one, and music or other people talking do not keep it awake. Tap your talk key, double-click Chirkut or ask Siri to start again.") {
                         if hey.isAsleep {
                             Button("Listen again") { hey.wakeUp() }.buttonStyle(.skDark).accessibilityIdentifier("settings-hey-wake")

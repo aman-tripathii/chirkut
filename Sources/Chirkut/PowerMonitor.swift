@@ -7,6 +7,8 @@ import IOKit.ps
 final class PowerMonitor {
     /// Called with the battery percentage when the Mac switches to the power adapter.
     var onPluggedIn: ((Int) -> Void)?
+    /// Called on every switch between battery and the adapter, with whether the adapter supplies the Mac.
+    var onChange: ((Bool) -> Void)?
     private var source: CFRunLoopSource?
     private var wasOnAdapter = false
 
@@ -32,6 +34,7 @@ final class PowerMonitor {
         let now = Self.read()
         defer { wasOnAdapter = now.onAdapter }
         if now.onAdapter && !wasOnAdapter, let percent = now.percent { onPluggedIn?(percent) }
+        if now.onAdapter != wasOnAdapter { onChange?(now.onAdapter) }
     }
 
     /// Whether the power adapter supplies the Mac, and the internal battery's level if it has one.

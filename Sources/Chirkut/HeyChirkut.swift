@@ -30,12 +30,23 @@ final class HeyChirkut {
     var idleMinutes = IdleClock.minutes() {
         didSet {
             UserDefaults.standard.set(idleMinutes, forKey: IdleClock.key)
-            idle.minutes = idleMinutes
-            if isEnabled, !isAsleep { idle.restart() }
+            applyIdle()
         }
     }
+    /// Calmer on battery: listening stops sooner (BatteryCalm.idle).
+    var calm = false {
+        didSet { if calm != oldValue { applyIdle() } }
+    }
+    /// The quiet time in use now: the choice, shortened while calm.
+    var effectiveIdleMinutes: Int { BatteryCalm.idle(chosen: idleMinutes, calm: calm) }
+
+    private func applyIdle() {
+        idle.minutes = effectiveIdleMinutes
+        if isEnabled, !isAsleep { idle.restart() }
+    }
+
     @ObservationIgnored private lazy var idle: IdleClock = {
-        let clock = IdleClock(minutes: idleMinutes)
+        let clock = IdleClock(minutes: effectiveIdleMinutes)
         clock.isBusy = { [weak self] in
             guard let self else { return false }
             return self.isTalking || self.waiting != nil || self.expectsOrder || self.lesson != nil || self.isAnswering()
@@ -46,7 +57,7 @@ final class HeyChirkut {
 
     private func fallAsleep() {
         guard isEnabled, !isAsleep else { return }
-        log("asleep: \(idleMinutes) minutes without a conversation")
+        log("asleep: \(effectiveIdleMinutes) minutes without a conversation\(calm ? " (calmer on battery)" : "")")
         isAsleep = true
         refresh()
     }
