@@ -205,6 +205,42 @@ public final class LlamaServer {
         }
     }
 
+    /// Every model server Chirkut left behind: the recorded one, and any other running Chirkut's
+    /// bundled llama-server whose parent is gone (two were found 2026-12-10, two days old: only
+    /// the newer had been recorded). A server another running Chirkut owns has a parent and stays.
+    public static func stopOrphans() {
+        stopOrphan()
+        for pid in allProcesses() where isChirkutOrphan(name: processName(pid), path: executablePath(pid), parent: parentOf(pid)) {
+            kill(pid, SIGTERM)
+        }
+    }
+
+    /// Chirkut's own bundled server (inside an app's Resources/llama), orphaned (its parent is launchd).
+    static func isChirkutOrphan(name: String?, path: String?, parent: pid_t?) -> Bool {
+        guard name == "llama-server", parent == 1, let path else { return false }
+        return path.hasSuffix(".app/Contents/Resources/llama/llama-server") && path.contains("/Chirkut")
+    }
+
+    static func allProcesses() -> [pid_t] {
+        let count = proc_listallpids(nil, 0)
+        guard count > 0 else { return [] }
+        var pids = [pid_t](repeating: 0, count: Int(count) + 64)
+        let filled = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        return Array(pids.prefix(Int(max(filled, 0)))).filter { $0 > 0 }
+    }
+
+    static func executablePath(_ pid: pid_t) -> String? {
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        return String(cString: buffer)
+    }
+
+    static func parentOf(_ pid: pid_t) -> pid_t? {
+        var info = proc_bsdinfo()
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 else { return nil }
+        return pid_t(info.pbi_ppid)
+    }
+
     public static func stopOrphan() {
         guard let text = try? String(contentsOf: childFile, encoding: .utf8), let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)),
               processName(pid) == "llama-server" else { recordChild(nil); return }

@@ -164,7 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Menu-bar only: no Dock icon, no app switcher entry.
         NSApp.setActivationPolicy(.accessory)
         // A model server left behind by a crash is stopped before anything else.
-        LlamaServer.stopOrphan()
+        LlamaServer.stopOrphans()
         notch.isQuiet = { [quiet] in quiet.isQuiet }
         focusTimer.isQuiet = { [quiet] in quiet.isQuiet }
         notch.start()
