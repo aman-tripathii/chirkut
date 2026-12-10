@@ -14,12 +14,15 @@ struct RhythmBars: NSViewRepresentable {
     let seed: String
     /// The song's pace from its synced lyrics, when known; otherwise the seed picks one.
     var tempo: Double? = nil
+    /// The song's artwork: its main colours run down the bars. Nil keeps them white.
+    var artwork: Data? = nil
     var animated = true
 
     func makeNSView(context: Context) -> BarsView { BarsView() }
 
     func updateNSView(_ view: BarsView, context: Context) {
         view.show(moving: isPlaying && animated, playing: isPlaying, seed: seed, tempo: tempo)
+        view.paint(artwork)
     }
 
     /// How one bar moves: a full rise and fall lasts `2 × period` seconds, starting `offset`
@@ -31,6 +34,21 @@ struct RhythmBars: NSViewRepresentable {
     }
 
     nonisolated static let count = 5
+
+    /// The bars' heights when they are not moving (Animate the level meter off): a frozen moment of
+    /// the song's rhythm. Five clearly different heights in the song's own order, each nudged a
+    /// little by the song, so it is never flat and two songs rarely look alike.
+    nonisolated static func shape(_ beats: [Beat]) -> [Double] {
+        let ladder = [0.35, 0.55, 0.72, 0.88, 1.0]
+        let phases = beats.map { 0.5 + 0.5 * sin($0.offset / $0.period * .pi) }
+        let order = phases.indices.sorted { phases[$0] < phases[$1] }
+        var heights = [Double](repeating: 0.5, count: beats.count)
+        for (rank, index) in order.enumerated() {
+            let nudge = (beats[index].low - 0.275) * 0.6 // about ±0.045
+            heights[index] = min(max(ladder[min(rank, ladder.count - 1)] + nudge, 0.3), 1)
+        }
+        return heights
+    }
 
     /// The same seed always gives the same beats. A stable hash (FNV-1a), because Swift's own
     /// `Hasher` changes on every launch. One tempo per song, so the bars keep together, and a
@@ -54,7 +72,9 @@ struct RhythmBars: NSViewRepresentable {
     }
 
     final class BarsView: NSView {
-        private let bars = (0..<RhythmBars.count).map { _ in CALayer() }
+        private let bars = (0..<RhythmBars.count).map { _ in CAGradientLayer() }
+        private var artwork: Data?
+        private var palette: [CGColor]?
         /// Each bar's own size, before its rhythm shrinks it: for tests.
         var barBounds: [CGRect] { bars.map(\.bounds) }
         private var shown: (moving: Bool, playing: Bool, seed: String, tempo: Double?)?
@@ -74,9 +94,30 @@ struct RhythmBars: NSViewRepresentable {
             restyle()
         }
 
+        /// Colours from the artwork, worked out once per cover.
+        func paint(_ artwork: Data?) {
+            guard artwork != self.artwork else { return }
+            self.artwork = artwork
+            let next = ArtPalette.colours(from: artwork)?.map(\.cgColor)
+            guard next != palette else { return }
+            palette = next
+            restyle()
+        }
+
+        /// The colours a bar shows now, top first: for tests.
+        var barColours: [CGColor] { (bars.first?.colors as? [CGColor]) ?? [] }
+
         override func layout() {
             super.layout()
             restyle()
+        }
+
+        /// White when paused or without colourful art; otherwise the art's colours, top to bottom,
+        /// with one colour fading slightly toward the foot.
+        static func colours(playing: Bool, palette: [CGColor]?) -> [CGColor] {
+            let white = NSColor.white.cgColor
+            guard playing, let palette, let first = palette.first else { return [white, white] }
+            return palette.count == 1 ? [first, first.copy(alpha: 0.7) ?? first] : palette
         }
 
         private func restyle() {
@@ -87,15 +128,18 @@ struct RhythmBars: NSViewRepresentable {
             CATransaction.setDisableActions(true)
             for (index, bar) in bars.enumerated() {
                 bar.removeAllAnimations()
-                bar.backgroundColor = NSColor.white.withAlphaComponent(shown.playing ? (index == 0 ? 0.95 : 0.75) : 0.45).cgColor
+                bar.colors = Self.colours(playing: shown.playing, palette: palette)
+                bar.startPoint = CGPoint(x: 0.5, y: 1) // the strongest colour on top
+                bar.endPoint = CGPoint(x: 0.5, y: 0)
+                bar.opacity = shown.playing ? (index == 0 ? 0.95 : 0.8) : 0.45
                 // Size and place, never `frame`: the bar is still shrunk from the last redraw,
                 // and a frame set through that shrink makes it several times too tall.
                 bar.bounds = CGRect(x: 0, y: 0, width: width, height: bounds.height)
                 bar.position = CGPoint(x: CGFloat(index) * pitch + width / 2, y: bounds.height / 2)
                 bar.cornerRadius = width / 2
                 let beat = beats[index]
-                // At rest the bars keep the song's shape, low; paused they all sit at a dot.
-                let still = shown.playing ? beat.low + 0.35 * (1 - beat.low) * Double(index % 2 + 1) / 2 : 0.25
+                // Not moving, they hold the song's own shape; paused they all sit low.
+                let still = shown.playing ? RhythmBars.shape(beats)[index] : 0.25
                 bar.transform = CATransform3DMakeScale(1, CGFloat(still), 1)
                 guard shown.moving else { continue }
                 let rise = CABasicAnimation(keyPath: "transform.scale.y")

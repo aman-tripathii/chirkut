@@ -280,7 +280,7 @@ struct NotchView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(width: state.geometry?.restingFrame.width ?? 200)
             HStack(spacing: 6) {
-                EqualizerBars(isPlaying: media.isPlaying, seed: media.rhythmSeed, tempo: state.lyrics?.tempo, beat: state.beatActive).frame(width: 14, height: 11)
+                EqualizerBars(isPlaying: media.isPlaying, seed: media.rhythmSeed, tempo: state.lyrics?.tempo, artwork: media.artwork, beat: state.beatActive).frame(width: 14, height: 11)
                 if let data = media.artwork, let art = NSImage(data: data) {
                     Image(nsImage: art).resizable().aspectRatio(contentMode: .fill)
                         .frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 5))
@@ -309,7 +309,7 @@ struct NotchView: View {
             }
             .frame(width: IslandStyle.current.closedSlot)
             Spacer(minLength: 0)
-            EqualizerBars(isPlaying: media.isPlaying, seed: media.rhythmSeed, tempo: state.lyrics?.tempo, beat: state.beatActive)
+            EqualizerBars(isPlaying: media.isPlaying, seed: media.rhythmSeed, tempo: state.lyrics?.tempo, artwork: media.artwork, beat: state.beatActive)
                 .frame(width: 14, height: 11)
                 .frame(width: IslandStyle.current.closedSlot)
         }
@@ -1008,13 +1008,14 @@ struct EqualizerBars: View {
     let isPlaying: Bool
     var seed = ""
     var tempo: Double?
+    var artwork: Data?
     var beat = false
 
     var body: some View {
         if beat && isPlaying {
-            BeatBars().accessibilityLabel("Playing")
+            BeatBars(artwork: IslandStyle.current.meterColours ? artwork : nil).accessibilityLabel("Playing")
         } else {
-            RhythmBars(isPlaying: isPlaying, seed: seed, tempo: tempo, animated: IslandStyle.current.animatedMeter)
+            RhythmBars(isPlaying: isPlaying, seed: seed, tempo: tempo, artwork: IslandStyle.current.meterColours ? artwork : nil, animated: IslandStyle.current.animatedMeter)
                 .accessibilityLabel(isPlaying ? "Playing" : "Paused")
         }
     }
@@ -1366,7 +1367,7 @@ private struct MusicTab: View {
                     }
                     Spacer(minLength: 8)
                     Group {
-                        if beat && media.isPlaying { BeatBars() } else { RhythmBars(isPlaying: media.isPlaying, seed: media.rhythmSeed, tempo: lyrics?.tempo, animated: IslandStyle.current.animatedMeter) }
+                        if beat && media.isPlaying { BeatBars(artwork: IslandStyle.current.meterColours ? media.artwork : nil) } else { RhythmBars(isPlaying: media.isPlaying, seed: media.rhythmSeed, tempo: lyrics?.tempo, artwork: IslandStyle.current.meterColours ? media.artwork : nil, animated: IslandStyle.current.animatedMeter) }
                     }
                         .frame(width: 26, height: 14)
                         .padding(.trailing, 4)

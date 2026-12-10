@@ -27,12 +27,16 @@ public final class BeatLevels: Sendable {
 /// Five bars that move with the music. Plain layers on a 20 Hz timer, and nothing is sent to the
 /// screen when no bar changed height, because this runs all the time a song plays.
 struct BeatBars: NSViewRepresentable {
+    /// The song's artwork, for the same colours as the rhythm bars. Nil keeps them white.
+    var artwork: Data? = nil
+
     func makeNSView(context: Context) -> BarsView { BarsView() }
-    func updateNSView(_ view: BarsView, context: Context) {}
+    func updateNSView(_ view: BarsView, context: Context) { view.paint(artwork) }
     static func dismantleNSView(_ view: BarsView, coordinator: ()) { view.stop() }
 
     final class BarsView: NSView {
-        private let bars = (0..<BeatLevels.count).map { _ in CALayer() }
+        private let bars = (0..<BeatLevels.count).map { _ in CAGradientLayer() }
+        private var artwork: Data?
         private var heights = [CGFloat](repeating: 0, count: BeatLevels.count)
         private var timer: Timer?
 
@@ -40,7 +44,10 @@ struct BeatBars: NSViewRepresentable {
             super.init(frame: .zero)
             wantsLayer = true
             for bar in bars {
-                bar.backgroundColor = NSColor.white.withAlphaComponent(0.9).cgColor
+                bar.colors = RhythmBars.BarsView.colours(playing: true, palette: nil)
+                bar.startPoint = CGPoint(x: 0.5, y: 1)
+                bar.endPoint = CGPoint(x: 0.5, y: 0)
+                bar.opacity = 0.9
                 layer?.addSublayer(bar)
             }
             setAccessibilityElement(false)
@@ -59,6 +66,20 @@ struct BeatBars: NSViewRepresentable {
             RunLoop.main.add(timer, forMode: .common)
             self.timer = timer
         }
+
+        /// The cover's colours down each bar, worked out once per cover.
+        func paint(_ artwork: Data?) {
+            guard artwork != self.artwork else { return }
+            self.artwork = artwork
+            let colours = RhythmBars.BarsView.colours(playing: true, palette: ArtPalette.colours(from: artwork)?.map(\.cgColor))
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for bar in bars { bar.colors = colours }
+            CATransaction.commit()
+        }
+
+        /// What the first bar shows: for tests.
+        var barColours: [CGColor] { (bars.first?.colors as? [CGColor]) ?? [] }
 
         func stop() {
             timer?.invalidate()

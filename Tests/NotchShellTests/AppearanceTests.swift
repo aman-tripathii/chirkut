@@ -13,6 +13,9 @@ struct AppearanceTests {
         #expect(value.textOffset == -2 && value.closedWidth == 0 && value.resting == .both && value.romanizeLyrics && value.lyricPlace == .under)
         #expect(value.homeWidgets == [.music, .system, .agent])
         #expect(!value.beatMeter && !value.downloads && value.animatedMeter)
+        // Settings › Notch › Music as the owner set it (2026-12-10).
+        #expect(value.lyrics && value.lyricsUnderNotch && value.lyricPlace == .under && value.romanizeLyrics)
+        #expect(value.meterColours)
         #expect(value.accent == .teal && value.theme == .glass && value.width == .standard)
     }
 

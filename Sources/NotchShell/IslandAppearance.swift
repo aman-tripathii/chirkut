@@ -174,6 +174,8 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     /// Move the level meters while music plays. Core Animation draws them, so it costs almost
     /// nothing (it was up to 10% CPU when the meter was an animated symbol).
     public var animatedMeter = true
+    /// Colour the level meter with the playing song's album art.
+    public var meterColours = true
     /// The level meters follow the playing app's real sound (needs System Audio Recording).
     public var beatMeter = false
     /// Show Chirkut's character: its face on the closed island, its poses in banners and empty tabs.
@@ -217,6 +219,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         lyricPlace = (try? c.decodeIfPresent(LyricPlace.self, forKey: .lyricPlace)) ?? d.lyricPlace
         romanizeLyrics = try c.decodeIfPresent(Bool.self, forKey: .romanizeLyrics) ?? d.romanizeLyrics
         animatedMeter = try c.decodeIfPresent(Bool.self, forKey: .animatedMeter) ?? d.animatedMeter
+        meterColours = try c.decodeIfPresent(Bool.self, forKey: .meterColours) ?? d.meterColours
         beatMeter = try c.decodeIfPresent(Bool.self, forKey: .beatMeter) ?? d.beatMeter
         character = try c.decodeIfPresent(Bool.self, forKey: .character) ?? d.character
         creatureSize = min(max(try c.decodeIfPresent(Double.self, forKey: .creatureSize) ?? d.creatureSize, 72), 200)

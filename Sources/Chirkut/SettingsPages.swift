@@ -105,6 +105,9 @@ struct NotchPage: View {
                 SKLine(label: "Animate the level meter", info: "The bars move while music plays, each song with its own rhythm. Chirkut does not listen to the sound for this, and it costs almost no battery.") {
                     SKSwitch(isOn: look.binding(\.animatedMeter))
                 }
+                SKLine(label: "Meter in the album's colours", info: "The bars take the main colours of the song's cover, worked out on this Mac. Black-and-white covers keep white bars.") {
+                    SKSwitch(isOn: look.binding(\.meterColours), id: "appearance-meter-colours")
+                }
             }
             SKCard(title: "Beside the notch") {
                 SKLine(label: "Headphones and speakers connecting", sub: "With their battery") { SKSwitch(isOn: look.binding(\.deviceBanners)) }
