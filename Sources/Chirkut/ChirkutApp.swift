@@ -62,7 +62,9 @@ struct ChirkutApp: App {
                 set: { appDelegate.attention.soundsEnabled = $0 }
             ))
             .accessibilityIdentifier("menu-sounds")
-            Button(appDelegate.quiet.isQuiet ? "End quiet" : "Quiet for 1 hour") { appDelegate.toggleQuiet() }
+            Button(appDelegate.quiet.isQuietNow
+                   ? (appDelegate.quiet.hours.until.flatMap { $0 > .now ? "End quiet (on until \($0.formatted(date: .omitted, time: .shortened)))" : nil } ?? "End quiet")
+                   : "Quiet for 1 hour") { appDelegate.toggleQuiet() }
                 .accessibilityIdentifier("menu-quiet")
             Divider()
             Button("Quit Chirkut") { NSApp.terminate(nil) }
@@ -71,7 +73,7 @@ struct ChirkutApp: App {
         } label: {
             // The "!!" while any agent is waiting for an answer.
             Image(nsImage: ChirkutMark.image(alert: appDelegate.notch.state.items.contains { $0.status == .needsYou },
-                                              asleep: appDelegate.heyChirkut.isAsleep))
+                                              asleep: appDelegate.heyChirkut.isAsleep || appDelegate.quiet.isQuietNow))
         }
     }
 }
@@ -716,7 +718,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func toggleQuiet() {
         quiet.hours.toggle(at: .now)
         if quiet.isQuiet { spokenReply.stop(); notch.dismissBanner() }
-        notch.flash(quiet.isQuiet ? "Quiet for 1 hour" : "Quiet is off")
+        // Long enough to notice, with the way back: the character goes to sleep and the notch
+        // stays shut, which otherwise looks like Chirkut vanished.
+        let undo = ShortcutMap.load().combo(for: .quietHour).map { " · \($0.display) to end" } ?? ""
+        notch.flash(quiet.isQuiet ? "Quiet for 1 hour\(undo)" : "Quiet is off", for: .seconds(quiet.isQuiet ? 6 : 3))
     }
 
     /// Reads an answer to a spoken question aloud, when that is on.

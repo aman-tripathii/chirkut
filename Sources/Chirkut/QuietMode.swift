@@ -12,14 +12,33 @@ final class QuietMode {
     static let key = "quiet.hours"
 
     var hours: QuietHours {
-        didSet { if let data = try? JSONEncoder().encode(hours) { UserDefaults.standard.set(data, forKey: Self.key) } }
+        didSet {
+            if let data = try? JSONEncoder().encode(hours) { UserDefaults.standard.set(data, forKey: Self.key) }
+            recheck()
+        }
     }
+
+    /// Whether it is quiet, kept current for what draws it (the menu bar's closed eyes): set when
+    /// quiet is switched, and checked every 30 seconds so an hour or a schedule ending shows too.
+    /// Only a change is written, so nothing redraws in between.
+    private(set) var isQuietNow = false
+    @ObservationIgnored private var timer: Timer?
 
     init() {
         hours = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(QuietHours.self, from: $0) } ?? QuietHours()
+        recheck()
+        let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.recheck() } }
+        timer.tolerance = 5
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
     }
 
     var isQuiet: Bool { hours.isQuiet(at: .now) }
+
+    private func recheck() {
+        let now = isQuiet
+        if now != isQuietNow { isQuietNow = now }
+    }
 
     /// A time of day as a date, for the pickers.
     func time(_ keyPath: WritableKeyPath<QuietHours, Int>) -> Binding<Date> {
