@@ -379,17 +379,25 @@ struct ListeningPage: View {
 }
 
 /// Five bars that rise with the microphone level.
+/// The microphone level as a small voice waveform: bars mirrored around a centre line, tallest
+/// in the middle, a row of dots in silence. Rising bars looked like a phone's signal strength,
+/// which reads as a connection rather than sound (2026-12-10).
 private struct LevelBars: View {
     let level: Double
+    private static let shape: [Double] = [0.35, 0.6, 0.85, 1, 0.8, 0.55, 0.3]
+    private static let tallest: CGFloat = 20, dot: CGFloat = 3.5
+
     var body: some View {
-        let lit = Int((min(level.squareRoot() * 2.5, 1) * 5).rounded())
-        HStack(alignment: .bottom, spacing: 2.5) {
-            ForEach(0..<5, id: \.self) { index in
-                Capsule().fill(index < lit ? SK.brown : SK.control)
-                    .frame(width: 3.5, height: 6 + CGFloat(index) * 2.5)
+        // Speech sits low on the scale: lift it so ordinary talking fills most of the height.
+        let loud = min(level.squareRoot() * 2.5, 1)
+        HStack(alignment: .center, spacing: 2.5) {
+            ForEach(Self.shape.indices, id: \.self) { index in
+                Capsule().fill(loud > 0.08 ? SK.brown : SK.control)
+                    .frame(width: 3.5, height: max(Self.dot, Self.tallest * CGFloat(loud * Self.shape[index])))
             }
         }
-        .animation(.easeOut(duration: 0.12), value: lit)
+        .frame(height: Self.tallest)
+        .animation(.easeOut(duration: 0.12), value: loud)
         .accessibilityIdentifier("settings-hey-heard")
         .accessibilityLabel("Microphone level")
     }
