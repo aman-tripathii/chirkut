@@ -41,6 +41,8 @@ no Apple team.
 - [ ] **CAM++ voice print model** (28 MB), sha256 `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b`,
   same treatment.
 - [ ] Settings shows these features only once the download is there (it already hides them when the files are missing).
+- [ ] Then put the second ear back into the DMG: since 2026-12-10 `package.sh` leaves `Frameworks/Ear` and
+  `EarLicences` out of the shared copy (they did nothing on a friend's Mac). `dist/Chirkut.app` still has them.
 
 ## Licences and legal, before selling
 

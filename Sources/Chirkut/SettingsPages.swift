@@ -178,7 +178,7 @@ struct ChirkutPage: View {
                 }
             }
             SKSection(symbol: "waveform", title: "Voice packs", subtitle: "Male voices that run on this Mac.")
-            ForEach(VoicePack.all, id: \.kindName) { pack in VoicePackItem(pack: pack, voice: voice) }
+            ForEach(VoicePack.offered, id: \.kindName) { pack in VoicePackItem(pack: pack, voice: voice) }
         }
         .onAppear { voice.refreshVoices() }
         .onReceive(NotificationCenter.default.publisher(for: AVSpeechSynthesizer.availableVoicesDidChangeNotification)) { _ in voice.refreshVoices() }
@@ -429,14 +429,18 @@ struct AssistantPage: View {
             WebCard(app: app)
             MemoryCard(memory: app.memory)
             ChatsCard(store: app.chatStore)
-            BrowserItems(settings: app.browserSettings)
+            // The extension is not in the shared app yet: the section appears once a browser was
+            // set up (the developer's Mac), never as a dead end on a friend's.
+            if !app.browserSettings.registered.isEmpty || app.browserSettings.connected != nil {
+                BrowserItems(settings: app.browserSettings)
+            }
         }
     }
 }
 
 /// Who the person is, in their own words: kept on this Mac and given to the brain as context.
-/// Drawn as Chirkut's own note about you, in its handwriting, rather than a form: the name large,
-/// what to call you, how to say it and the city in one sentence of inline fields, and a ruled note.
+/// Drawn as Chirkut's note about you rather than a form, in the same type as every other page:
+/// the name large, what to call you, how to say it and the city in one sentence of inline fields.
 private struct ProfileCard: View {
     let app: AppDelegate
     @State private var profile = UserProfile.load()
@@ -448,7 +452,7 @@ private struct ProfileCard: View {
                 initial
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("", text: bound(\.name), prompt: Text("Your name").foregroundStyle(SK.ink3.opacity(0.7)))
-                        .textFieldStyle(.plain).font(SK.hand(26)).foregroundStyle(SK.ink)
+                        .textFieldStyle(.plain).font(.system(size: 20, weight: .semibold)).foregroundStyle(SK.ink)
                         .accessibilityLabel("Your name").accessibilityIdentifier("profile-name")
                     sentence
                 }
@@ -465,7 +469,7 @@ private struct ProfileCard: View {
             Circle().fill(SK.tag)
             Circle().strokeBorder(SK.brown.opacity(0.55), lineWidth: 1.5)
             if let letter = profile.address.first ?? profile.name.first {
-                Text(String(letter).uppercased()).font(SK.hand(30)).foregroundStyle(SK.brown)
+                Text(String(letter).uppercased()).font(.system(size: 24, weight: .semibold)).foregroundStyle(SK.brown)
             } else {
                 SKIcon(name: "chirkut", symbol: "person").foregroundStyle(SK.brown).padding(14)
             }
@@ -522,42 +526,28 @@ private struct ProfileCard: View {
     private var note: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Text("Anything else Chirkut should know").font(.system(size: 12, weight: .medium)).foregroundStyle(SK.ink2)
+                Text("Anything else Chirkut should know").font(.system(size: 13)).foregroundStyle(SK.ink)
                 SKInfo(text: "Work, interests, how you like answers. Kept on this Mac and given to the brain you choose with each question.")
                 Spacer()
                 Text("\(profile.about.count) / \(UserProfile.aboutLimit)").font(.system(size: 11)).foregroundStyle(SK.ink3)
             }
             ZStack(alignment: .topLeading) {
-                ruled
                 if profile.about.isEmpty {
                     Text("I make apps, love cricket, and like short answers in Hinglish…")
-                        .font(SK.hand(16, bold: false)).foregroundStyle(SK.ink3.opacity(0.75))
-                        .padding(.horizontal, 14).padding(.top, 9).allowsHitTesting(false)
+                        .font(.system(size: 13)).foregroundStyle(SK.ink3)
+                        .padding(.horizontal, 13).padding(.top, 9).allowsHitTesting(false)
                 }
                 TextEditor(text: Binding(get: { profile.about }, set: { profile.about = String($0.prefix(UserProfile.aboutLimit)); profile.save() }))
-                    .font(SK.hand(16, bold: false)).foregroundStyle(SK.ink)
-                    .scrollContentBackground(.hidden).padding(.horizontal, 9).padding(.top, 5)
+                    .font(.system(size: 13)).foregroundStyle(SK.ink)
+                    .scrollContentBackground(.hidden).padding(.horizontal, 8).padding(.top, 8)
                     .accessibilityLabel("Anything else Chirkut should know").accessibilityIdentifier("profile-about")
             }
-            .frame(height: 96)
-            .background(RoundedRectangle(cornerRadius: 10).fill(SK.tip.opacity(0.55)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(SK.line))
+            .frame(height: 84)
+            .background(RoundedRectangle(cornerRadius: 10).fill(.white))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(SK.control))
             .clipShape(RoundedRectangle(cornerRadius: 10))
         }
         .padding(.top, 6)
-    }
-
-    /// Faint lines a notebook would have, under the handwriting.
-    private var ruled: some View {
-        Canvas { context, size in
-            var y: CGFloat = 31
-            while y < size.height {
-                context.stroke(Path { $0.move(to: CGPoint(x: 12, y: y)); $0.addLine(to: CGPoint(x: size.width - 12, y: y)) },
-                               with: .color(SK.brown.opacity(0.16)), lineWidth: 1)
-                y += 26
-            }
-        }
-        .allowsHitTesting(false)
     }
 
     private var underline: some View {

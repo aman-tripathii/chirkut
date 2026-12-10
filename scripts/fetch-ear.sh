@@ -2,7 +2,8 @@
 # Downloads the second ear's two runtimes, pinned by version and sha256 (SecondEar.swift):
 #   transcribe.cpp (MIT) for the second recogniser, sherpa-onnx (Apache-2.0) with ONNX Runtime
 #   (MIT) for the voice print. Output: .build/ear/<versions>/{transcribe,sherpa}. Does nothing once
-#   it exists. The models are not here: the app downloads them.
+#   it exists. The models are not here, and the app does not download them yet: they are placed
+#   in Application Support/Chirkut/Ear by hand, so the shared DMG leaves these libraries out.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TRANSCRIBE=0.6.0

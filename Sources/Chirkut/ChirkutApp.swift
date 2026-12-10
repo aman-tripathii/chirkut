@@ -293,10 +293,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         codex.refresh()
         // Plan usage when no terminal sends a status line (VS Code sessions): ask Claude directly,
         // at most every 5 minutes, only when the gauges are older than 4 minutes. No tokens used.
-        usageTask = Task { [sessions] in
+        // Only once Claude Code is connected here: it is a call to Anthropic, and a friend who has
+        // Claude Code but never connected it should not find Chirkut running it.
+        usageTask = Task { [sessions, claudeCode] in
             try? await Task.sleep(for: .seconds(3))
             while !Task.isCancelled {
-                if sessions.usageIsStale(olderThan: 240), let claude = ClaudeUsage.findExecutable() {
+                if claudeCode.isConnected, sessions.usageIsStale(olderThan: 240), let claude = ClaudeUsage.findExecutable() {
                     let reading = await Task.detached(priority: .utility) { ClaudeUsage.fetch(executable: claude) }.value
                     if let reading { sessions.applyUsage(reading) }
                 }
@@ -327,7 +329,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.onToggleSetting = { [weak self] setting in self?.appearance.value[keyPath: setting].toggle() }
         // Everything lives in the island (docs/ISLAND-V2.md): chat and settings are tabs.
         notch.setTabContent(.chat, AnyView(ChatView(store: chatStore, providers: providers, inIsland: true,
-                                                     onVoice: { [weak self] in self?.toggleVoice() })))
+                                                     onVoice: { [weak self] in self?.toggleVoice() },
+                                                     onChooseBrain: { [weak self] in self?.openSettingsWindow(.models) })))
         notch.setTabContent(.settings, AnyView(IslandSettingsView(app: self)))
         notch.setTabContent(.calendar, AnyView(CalendarTab(store: calendar)))
         notch.setTabContent(.home, AnyView(HomeTab(

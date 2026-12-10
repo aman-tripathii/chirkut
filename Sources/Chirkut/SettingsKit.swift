@@ -627,16 +627,56 @@ extension ButtonStyle where Self == SKButtonStyle {
 }
 
 /// The "…" button: a menu of the rarer actions.
+/// The "…" button: more actions and the details, in a small popover. A button and a popover
+/// rather than a SwiftUI Menu: a Menu given a custom label with plain button styling did not open
+/// when clicked (reported 2026-12-10, on every page).
 struct SKMore<Items: View>: View {
     @ViewBuilder var items: Items
+    @State private var open = false
+
     var body: some View {
-        Menu { items } label: {
+        Button { open.toggle() } label: {
             SKGlyph("ellipsis", size: 17).foregroundStyle(SK.ink)
                 .frame(width: 28, height: 28)
                 .background(RoundedRectangle(cornerRadius: 8).fill(.white))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(SK.control))
+                .contentShape(RoundedRectangle(cornerRadius: 8))
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .buttonStyle(.plain).fixedSize()
+        .accessibilityLabel("More")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 2) { items }
+                .buttonStyle(SKMenuRowStyle())
+                .font(.system(size: 13))
+                .foregroundStyle(SK.ink)
+                .frame(minWidth: 180, maxWidth: 300, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(8)
+                .background(SK.card)
+                // An action closes it, as a menu would.
+                .simultaneousGesture(TapGesture().onEnded { open = false })
+        }
+    }
+}
+
+/// A row in SKMore's popover: full width, highlighted under the pointer; destructive ones in red.
+struct SKMenuRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Row(configuration: configuration)
+    }
+
+    private struct Row: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .foregroundStyle(configuration.role == .destructive ? SK.risk : SK.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 6).fill(hovering || configuration.isPressed ? SK.select : .clear))
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
     }
 }
 

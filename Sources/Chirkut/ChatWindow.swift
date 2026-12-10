@@ -11,6 +11,8 @@ struct ChatView: View {
     var inIsland = false
     /// Starts push-to-talk, or stops it and sends what was heard.
     var onVoice: (() -> Void)?
+    /// Opens Settings › Models, when there is no brain to answer.
+    var onChooseBrain: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -108,10 +110,17 @@ struct ChatView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         case .unavailable(let reason):
-            Text(reason)
-                .font(.system(size: 12))
-                .foregroundStyle(.orange)
-                .accessibilityIdentifier("chat-unavailable")
+            VStack(alignment: .leading, spacing: 8) {
+                Text(reason)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.orange)
+                    .accessibilityIdentifier("chat-unavailable")
+                if let onChooseBrain {
+                    Text("Or download a model that runs on this Mac, about 1 to 3 GB, once.")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                    Button("Choose a brain", action: onChooseBrain).accessibilityIdentifier("chat-choose-brain")
+                }
+            }
         }
     }
 

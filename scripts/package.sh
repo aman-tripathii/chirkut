@@ -138,6 +138,14 @@ echo "==> Disk image"
 STAGE="$DIST/dmg"
 mkdir -p "$STAGE"
 cp -R "$APP" "$STAGE/"
+# The shared copy leaves out the second ear: its models are not downloadable yet, so on a
+# friend's Mac its 41 MB of libraries would do nothing. dist/Chirkut.app keeps it. Removing files
+# breaks the bundle's seal, so the copy is sealed again (its helpers keep their own signatures).
+rm -rf "$STAGE/Chirkut.app/Contents/Frameworks/Ear" "$STAGE/Chirkut.app/Contents/Resources/EarLicences"
+rmdir "$STAGE/Chirkut.app/Contents/Frameworks" 2>/dev/null || true
+codesign --force --options runtime $TIMESTAMP --entitlements "$ENTITLEMENTS" \
+    --sign "$IDENTITY" "$STAGE/Chirkut.app"
+codesign --verify --strict --deep "$STAGE/Chirkut.app"
 ln -s /Applications "$STAGE/Applications"
 cp "packaging/Read Me First.txt" "$STAGE/"
 hdiutil create -quiet -volname "Chirkut" -srcfolder "$STAGE" -ov -format UDZO "$DMG"

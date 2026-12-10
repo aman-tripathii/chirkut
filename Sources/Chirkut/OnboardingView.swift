@@ -1,4 +1,5 @@
 import AgentBridge
+import Assistant
 import CalendarKit
 import NotchShell
 import SwiftUI
@@ -32,7 +33,9 @@ struct OnboardingView: View {
                 }
             }
 
-            step(2, "Optional: calendar and music", done: app.calendar.access == .granted) {
+            step(2, "Choose a brain", done: app.chatStore.status.isReady) { BrainStep(app: app) }
+
+            step(3, "Optional: calendar and music", done: app.calendar.access == .granted) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(calendarText).font(.callout)
@@ -48,7 +51,7 @@ struct OnboardingView: View {
                 }
             }
 
-            step(3, "See it work", done: false) {
+            step(4, "See it work", done: false) {
                 HStack {
                     Text("Opens the island with a sample notice.").font(.callout)
                     Spacer()
@@ -111,6 +114,61 @@ struct OnboardingView: View {
             }
             .padding(6)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Get started › Choose a brain: Apple Intelligence when this Mac has it; otherwise the model
+/// recommended for this Mac's memory, downloaded here and switched to in one place.
+private struct BrainStep: View {
+    let app: AppDelegate
+    private var settings: ProviderSettings { app.providers }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if app.chatStore.status.isReady {
+                Text("\(app.chatStore.provider.displayName) answers you\(app.chatStore.provider.isOnDevice ? ", on this Mac" : ""). Change it any time in Settings, Models.")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+            } else if let model = ModelCatalog.recommended(for: .current, in: settings.catalogue) {
+                Text(unavailableReason).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Text("Recommended for this Mac: \(model.name), \(ModelDownloader.gigabytes(model.sizeBytes)), runs on this Mac only.")
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    action(for: model)
+                }
+                Button("See all models") { app.openSettingsWindow(.models) }.buttonStyle(.link)
+                    .accessibilityIdentifier("onboarding-all-models")
+            } else {
+                Button("Choose a model") { app.openSettingsWindow(.models) }
+            }
+        }
+    }
+
+    private var unavailableReason: String {
+        if case .unavailable(let reason) = app.chatStore.status { return reason }
+        return ""
+    }
+
+    @ViewBuilder
+    private func action(for model: CatalogModel) -> some View {
+        switch settings.downloader.state(model) {
+        case .installed:
+            Button("Use it") { settings.select(LocalModelProvider.id(for: model)) }
+                .accessibilityIdentifier("onboarding-use-model")
+        case .downloading(let done):
+            HStack(spacing: 8) {
+                ProgressView(value: done).frame(width: 90)
+                Text("\(Int(done * 100))%").font(.caption).monospacedDigit()
+            }
+        case .failed(let why):
+            VStack(alignment: .trailing) {
+                Button("Try again") { settings.downloader.download(model) }
+                Text(why).font(.caption).foregroundStyle(.red)
+            }
+        default:
+            Button("Download") { settings.downloader.download(model) }
+                .accessibilityIdentifier("onboarding-download-model")
         }
     }
 }

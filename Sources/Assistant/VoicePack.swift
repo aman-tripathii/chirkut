@@ -1,4 +1,5 @@
 import AVFoundation
+import BundleTools
 import CryptoKit
 import Foundation
 import Observation
@@ -14,6 +15,10 @@ public final class VoicePack {
     public enum Kind: String, Sendable { case supertonic, mithi }
     public static let supertonic = VoicePack(.supertonic), mithi = VoicePack(.mithi)
     public static let all = [supertonic, mithi]
+    /// The packs to offer here. Mithi installs a Python engine with Homebrew's uv: offered only
+    /// where uv is present (a developer's Mac) or Mithi is already installed, never as a
+    /// "run brew install uv in Terminal" dead end on a friend's Mac.
+    @MainActor public static var offered: [VoicePack] { all.filter { $0.kind != .mithi || $0.isReady || uv != nil } }
     public enum State: Equatable { case missing, installing(String), ready, failed(String) }
 
     public let kind: Kind
@@ -132,8 +137,13 @@ public final class VoicePack {
     /// The helper: in the app, or in the repository for a bare debug build.
     nonisolated var parts: URL? {
         let here = URL(fileURLWithPath: FileManager.default.currentDirectoryPath), helper = kind == .mithi ? "server.py" : "chirkut-voice"
-        return [Bundle.main.resourceURL?.appendingPathComponent("voices/\(kind.rawValue)"), here.appendingPathComponent(kind == .mithi ? "packaging/voices/mithi" : ".build/supertonic/engine")]
+        let found = [Bundle.main.resourceURL?.appendingPathComponent("voices/\(kind.rawValue)"), here.appendingPathComponent(kind == .mithi ? "packaging/voices/mithi" : ".build/supertonic/engine")]
             .compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent(helper).path) }
+        // In a downloaded app the helper carries the quarantine flag and Gatekeeper may refuse to run
+        // it: run it from Chirkut's own clean copy, as the model server does.
+        guard let found, kind != .mithi else { return found }
+        return RunnableCopy.of(found, probe: helper, name: "voice-\(kind.rawValue)",
+                               version: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "0")
     }
 
     /// What starts the helper. It gets no network: it needs none, and Microsoft's ONNX Runtime would report usage.

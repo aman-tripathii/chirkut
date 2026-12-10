@@ -14,35 +14,47 @@ INSTALL
 3. Open System Settings > Privacy & Security, scroll down, and press "Open Anyway"
    next to Chirkut. Confirm once more. You only do this the first time.
 
+FIRST STEPS
+Chirkut lives in the notch at the top of your screen and as a little face in the menu bar.
+Move the pointer over the notch to open it. Settings opens on "Get started" the first time.
+- Choose a brain: Chirkut answers with Apple Intelligence if your Mac has it turned on.
+  If not, Get started recommends a model for your Mac and downloads it (about 1 to 3 GB, once).
+  It then runs on your Mac, offline.
+- Tell it who you are: Settings > Assistant > You (your name, what to call you, your city).
+- Talk to it: Settings > Listening, or set a talk key in Settings > Shortcuts.
+
 UPDATING
 Quit Chirkut, then drag the new version into Applications and replace the old one. Your
 permissions stay; you may need to press Open Anyway once more.
-If you changed the look before, yours is kept. For the new one: Settings > Appearance >
-Reset to defaults. If you use Claude Code, press Update in Settings > Coding agents.
+To get the newest look: Settings > Notch > Reset to defaults. If you use Claude Code,
+press Update in Settings > Coding agents.
 
-Chirkut lives in the notch at the top of your screen and as a little face in the menu bar.
-Move the pointer over the notch to open it.
-
-Song lyrics show under the notch and move away from your pointer. To have them beside the
-notch instead, choose Beside in Settings > General. Sharing your screen? Press Control-Option-Q for an hour of quiet.
+Song lyrics show under the notch. To have them beside the notch instead, choose Beside in
+Settings > Notch. Sharing your screen? Press Control-Option-Q for an hour of quiet.
 
 PERMISSIONS (macOS asks the first time each one is needed)
+- Microphone and Speech: only if you talk to Chirkut. What you say is heard on your Mac.
+- Accessibility: to read the text you select (Control-Option-/), show message banners and
+  use other apps' buttons for you. Turn it on in Settings > General > Permissions.
 - Calendar: to show your meetings. Read only.
-- Accessibility: to show message banners in the notch (off until you turn it on) and to use
-  other apps' buttons for you. Turn it on in the notch's Settings tab if you want these.
 - Automation for Spotify or Music: to show and control what is playing.
-- Microphone and Speech: only if you use voice input.
-- System Audio Recording: only if you turn on "Move with the music" in Settings > Appearance.
+- System Audio Recording: only if you turn on "Move with the music" in Settings > Notch.
   Chirkut listens to the app playing the song to move its bars. Nothing is saved or sent.
 
 WHAT GOES ONLINE
 - Lyrics: the song's title, artist and length go to lrclib.net, a free lyrics database.
-  You can turn lyrics off in Settings > Appearance.
-- Weather: only if you add the Weather widget and type a city. The city goes to open-meteo.com.
+  Turn lyrics off in Settings > Notch.
+- Weather: only once you give a city. The city goes to open-meteo.com.
+- Wikipedia: when you ask about a person, place or thing, the topic goes to wikipedia.org.
+  On by default; turn it off in Settings > Assistant > Web.
+- Web search: only if you add your own context.dev key in Settings > Assistant > Web.
+- AI providers: only if you add your own API key (OpenAI, Anthropic, Gemini, OpenRouter).
+  Otherwise the assistant runs on your Mac.
+- Model and voice downloads: only when you press Download. The files come from huggingface.co.
 - Coding agents: if you press Connect for Claude Code, Codex, Kiro, Cursor or GitHub Copilot,
-  Chirkut adds its hooks to that tool's settings on your Mac. Nothing is sent anywhere.
-- The AI assistant uses models on your Mac, or a provider only if you add your own API key.
-- Model downloads: only if you download a model in Settings. The file comes from huggingface.co.
+  Chirkut adds its hooks to that tool's settings on your Mac. Once Claude Code is connected,
+  Chirkut asks it for your plan usage every few minutes; that check is Claude Code talking to
+  Anthropic with your own login, and uses no tokens.
 Nothing else leaves your Mac. There is no account, no tracking and no analytics.
 
 UNINSTALL

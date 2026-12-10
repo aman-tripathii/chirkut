@@ -15,7 +15,7 @@ struct ModelCatalogTests {
             #expect(model.sha256.count == 64 && model.sha256.allSatisfy(hex.contains), "\(model.id) sha256")
             #expect(model.file.hasSuffix(".gguf"), "\(model.id) file")
             #expect(["apache-2.0", "mit", "lfm1.0"].contains(model.license), "\(model.id) licence")
-            #expect(model.downloadURL.absoluteString == "https://huggingface.co/\(model.repo)/resolve/main/\(model.file)")
+            #expect(model.downloadURL.absoluteString == "https://huggingface.co/\(model.repo)/resolve/\(model.revision ?? "main")/\(model.file)")
             #expect(model.sizeBytes > 100_000_000, "\(model.id) size looks wrong")
         }
     }
