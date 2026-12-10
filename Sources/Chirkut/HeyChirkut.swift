@@ -254,7 +254,7 @@ final class HeyChirkut {
             self.log("echo cancelling stopped")
             self.listener.useDuplex(false)
         }
-        listener.onInterrupted = { [weak self] in self?.log("interrupted: " + (self?.listener.lastProblem ?? "")); self?.startAgain() }
+        listener.onInterrupted = { [weak self] in self?.interrupted() }
         if Self.logFile != nil { listener.onLevel = { [weak self] (now: Float) in self?.log(String(format: "level %.4f clean=", now) + "\(self?.listener.isEchoFree ?? false)") } }
         for (name, locked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
             DistributedNotificationCenter.default().addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
@@ -293,6 +293,30 @@ final class HeyChirkut {
                 problem = (error as? VoiceError) == .noMicrophone ? "Hey Chirkut listens with your Mac's own microphone, and it is not available (is the lid closed?)." : (error as? LocalizedError)?.errorDescription ?? "\(error)"
                 lesson = nil
             }
+        }
+    }
+
+    @ObservationIgnored private var recovery = MicRecovery()
+    static let relaunchedKey = "voice.relaunchedForMicrophone"
+    static let stuckMicrophone = "The microphone stopped working after your Mac slept. Quit Chirkut and open it again."
+
+    /// The microphone or recogniser failed: try again, or, when the microphone is stuck after
+    /// sleep, start Chirkut afresh (see MicRecovery).
+    private func interrupted() {
+        let why = listener.lastProblem
+        log("interrupted: " + why)
+        let last = UserDefaults.standard.object(forKey: Self.relaunchedKey) as? Date
+        switch recovery.failed(why, at: .now, lastRelaunch: last) {
+        case .retry:
+            startAgain()
+        case .relaunch:
+            log("microphone stuck after sleep: relaunching")
+            UserDefaults.standard.set(Date.now, forKey: Self.relaunchedKey)
+            Relaunch.now()
+        case .giveUp:
+            log("microphone stuck after sleep: relaunched recently, giving up")
+            listener.stop()
+            problem = Self.stuckMicrophone
         }
     }
 
