@@ -460,7 +460,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        providers.tools = ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
+        UserDefaults.standard.register(defaults: [WebTools.searchKey: true, WebTools.wikipediaKey: true])
+        providers.tools = webTools() + ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
             + UITools.all(log: undoLog) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
             + [OwnStatusTool(status: { [weak self] in self?.ownStatus() ?? "" }), OwnSettingTool(set: { [weak self] name, value in try self?.setOwn(name, to: value) ?? "" }),
                MusicTool(control: { [weak self] order, player, song in self?.controlMusic(order, player: player, song: song) ?? "" }), BatteryTool(), FeedbackTool(notes: feedback)] + MemoryTools.all(memory)
@@ -482,6 +483,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     var row: [String: Any] = ["prompt": prompt, "text": text, "first": firstAt ?? -1, "total": Date().timeIntervalSince(began)]
                     if let first { row["call"] = first }
                     lines.append(String(decoding: (try? JSONSerialization.data(withJSONObject: row)) ?? Data(), as: UTF8.self))
+                    try? lines.joined(separator: "\n").write(toFile: path + ".out", atomically: true, encoding: .utf8)
+                }
+                try? (lines + ["DONE"]).joined(separator: "\n").write(toFile: path + ".out", atomically: true, encoding: .utf8)
+            }
+        }
+        // Development: CHIRKUT_WEB_PROBE=1 runs one real web search 8 s after launch (about 2 credits);
+        // the outcome goes to the system log under app.chirkut/web.
+        if ProcessInfo.processInfo.environment["CHIRKUT_WEB_PROBE"] == "1" {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(8))
+                guard let tool = self?.webTools().first(where: { $0.spec.name == "web_search" }) else {
+                    Logger(subsystem: "app.chirkut", category: "web").info("probe: no web_search tool (no key, or switched off)")
+                    return
+                }
+                do {
+                    let out = try await tool.run(["query": "top news today"])
+                    Logger(subsystem: "app.chirkut", category: "web").info("probe: ok, \(out.count) characters")
+                } catch {
+                    Logger(subsystem: "app.chirkut", category: "web").info("probe: failed: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+        }
+        // Development: CHIRKUT_MIND_BENCH=<file of sentences, one per line> asks the current brain's Mind
+        // what each one needs, as if said by name, and writes "need<TAB>sentence" lines to <file>.out.
+        if let path = ProcessInfo.processInfo.environment["CHIRKUT_MIND_BENCH"],
+           let sentences = try? String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map(String.init) {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(20)) // the local model loads first
+                guard let self, let mind = self.chatStore.provider as? AgentChatProvider else {
+                    try? "NO MIND: the brain is not a tool-using model".write(toFile: path + ".out", atomically: true, encoding: .utf8)
+                    return
+                }
+                var lines: [String] = []
+                for sentence in sentences where !sentence.isEmpty {
+                    let need = await mind.judge(sentence, wasCalled: true)?.need.rawValue ?? "NONE"
+                    lines.append("\(need)\t\(sentence)")
                     try? lines.joined(separator: "\n").write(toFile: path + ".out", atomically: true, encoding: .utf8)
                 }
                 try? (lines + ["DONE"]).joined(separator: "\n").write(toFile: path + ".out", atomically: true, encoding: .utf8)
@@ -808,6 +845,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let refused = hotKeys.register(shortcuts)
         return Set(refused.compactMap { actions[$0] })
+    }
+
+    /// Settings › Assistant › Web: search and page reading with the person's context.dev key,
+    /// Wikipedia without one. The key is read from the Keychain here and nowhere else.
+    func webTools() -> [AgentTool] {
+        WebTools.all(key: KeychainStore().read(WebTools.keychainAccount),
+                     search: UserDefaults.standard.bool(forKey: WebTools.searchKey),
+                     wikipedia: UserDefaults.standard.bool(forKey: WebTools.wikipediaKey))
+    }
+
+    /// A web setting or the key changed: swap the web tools, keep the rest.
+    func refreshWebTools() {
+        let web = Set(["web_search", "read_web_page", "wikipedia"])
+        providers.replaceTools(webTools() + providers.tools.filter { !web.contains($0.spec.name) })
     }
 
     /// ⌃⌥/: attaches the front app's selected text to the next question and opens Chat to ask it,

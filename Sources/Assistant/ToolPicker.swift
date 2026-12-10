@@ -13,12 +13,16 @@ public enum ToolPicker {
         ["browser_tabs", "browser_snapshot", "browser_read_page", "browser_click", "browser_type"],
         ["open_app", "open_url"],
         ["list_shortcuts", "run_shortcut"],
+        ["web_search", "read_web_page"],
     ]
 
     /// Words that point at a tool, in English, Hinglish and Hindi. Latin words match whole words
     /// (a trailing * also matches longer ones); others match anywhere.
     static let hints: [String: [String]] = [
         "weather": ["weather", "temperature", "rain*", "forecast", "humid*", "sunny", "hot", "cold", "outside", "umbrella", "mausam", "baarish", "barish", "garmi", "thand", "मौसम", "बारिश", "तापमान"],
+        "web_search": ["search the web", "search online", "google it", "look up", "look it up", "latest", "news", "today's", "this week", "price*", "cost of", "score*", "result*", "who won", "released", "release date", "stock", "khabar", "taaza", "aaj ka", "kitne ka", "ख़बर", "खबर", "ताज़ा", "कीमत"],
+        "read_web_page": ["http", "https", "www", "link", "this url", "article at", "read this page", "read the page"],
+        "wikipedia": ["wikipedia", "who is", "who was", "what is", "history of", "tell me about", "kaun hai", "kaun tha", "kya hai", "कौन है", "क्या है"],
         "calendar_events": ["calendar", "meeting*", "schedule*", "event*", "appointment*", "free at", "am i free", "busy", "कैलेंडर", "मीटिंग"],
         "create_reminder": ["remind*", "yaad dila*", "yaad kara*", "याद दिला", "रिमाइंड"],
         "create_note": ["note", "notes", "jot", "write down", "likh lo", "नोट"],

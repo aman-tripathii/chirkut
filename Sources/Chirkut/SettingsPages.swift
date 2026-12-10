@@ -416,10 +416,83 @@ struct AssistantPage: View {
                     SKSwitch(isOn: Binding(get: { tools }, set: { tools = $0; settings.toolsEnabled = $0 }), id: "settings-tools")
                 }
             }
+            WebCard(app: app)
             MemoryCard(memory: app.memory)
             ChatsCard(store: app.chatStore)
             BrowserItems(settings: app.browserSettings)
         }
+    }
+}
+
+/// Looking things up online: context.dev with the person's own key, and Wikipedia without one.
+private struct WebCard: View {
+    let app: AppDelegate
+    @AppStorage(WebTools.searchKey) private var search = true
+    @AppStorage(WebTools.wikipediaKey) private var wikipedia = true
+    @State private var hasKey = KeychainStore().contains(WebTools.keychainAccount)
+    @State private var draft = ""
+    @State private var problem: String?
+    @State private var checking = false
+    @State private var checked: String?
+
+    var body: some View {
+        SKCard(title: "Web") {
+            SKLine(label: "Search the web", sub: hasKey ? (checked ?? "With your context.dev key, kept in your Keychain.") : (problem ?? "Add a context.dev key to search and read pages."),
+                   info: "News, prices, scores and anything recent. Your question goes to context.dev, asked not to keep it (zero data retention); an answer without their confirmation is thrown away. Each search uses about 2 of your credits, each page about 1.") {
+                if hasKey {
+                    Button(checking ? "Checking…" : "Check", action: check).buttonStyle(.skOutline).disabled(checking)
+                        .accessibilityIdentifier("settings-web-check")
+                    SKSwitch(isOn: Binding(get: { search }, set: { search = $0; app.refreshWebTools() }), id: "settings-web-search")
+                    SKMore {
+                        Button("Remove key", role: .destructive) { removeKey() }.accessibilityIdentifier("settings-web-remove-key")
+                    }
+                } else {
+                    SecureField("context.dev key", text: $draft)
+                        .textFieldStyle(.roundedBorder).frame(width: 180)
+                        .onSubmit(saveKey)
+                        .accessibilityIdentifier("settings-web-key")
+                    Button("Save", action: saveKey).buttonStyle(.skDark)
+                        .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    SKMore { Link("Get a key", destination: URL(string: "https://www.context.dev/")!) }
+                }
+            }
+            SKLine(label: "Wikipedia", info: "Facts about people, places and things, from Wikipedia's free public service. No key. What you ask is sent to Wikipedia.") {
+                SKSwitch(isOn: Binding(get: { wikipedia }, set: { wikipedia = $0; app.refreshWebTools() }), id: "settings-web-wikipedia")
+            }
+        }
+    }
+
+    private func saveKey() {
+        let key = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        do {
+            try KeychainStore().save(key, for: WebTools.keychainAccount)
+            draft = ""
+            problem = nil
+            hasKey = true
+            search = true
+            app.refreshWebTools()
+        } catch {
+            problem = "Could not save the key (\(error))."
+        }
+    }
+
+    /// One real search (about 2 credits), and context.dev's answer in plain words.
+    private func check() {
+        guard let key = KeychainStore().read(WebTools.keychainAccount) else { return }
+        checking = true
+        checked = nil
+        Task {
+            let why = await WebTools.check(key: key)
+            checked = why ?? "Working: a test search came back with zero data retention confirmed."
+            checking = false
+        }
+    }
+
+    private func removeKey() {
+        try? KeychainStore().delete(WebTools.keychainAccount)
+        hasKey = false
+        app.refreshWebTools()
     }
 }
 

@@ -104,6 +104,12 @@ final class ProviderSettings {
 
     /// Read-only tools the assistant may use (docs/ASSISTANT-PLAN.md). Set by the app.
     var tools: [AgentTool] = []
+
+    /// Replaces the tools and rebuilds the provider with them (a web setting changed).
+    func replaceTools(_ tools: [AgentTool]) {
+        self.tools = tools
+        onProviderChange?(makeProvider())
+    }
     /// Asks the user before an assistant action (set by the app: the island's card).
     var approve: ActionApprover?
     /// Tools not to offer now. Set by the app.

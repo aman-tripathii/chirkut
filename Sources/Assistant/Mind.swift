@@ -11,7 +11,7 @@ public struct Mind: Sendable {
     public struct Decision: Equatable, Sendable { public let isForMe: Bool; public let need: Need; public let isHindi: Bool; public var isSerious = false }
 
     public enum Need: String, CaseIterable, Sendable {
-        case chat, joke, screen, weather, calendar, reminder, note, memory, music, open, files, clock, sum, agents, settings, move, control, clipboard, battery, feedback
+        case chat, joke, screen, weather, web, calendar, reminder, note, memory, music, open, files, clock, sum, agents, settings, move, control, clipboard, battery, feedback
 
         var meaning: String {
             switch self {
@@ -19,6 +19,7 @@ public struct Mind: Sendable {
             case .joke: "tell a joke, one more joke, make me laugh"
             case .screen: "look at what is on their screen or in the open window or page"
             case .weather: "weather, rain, temperature, clothes for the weather"
+            case .web: "look something up online: news, what happened, latest or today's information, prices, scores, results, releases, or read a web link"
             case .calendar: "what is planned, meetings, am I free"
             case .reminder: "be reminded of something (remind me, yaad dila dena)"
             case .note: "write something down as a note"
@@ -41,13 +42,14 @@ public struct Mind: Sendable {
         /// Answering means looking something up, so the model must look before it speaks: told only
         /// to, it answers from imagination. Not for things that change something, except music: it said
         /// "the music has stopped" and had done nothing, and one word undoes a wrong pause.
-        var mustLook: Bool { [.screen, .weather, .calendar, .clock, .sum, .agents, .clipboard, .battery, .music].contains(self) }
+        var mustLook: Bool { [.screen, .weather, .web, .calendar, .clock, .sum, .agents, .clipboard, .battery, .music].contains(self) }
 
         var tools: [String] {
             switch self {
             case .chat, .joke: []
             case .screen: ["read_front_window", "read_screen_text"]
             case .weather: ["weather"]
+            case .web: ["web_search", "read_web_page", "wikipedia"]
             case .calendar: ["calendar_events"]
             case .reminder: ["create_reminder"]
             case .note: ["create_note"]
