@@ -1,0 +1,105 @@
+import AppKit
+import QuartzCore
+import SwiftUI
+
+/// Five bars that move while music plays, drawn by Core Animation. The render server runs the
+/// frames, so Chirkut itself does almost no work while they move: about 0.3% CPU, against 5% for
+/// SwiftUI bars on a timeline and 8 to 11% for the animated waveform symbol (measured on an M5,
+/// 30 seconds each). Nothing here listens to the sound. Each song gets its own steady rhythm from
+/// its title and artist, so two songs move differently and the same song always moves the same.
+struct RhythmBars: NSViewRepresentable {
+    let isPlaying: Bool
+    /// The song's title and artist. Changing it changes the rhythm.
+    let seed: String
+    var animated = true
+
+    func makeNSView(context: Context) -> BarsView { BarsView() }
+
+    func updateNSView(_ view: BarsView, context: Context) {
+        view.show(moving: isPlaying && animated, playing: isPlaying, seed: seed)
+    }
+
+    /// How one bar moves: a full rise and fall lasts `2 × period` seconds, starting `offset`
+    /// seconds in, between `low` and full height.
+    nonisolated struct Beat: Equatable, Sendable {
+        let period: Double
+        let offset: Double
+        let low: Double
+    }
+
+    nonisolated static let count = 5
+
+    /// The same seed always gives the same beats. A stable hash (FNV-1a), because Swift's own
+    /// `Hasher` changes on every launch. One tempo per song, so the bars keep together, and a
+    /// small spread per bar so they never move in step.
+    nonisolated static func beats(seed: String) -> [Beat] {
+        var state = seed.utf8.reduce(UInt64(0xcbf2_9ce4_8422_2325)) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
+        func next() -> Double {
+            // SplitMix64, so neighbouring draws are unrelated.
+            state &+= 0x9e37_79b9_7f4a_7c15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xbf58_476d_1ce4_e5b9
+            z = (z ^ (z >> 27)) &* 0x94d0_49bb_1331_11eb
+            return Double((z ^ (z >> 31)) >> 11) / Double(1 << 53)
+        }
+        let tempo = 0.8 + next() * 0.45 // 0.8x to 1.25x
+        return (0..<count).map { _ in
+            let period = (0.32 + next() * 0.24) / tempo
+            return Beat(period: period, offset: next() * period * 2, low: 0.2 + next() * 0.15)
+        }
+    }
+
+    final class BarsView: NSView {
+        private let bars = (0..<RhythmBars.count).map { _ in CALayer() }
+        private var shown: (moving: Bool, playing: Bool, seed: String)?
+
+        init() {
+            super.init(frame: .zero)
+            wantsLayer = true
+            for bar in bars { layer?.addSublayer(bar) }
+            setAccessibilityElement(false)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        func show(moving: Bool, playing: Bool, seed: String) {
+            if let shown, shown == (moving, playing, seed) { return }
+            shown = (moving, playing, seed)
+            restyle()
+        }
+
+        override func layout() {
+            super.layout()
+            restyle()
+        }
+
+        private func restyle() {
+            guard let shown, bounds.width > 0 else { return }
+            let beats = RhythmBars.beats(seed: shown.seed)
+            let pitch = bounds.width / (CGFloat(bars.count) - 0.4), width = pitch * 0.6
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for (index, bar) in bars.enumerated() {
+                bar.removeAllAnimations()
+                bar.backgroundColor = NSColor.white.withAlphaComponent(shown.playing ? (index == 0 ? 0.95 : 0.75) : 0.45).cgColor
+                bar.frame = CGRect(x: CGFloat(index) * pitch, y: 0, width: width, height: bounds.height)
+                bar.cornerRadius = width / 2
+                let beat = beats[index]
+                // At rest the bars keep the song's shape, low; paused they all sit at a dot.
+                let still = shown.playing ? beat.low + 0.35 * (1 - beat.low) * Double(index % 2 + 1) / 2 : 0.25
+                bar.transform = CATransform3DMakeScale(1, CGFloat(still), 1)
+                guard shown.moving else { continue }
+                let rise = CABasicAnimation(keyPath: "transform.scale.y")
+                rise.fromValue = beat.low
+                rise.toValue = 1.0
+                rise.duration = beat.period
+                rise.timeOffset = beat.offset
+                rise.autoreverses = true
+                rise.repeatCount = .infinity
+                rise.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                bar.add(rise, forKey: "rhythm")
+            }
+            CATransaction.commit()
+        }
+    }
+}

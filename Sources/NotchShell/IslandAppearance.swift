@@ -4,7 +4,7 @@ import SwiftUI
 /// has a default, so a stored value from an older build still decodes.
 ///
 /// The defaults are the owner's own setup (2026-12-07). Anything that asks for a macOS permission
-/// (`beatMeter`, `downloads`) or costs a lot of CPU (`animatedMeter`) stays off until chosen.
+/// (`beatMeter`, `downloads`) stays off until chosen.
 public struct IslandAppearance: Codable, Hashable, Sendable {
     public enum Accent: String, Codable, CaseIterable, Identifiable, Sendable {
         // No blue and no violet or pink anywhere in Chirkut (docs/DESIGN.md). A stored
@@ -171,8 +171,9 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     public var lyricPlace: LyricPlace = .under
     /// Show lyrics in other scripts (Devanagari, Gurmukhi...) in Latin letters, converted on this Mac.
     public var romanizeLyrics = true
-    /// Animate the level meter beside the resting notch (up to 10% CPU while music plays).
-    public var animatedMeter = false
+    /// Move the level meters while music plays. Core Animation draws them, so it costs almost
+    /// nothing (it was up to 10% CPU when the meter was an animated symbol).
+    public var animatedMeter = true
     /// The level meters follow the playing app's real sound (needs System Audio Recording).
     public var beatMeter = false
     /// Show Chirkut's character: its face on the closed island, its poses in banners and empty tabs.

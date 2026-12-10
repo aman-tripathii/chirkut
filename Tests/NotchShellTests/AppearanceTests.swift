@@ -7,12 +7,12 @@ import Testing
 @Suite("Appearance")
 @MainActor
 struct AppearanceTests {
-    @Test("Defaults are the owner's setup; what needs a permission or much CPU stays off")
+    @Test("Defaults are the owner's setup; what needs a permission stays off; the meter moves")
     func defaults() {
         let value = IslandAppearance()
         #expect(value.textOffset == -2 && value.closedWidth == 0 && value.resting == .both && value.romanizeLyrics && value.lyricPlace == .under)
         #expect(value.homeWidgets == [.music, .system, .agent])
-        #expect(!value.beatMeter && !value.downloads && !value.animatedMeter)
+        #expect(!value.beatMeter && !value.downloads && value.animatedMeter)
         #expect(value.accent == .teal && value.theme == .glass && value.width == .standard)
     }
 

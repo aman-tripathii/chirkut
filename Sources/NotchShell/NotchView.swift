@@ -280,7 +280,7 @@ struct NotchView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(width: state.geometry?.restingFrame.width ?? 200)
             HStack(spacing: 6) {
-                EqualizerBars(isPlaying: media.isPlaying, beat: state.beatActive).frame(width: 14, height: 11)
+                EqualizerBars(isPlaying: media.isPlaying, seed: media.rhythmSeed, beat: state.beatActive).frame(width: 14, height: 11)
                 if let data = media.artwork, let art = NSImage(data: data) {
                     Image(nsImage: art).resizable().aspectRatio(contentMode: .fill)
                         .frame(width: 20, height: 20).clipShape(RoundedRectangle(cornerRadius: 5))
@@ -309,7 +309,7 @@ struct NotchView: View {
             }
             .frame(width: IslandStyle.current.closedSlot)
             Spacer(minLength: 0)
-            EqualizerBars(isPlaying: media.isPlaying, beat: state.beatActive)
+            EqualizerBars(isPlaying: media.isPlaying, seed: media.rhythmSeed, beat: state.beatActive)
                 .frame(width: 14, height: 11)
                 .frame(width: IslandStyle.current.closedSlot)
         }
@@ -1002,31 +1002,21 @@ private struct MediaRow: View {
     }
 }
 
-/// A level meter beside the resting notch: the waveform symbol with its layers lighting in turn
-/// while playing, still when paused. A symbol effect runs in Core Animation, so the resting
-/// island does not redraw 20 times a second (the old SwiftUI bars cost most of its idle CPU).
+/// A level meter beside the resting notch: the song's rhythm bars while playing (moving only when
+/// chosen in Settings), low dots when paused, the real beat when "Move with the music" is on.
 struct EqualizerBars: View {
     let isPlaying: Bool
+    var seed = ""
     var beat = false
 
     var body: some View {
         if beat && isPlaying {
             BeatBars().accessibilityLabel("Playing")
         } else {
-            symbol
+            RhythmBars(isPlaying: isPlaying, seed: seed, animated: IslandStyle.current.animatedMeter)
+                .accessibilityLabel(isPlaying ? "Playing" : "Paused")
         }
     }
-
-    private var symbol: some View {
-        Image(systemName: "waveform")
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.white.opacity(isPlaying ? 0.9 : 0.45))
-            // Animated only when chosen in Settings › Appearance (it costs up to 10% CPU at rest).
-            .symbolEffect(.variableColor.iterative.dimInactiveLayers, options: .repeating,
-                          isActive: isPlaying && IslandStyle.current.animatedMeter)
-            .accessibilityLabel(isPlaying ? "Playing" : "Paused")
-    }
-
 }
 
 /// A thin bar that empties as a card's wait runs out. Redraws once a second.
@@ -1375,7 +1365,7 @@ private struct MusicTab: View {
                     }
                     Spacer(minLength: 8)
                     Group {
-                        if beat && media.isPlaying { BeatBars() } else { LevelMeter(isPlaying: media.isPlaying) }
+                        if beat && media.isPlaying { BeatBars() } else { RhythmBars(isPlaying: media.isPlaying, seed: media.rhythmSeed, animated: IslandStyle.current.animatedMeter) }
                     }
                         .frame(width: 26, height: 14)
                         .padding(.trailing, 4)
@@ -1561,34 +1551,6 @@ public struct MediaArtwork: View {
             }
         }
         .accessibilityHidden(true)
-    }
-}
-
-/// Five bars that move while music plays and rest low when paused (the reference's level meter).
-struct LevelMeter: View {
-    let isPlaying: Bool
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !isPlaying)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            GeometryReader { proxy in
-                HStack(alignment: .center, spacing: 2) {
-                    ForEach(0..<5, id: \.self) { index in
-                        Capsule()
-                            .fill(.white.opacity(index == 0 ? 0.95 : 0.7))
-                            .frame(height: proxy.size.height * Self.level(index: index, time: t, playing: isPlaying))
-                    }
-                }
-                .frame(maxHeight: .infinity)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    static func level(index: Int, time: Double, playing: Bool) -> CGFloat {
-        guard playing else { return 0.25 }
-        let speeds = [6.3, 4.1, 5.2, 3.6, 4.8]
-        return 0.3 + 0.7 * (0.5 + 0.5 * sin(time * speeds[index] + Double(index) * 1.3))
     }
 }
 

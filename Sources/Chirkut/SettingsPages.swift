@@ -95,14 +95,14 @@ struct NotchPage: View {
                 SKLine(label: "Lyrics in English letters", info: "Hindi, Punjabi and other scripts in Latin letters, converted on this Mac. Some words come out approximate.") {
                     SKSwitch(isOn: look.binding(\.romanizeLyrics), id: "quick-romanize")
                 }
-                SKLine(label: "Move with the music", info: "The meters follow the real beat. macOS asks to let Chirkut record system audio. Chirkut listens only to the app playing the song, only while it plays. Nothing is saved or sent.") {
+                SKLine(label: "Move with the music", info: "The meters follow the real beat. macOS asks to let Chirkut record system audio, and shows a purple dot in the menu bar while it does. Chirkut listens only to the app playing the song, only while it plays. Nothing is saved or sent.") {
                     if look.value.beatMeter, app.beatMeter.status == .silent {
                         Button("Allow audio") { GeneralPage.openPrivacy("Privacy_ScreenCapture") }
                             .buttonStyle(.skDark).accessibilityIdentifier("appearance-beat-settings")
                     }
                     SKSwitch(isOn: look.binding(\.beatMeter), id: "appearance-beat")
                 }
-                SKLine(label: "Animate the level meter", info: "Moves while music plays. Costs up to 10% CPU all the time music is on. Move with the music costs less.") {
+                SKLine(label: "Animate the level meter", info: "The bars move while music plays, each song with its own rhythm. Chirkut does not listen to the sound for this, and it costs almost no battery.") {
                     SKSwitch(isOn: look.binding(\.animatedMeter))
                 }
             }
