@@ -321,37 +321,180 @@ private struct QuietCard: View {
 private struct ShortcutsPage: View {
     let app: AppDelegate
     @AppStorage(TalkKey.key) private var talkKey = TalkKey.Choice.off.rawValue
-
-    private static let keys: [(String, String)] = [
-        ("Open or close the notch", "⌃⌥Space"),
-        ("Show the waiting card", "⌃⌥A"),
-        ("Go to the agent's terminal", "⌃⌥T"),
-        ("Type in Chat", "⌃⌥C"),
-        ("Talk, while held", "⌃⌥V"),
-        ("Stop talking", "⌃⌥S"),
-        ("Pick an answer", "⌃⌥1 to 4"),
-        ("Press the main button", "⌃⌥Return"),
-        ("Mute", "⌃⌥M"),
-        ("Quiet for an hour", "⌃⌥Q"),
-    ]
+    @AppStorage(AppDelegate.shortcutsKey) private var enabled = false
+    @State private var map = ShortcutMap.load()
+    @State private var recording: ShortcutAction?
+    @State private var problem: (action: ShortcutAction, text: String)?
+    @State private var takenElsewhere: Set<ShortcutAction> = []
 
     var body: some View {
         SKPage(title: "Shortcuts", subtitle: "Keys that work from any app.",
-               tip: "All shortcuts use Control and Option together.") {
+               tip: "Click a shortcut, then press the new keys. Esc cancels. Delete turns it off.") {
             SKCard(title: "Keyboard") {
-                SKLine(label: "Use keyboard shortcuts") { defaultsSwitch(AppDelegate.shortcutsKey, id: "toggle-shortcuts") { app.applyShortcuts() } }
-                SKLine(label: "Talk key, tapped alone", info: "Tap the key on its own to start talking, like saying \u{201C}Hey Chirkut\u{201D}. Tap it again to end. Typing with it works as before. Needs Accessibility.") {
+                SKLine(label: "Use keyboard shortcuts") {
+                    SKSwitch(isOn: Binding(get: { enabled }, set: { enabled = $0; apply() }), id: "toggle-shortcuts")
+                }
+                SKLine(label: "Talk key", info: "Starts talking, like saying \u{201C}Hey Chirkut\u{201D}, and wakes Chirkut when it has stopped listening. Tap again to end. Typing with the key works as before. Needs Accessibility.") {
                     SKPopup(selection: $talkKey, options: TalkKey.Choice.allCases.map { ($0.rawValue, $0.label) })
                         .onChange(of: talkKey) { TalkKey.shared.refresh() }
                         .accessibilityIdentifier("settings-talk-key")
                 }
             }
             SKCard(title: "Keys") {
-                ForEach(Self.keys, id: \.0) { label, keys in
-                    SKLine(label: label) { SKKeys(keys: keys) }
+                ForEach(ShortcutAction.allCases, id: \.self) { action in
+                    SKLine(label: action.label, sub: note(for: action)) {
+                        ShortcutRecorder(combo: map.combo(for: action), isRecording: recording == action,
+                                         id: "shortcut-\(action.rawValue)") {
+                            recording == action ? stopRecording() : startRecording(action)
+                        } onKeys: { keys in
+                            record(keys, for: action)
+                        }
+                        if !map.isStandard(action) {
+                            Button { reset(action) } label: { SKGlyph("arrow.counterclockwise", size: 13) }
+                                .buttonStyle(.skOutline).help("Back to \(action.standard.display)")
+                                .accessibilityIdentifier("shortcut-reset-\(action.rawValue)")
+                        }
+                    }
+                    .disabled(!enabled)
+                }
+                SKLine(label: "Pick an answer") { SKKeys(keys: "⌃⌥1 to 4") }.disabled(!enabled)
+                if !map.isAllStandard {
+                    HStack {
+                        Spacer()
+                        Button("Reset all") { map.resetAll(); save() }.buttonStyle(.skOutline)
+                            .accessibilityIdentifier("shortcuts-reset-all")
+                    }
                 }
             }
         }
+        .onAppear { if enabled { takenElsewhere = app.applyShortcuts() } }
+        .onDisappear { if recording != nil { stopRecording() } }
+    }
+
+    private func note(for action: ShortcutAction) -> String? {
+        if let problem, problem.action == action { return problem.text }
+        if recording == action { return "Press the new keys" }
+        if takenElsewhere.contains(action) { return "Another app already uses these keys. Pick others." }
+        if map.combo(for: action) == nil { return "Off" }
+        return nil
+    }
+
+    private func startRecording(_ action: ShortcutAction) {
+        problem = nil
+        recording = action
+        // Registered shortcuts would swallow the keys before the recorder sees them.
+        app.pauseShortcuts()
+    }
+
+    private func stopRecording() {
+        recording = nil
+        apply()
+    }
+
+    private func record(_ keys: ShortcutRecorder.Keys, for action: ShortcutAction) {
+        switch keys {
+        case .cancel: problem = nil
+        case .clear: map.turnOff(action); problem = nil; save()
+        case .combo(let combo):
+            do {
+                try map.set(combo, for: action)
+                problem = nil
+                save()
+            } catch {
+                problem = (action, Self.explain(error, combo))
+            }
+        }
+        stopRecording()
+    }
+
+    private func reset(_ action: ShortcutAction) {
+        map.reset(action)
+        problem = nil
+        save()
+    }
+
+    private func save() {
+        map.save()
+        apply()
+    }
+
+    private func apply() { takenElsewhere = app.applyShortcuts() }
+
+    static func explain(_ refusal: ShortcutMap.Refusal, _ combo: HotKeyCombo) -> String {
+        switch refusal {
+        case .needsModifier: "\(combo.display) would fire while typing. Add Control, Option or Command."
+        case .taken(let other): "\(combo.display) is already \u{201C}\(other.label)\u{201D}."
+        case .answerKey: "\(combo.display) picks an answer. Pick other keys."
+        }
+    }
+}
+
+/// A shortcut's keys as a key cap. Click it and press new keys; the press is read only while it
+/// is listening, inside the Settings window, and swallowed so it does nothing else.
+private struct ShortcutRecorder: View {
+    enum Keys { case combo(HotKeyCombo), cancel, clear }
+
+    let combo: HotKeyCombo?
+    let isRecording: Bool
+    let id: String
+    let onClick: () -> Void
+    let onKeys: (Keys) -> Void
+    @State private var monitor: Any?
+
+    var body: some View {
+        Button(action: onClick) {
+            Text(isRecording ? "Type keys" : (combo?.display ?? "Off"))
+                .font(.system(size: 12)).tracking(0.5)
+                .foregroundStyle(isRecording ? SK.brown : (combo == nil ? SK.ink3 : SK.ink))
+                .padding(.horizontal, 9).frame(minWidth: 64).frame(height: 24)
+                .background(RoundedRectangle(cornerRadius: 6).fill(isRecording ? SK.select : .white))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(isRecording ? SK.brown : SK.control))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).fixedSize()
+        .accessibilityLabel(isRecording ? "Press the new keys" : (combo?.display ?? "Off"))
+        .accessibilityIdentifier(id)
+        .onChange(of: isRecording, initial: true) { _, on in on ? listen() : stop() }
+        .onDisappear(perform: stop)
+    }
+
+    private func listen() {
+        stop()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            let keys = Self.keys(from: event)
+            DispatchQueue.main.async { onKeys(keys) }
+            return nil
+        }
+    }
+
+    private func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+
+    static func keys(from event: NSEvent) -> Keys {
+        let flags = event.modifierFlags.intersection([.control, .option, .shift, .command])
+        if flags.isEmpty, event.keyCode == 53 { return .cancel }
+        if flags.isEmpty, event.keyCode == 51 || event.keyCode == 117 { return .clear }
+        var mods: UInt32 = 0
+        if flags.contains(.control) { mods |= HotKeyCombo.control }
+        if flags.contains(.option) { mods |= HotKeyCombo.option }
+        if flags.contains(.shift) { mods |= HotKeyCombo.shift }
+        if flags.contains(.command) { mods |= HotKeyCombo.command }
+        return .combo(HotKeyCombo(keyCode: UInt32(event.keyCode), modifiers: mods, label: label(for: event)))
+    }
+
+    /// The key's name, as the current keyboard layout prints it with no modifiers held.
+    private static func label(for event: NSEvent) -> String {
+        let named: [UInt16: String] = [
+            49: "Space", 36: "Return", 76: "Enter", 48: "Tab", 51: "Delete", 117: "⌦", 53: "Esc",
+            123: "←", 124: "→", 125: "↓", 126: "↑", 115: "Home", 119: "End", 116: "Page Up", 121: "Page Down",
+            122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8",
+            101: "F9", 109: "F10", 103: "F11", 111: "F12",
+        ]
+        if let name = named[event.keyCode] { return name }
+        let plain = event.characters(byApplyingModifiers: []) ?? event.charactersIgnoringModifiers ?? "?"
+        return plain.uppercased()
     }
 }
 

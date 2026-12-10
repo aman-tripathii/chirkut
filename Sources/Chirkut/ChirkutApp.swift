@@ -55,7 +55,7 @@ struct ChirkutApp: App {
                 get: { UserDefaults.standard.bool(forKey: AppDelegate.shortcutsKey) },
                 set: { UserDefaults.standard.set($0, forKey: AppDelegate.shortcutsKey); appDelegate.applyShortcuts() }
             ))
-            .help("⌃⌥A waiting card · ⌃⌥T terminal · ⌃⌥Space open/close · ⌃⌥C chat · hold ⌃⌥V to talk · ⌃⌥S stop talking · ⌃⌥1-4 pick · ⌃⌥Return main button · ⌃⌥M mute · ⌃⌥Q quiet")
+            .help(ShortcutMap.load().active.map { "\($0.1.display) \($0.0.label.lowercased())" }.joined(separator: " · ") + " · ⌃⌥1-4 pick an answer")
             .accessibilityIdentifier("menu-shortcuts")
             Toggle("Sounds", isOn: Binding(
                 get: { appDelegate.attention.soundsEnabled },
@@ -778,41 +778,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Registers or drops the ⌃⌥ shortcuts to match the menu toggle.
-    func applyShortcuts() {
+    /// Registers the shortcuts in Settings › Shortcuts (the standard ⌃⌥ set unless changed).
+    /// Returns the actions whose keys another app already owns, so Settings can say so.
+    @discardableResult
+    func applyShortcuts() -> Set<ShortcutAction> {
         guard UserDefaults.standard.bool(forKey: Self.shortcutsKey) else {
             hotKeys.unregister()
-            return
+            return []
         }
-        var shortcuts: [HotKeys.Shortcut] = [
-            .init(keyCode: HotKeys.Key.a) { [notch] in notch.revealWaiting() },
-            .init(keyCode: HotKeys.Key.t) { [sessions] in
+        let map = ShortcutMap.load()
+        var shortcuts: [HotKeys.Shortcut] = []
+        var actions: [ShortcutAction?] = []
+        for (action, combo) in map.active {
+            shortcuts.append(shortcut(for: action, combo: combo))
+            actions.append(action)
+        }
+        for (index, combo) in ShortcutMap.answerKeys.enumerated() {
+            shortcuts.append(.init(keyCode: combo.keyCode, modifiers: combo.modifiers) { [notch] in notch.pickNumbered(index + 1) })
+            actions.append(nil)
+        }
+        let refused = hotKeys.register(shortcuts)
+        return Set(refused.compactMap { actions[$0] })
+    }
+
+    /// Stops every shortcut while Settings records a new one, so the keys reach the recorder.
+    func pauseShortcuts() { hotKeys.unregister() }
+
+    private func shortcut(for action: ShortcutAction, combo: HotKeyCombo) -> HotKeys.Shortcut {
+        let run: () -> Void
+        var release: (() -> Void)?
+        switch action {
+        case .showWaiting: run = { [notch] in notch.revealWaiting() }
+        case .goToTerminal:
+            run = { [sessions] in
                 // The session that needs the user most (ordered: waiting first, then working).
                 if let session = sessions.tracker.ordered.first { TerminalController.focus(session.origin) }
-            },
-            .init(keyCode: HotKeys.Key.space) { [notch] in notch.toggleOpen() },
-            .init(keyCode: HotKeys.Key.returnKey) { [notch] in notch.pressPrimary() },
-            .init(keyCode: HotKeys.Key.q) { [weak self] in self?.toggleQuiet() },
-            .init(keyCode: HotKeys.Key.c) { [notch] in notch.toggleTyping(tab: .chat) },
+            }
+        case .toggleNotch: run = { [notch] in notch.toggleOpen() }
+        case .pressMain: run = { [notch] in notch.pressPrimary() }
+        case .quietHour: run = { [weak self] in self?.toggleQuiet() }
+        case .typeInChat: run = { [notch] in notch.toggleTyping(tab: .chat) }
+        case .talkWhileHeld:
             // Hold to talk, let go to send.
-            .init(keyCode: HotKeys.Key.v, action: { [weak self] in self?.startVoice(heldByKey: true) },
-                  onRelease: { [weak self] in self?.finishVoice(send: true) }),
+            run = { [weak self] in self?.startVoice(heldByKey: true) }
+            release = { [weak self] in self?.finishVoice(send: true) }
+        case .stopTalking:
             // Stops Chirkut talking, nothing else: on speakers its voice cannot be talked over.
-            .init(keyCode: HotKeys.Key.s) { [weak self] in
+            run = { [weak self] in
                 guard let self, self.spokenReply.isSpeaking || self.chatStore.isResponding else { return }
                 self.hushAnswer()
                 self.notch.characterHush()
-            },
-            .init(keyCode: HotKeys.Key.m) { [weak self] in
+            }
+        case .mute:
+            run = { [weak self] in
                 guard let self else { return }
                 attention.soundsEnabled.toggle()
                 if !attention.soundsEnabled { spokenReply.stop() }
                 notch.flash(attention.soundsEnabled ? "Sounds on" : "Sounds muted")
-            },
-        ]
-        for (index, key) in HotKeys.Key.digits.enumerated() {
-            shortcuts.append(.init(keyCode: key) { [notch] in notch.pickNumbered(index + 1) })
+            }
         }
-        hotKeys.register(shortcuts)
+        return HotKeys.Shortcut(keyCode: combo.keyCode, modifiers: combo.modifiers, action: run, onRelease: release)
     }
 
     /// Artwork for the current track, fetched once per track.

@@ -8,35 +8,43 @@ import Foundation
 final class HotKeys {
     struct Shortcut {
         let keyCode: UInt32
+        /// Carbon modifier masks; ⌃⌥ unless the person chose other keys.
+        var modifiers = HotKeys.modifiers
         let action: () -> Void
         /// For hold-to-use shortcuts (push-to-talk): called when the key is let go.
         var onRelease: (() -> Void)? = nil
     }
 
-    /// ⌃⌥ for every shortcut: a combination apps rarely claim.
-    static let modifiers = UInt32(controlKey | optionKey)
+    /// ⌃⌥, the standard pair: a combination apps rarely claim.
+    nonisolated static let modifiers = UInt32(controlKey | optionKey)
 
     private var refs: [EventHotKeyRef] = []
     private var handler: EventHandlerRef?
     fileprivate static var actions: [UInt32: () -> Void] = [:]
     fileprivate static var releases: [UInt32: () -> Void] = [:]
 
-    func register(_ shortcuts: [Shortcut]) {
+    /// Registers every shortcut it can. Returns the indexes of those another app already owns.
+    @discardableResult
+    func register(_ shortcuts: [Shortcut]) -> Set<Int> {
         unregister()
+        var refused = Set<Int>()
         installHandlerIfNeeded()
         for (index, shortcut) in shortcuts.enumerated() {
             let id = UInt32(index + 1)
             var ref: EventHotKeyRef?
             let hotKeyID = EventHotKeyID(signature: OSType(0x43484B54), id: id) // 'CHKT'
-            let status = RegisterEventHotKey(shortcut.keyCode, Self.modifiers, hotKeyID,
+            let status = RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, hotKeyID,
                                              GetApplicationEventTarget(), 0, &ref)
             // A combination another app already owns fails quietly; the rest still work.
             if status == noErr, let ref {
                 refs.append(ref)
                 Self.actions[id] = shortcut.action
                 Self.releases[id] = shortcut.onRelease
+            } else {
+                refused.insert(index)
             }
         }
+        return refused
     }
 
     func unregister() {
@@ -62,19 +70,5 @@ final class HotKeys {
             }
             return noErr
         }, 2, &specs, nil, &handler)
-    }
-
-    /// Virtual key codes (kVK_*) for the shortcuts Chirkut uses.
-    enum Key {
-        static let a = UInt32(kVK_ANSI_A)
-        static let c = UInt32(kVK_ANSI_C)
-        static let q = UInt32(kVK_ANSI_Q)
-        static let t = UInt32(kVK_ANSI_T)
-        static let m = UInt32(kVK_ANSI_M)
-        static let v = UInt32(kVK_ANSI_V)
-        static let s = UInt32(kVK_ANSI_S)
-        static let space = UInt32(kVK_Space)
-        static let returnKey = UInt32(kVK_Return)
-        static let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4].map(UInt32.init)
     }
 }
