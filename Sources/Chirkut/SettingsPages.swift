@@ -415,6 +415,7 @@ struct AssistantPage: View {
         SKPage(title: "Assistant", subtitle: "The brain Chirkut thinks with, and what it remembers.",
                pill: SKPill(text: brain.replacingOccurrences(of: " (on this Mac)", with: ""), kind: brain.contains("on this Mac") ? .lock : .ok),
                tip: "Say \u{201C}remember that…\u{201D} or \u{201C}forget…\u{201D} any time.") {
+            ProfileCard(app: app)
             SKCard(title: "Brain") {
                 SKLine(label: "Think with", info: "Apple Intelligence runs on this Mac and needs nothing. Downloaded models appear here, and so does any cloud service whose key you add under Models.") {
                     SKPopup(selection: Binding(get: { settings.selectedID }, set: { settings.select($0) }),
@@ -430,6 +431,60 @@ struct AssistantPage: View {
             ChatsCard(store: app.chatStore)
             BrowserItems(settings: app.browserSettings)
         }
+    }
+}
+
+/// Who the person is, in their own words: kept on this Mac and given to the brain as context.
+private struct ProfileCard: View {
+    let app: AppDelegate
+    @State private var profile = UserProfile.load()
+    @State private var city = ""
+
+    var body: some View {
+        SKCard(title: "You") {
+            SKLine(label: "Your name") { field("Name", \.name, id: "profile-name") }
+            SKLine(label: "What should Chirkut call you", sub: profile.callMe.isEmpty && !profile.address.isEmpty ? "Your first name, \(profile.address), until you choose." : nil,
+                   info: "Chirkut uses this when it talks to you. Saying \u{201C}call me …\u{201D} to Chirkut changes it too.") {
+                field(profile.address.isEmpty ? "A name or nickname" : profile.address, \.callMe, id: "profile-call-me")
+            }
+            SKLine(label: "How to say it", info: "For Chirkut's voice only: spell your name the way it sounds, like Uh-mun for Aman. What you read on screen keeps the real spelling.") {
+                field("The way it sounds", \.sayItAs, id: "profile-say-it")
+                Button("Hear it") { app.sayAloud("Hi \(profile.address)! Is that how you say it?") }
+                    .buttonStyle(.skOutline).disabled(profile.address.isEmpty).accessibilityIdentifier("profile-hear")
+            }
+            SKLine(label: "Your city", sub: app.weather.error ?? app.weather.place.map { "Now \($0.name). Used for the weather." } ?? "For the weather. Only the city, never an address.") {
+                TextField(app.weather.place?.name ?? "City", text: $city)
+                    .textFieldStyle(.roundedBorder).frame(width: 180)
+                    .onSubmit(saveCity).accessibilityIdentifier("profile-city")
+                Button("Save", action: saveCity).buttonStyle(.skDark).disabled(city.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text("Anything else Chirkut should know").font(.system(size: 13)).foregroundStyle(SK.ink)
+                    SKInfo(text: "Work, interests, how you like answers. Kept on this Mac and given to the brain you choose with each question. Up to \(UserProfile.aboutLimit) characters.")
+                    Spacer()
+                    Text("\(profile.about.count) / \(UserProfile.aboutLimit)").font(.system(size: 11)).foregroundStyle(profile.about.count > UserProfile.aboutLimit ? SK.risk : SK.ink3)
+                }
+                TextEditor(text: Binding(get: { profile.about }, set: { profile.about = String($0.prefix(UserProfile.aboutLimit)); profile.save() }))
+                    .font(.system(size: 13)).scrollContentBackground(.hidden)
+                    .padding(6).frame(height: 76)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(.white))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(SK.control))
+                    .accessibilityIdentifier("profile-about")
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private func field(_ prompt: String, _ key: WritableKeyPath<UserProfile, String>, id: String) -> some View {
+        TextField(prompt, text: Binding(get: { profile[keyPath: key] }, set: { profile[keyPath: key] = $0; profile.save() }))
+            .textFieldStyle(.roundedBorder).frame(width: 180).accessibilityIdentifier(id)
+    }
+
+    private func saveCity() {
+        let name = city
+        city = ""
+        Task { await app.weather.choose(name) }
     }
 }
 

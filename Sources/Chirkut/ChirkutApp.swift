@@ -768,6 +768,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Reads an answer to a spoken question aloud, when that is on.
+    /// Settings' "Hear it": says one line in Chirkut's voice, pressed on purpose, so not held back
+    /// by quiet or muted sounds.
+    func sayAloud(_ line: String) { spokenReply.speak(line) }
+
     func speak(_ answer: String, isComplete: Bool = true) {
         // Not aloud: the follow-up window still opens.
         guard voiceSettings.spokenReplies, attention.soundsEnabled, !quiet.isQuiet, !voice.isListening else { if isComplete { heyChirkut.answered(answer) }; return }

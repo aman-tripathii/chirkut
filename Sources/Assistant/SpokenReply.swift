@@ -38,7 +38,7 @@ public final class SpokenReply {
     /// The answer so far, while it is still being written: each sentence is read as soon as it is
     /// complete, so the voice starts after the first one, not after the last.
     public func hear(_ answer: String, isComplete: Bool) {
-        let text = Self.speakable(answer)
+        let text = UserProfile.load().spoken(Self.speakable(answer))
         isWriting = !isComplete
         lastSpoken = text
         if let next = Self.next(in: text, after: said, isComplete: isComplete) {

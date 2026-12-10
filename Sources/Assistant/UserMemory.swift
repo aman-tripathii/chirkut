@@ -120,7 +120,7 @@ extension AssistantInstructions {
     /// The answer being given is about something hard, so the voice slows down.
     @MainActor static var isSerious = false
     /// Added to the instructions of every brain without `Mind`.
-    @MainActor static var aboutUser: String { (Personality.current == .og ? Personality.ogBrief : "") + facts + spoken }
+    @MainActor static var aboutUser: String { (Personality.current == .og ? Personality.ogBrief : "") + UserProfile.load().prompt + facts + spoken }
     @MainActor static var spoken: String {
         guard isSpoken else { return "" }
         if Personality.current == .og { return "\n\nThis question was spoken and your answer is read aloud: one to three short sentences, more only for a story or an explanation. No lists, headings, emoji or symbols. The words may be slightly misheard: go by what was likely meant." }
@@ -137,6 +137,12 @@ final class RememberTool: AgentTool {
     func run(_ arguments: [String: Any]) async throws -> String {
         let fact = arguments["fact"] as? String ?? ""
         guard UserMemory.isKeepable(fact) else { throw ToolFailure("Passwords, codes and long numbers are never kept, and a fact must be one short sentence.") }
+        // "Call me Aman" also goes where Settings shows it, so every brain uses it from now on.
+        if let name = UserProfile.callMe(in: fact) {
+            var profile = UserProfile.load()
+            profile.callMe = name
+            profile.save()
+        }
         return memory.remember(fact) ? "Remembered." : "Already known."
     }
 }
