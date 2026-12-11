@@ -212,7 +212,12 @@ public enum ModelFit: Equatable, Sendable {
     case tooLarge
 
     public static func of(_ model: CatalogModel, on device: DeviceProfile) -> ModelFit {
-        let needed = Double(model.memoryNeededBytes)
+        of(bytes: model.sizeBytes, on: device)
+    }
+
+    /// For a model file of `bytes`: the file, a little more, and about a gigabyte of context.
+    public static func of(bytes: Int64, on device: DeviceProfile) -> ModelFit {
+        let needed = Double(bytes) * 1.15 + 1_000_000_000
         let memory = Double(device.memoryBytes)
         if needed <= memory * 0.5 { return .comfortable }
         if needed <= memory * 0.75 { return .tight }

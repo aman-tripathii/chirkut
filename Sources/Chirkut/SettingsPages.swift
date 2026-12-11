@@ -403,7 +403,7 @@ struct AssistantPage: View {
                tip: "Say \u{201C}remember that…\u{201D} or \u{201C}forget…\u{201D} any time.") {
             ProfileCard(app: app)
             SKCard(title: "Brain") {
-                SKLine(label: "Think with", info: "Apple Intelligence runs on this Mac and needs nothing. Downloaded models appear here, and so does any cloud service whose key you add under Models.") {
+                SKLine(label: "Think with", info: "Apple Intelligence runs on this Mac and needs nothing. Downloaded models appear here, models other apps already put on this Mac (Ollama, LM Studio, the terminal), and any cloud service whose key you add under Models.") {
                     SKPopup(selection: Binding(get: { settings.selectedID }, set: { settings.select($0) }),
                             options: settings.choices.map { ($0.id, $0.name) })
                         .accessibilityIdentifier("settings-brain")
@@ -747,6 +747,7 @@ struct ModelsPage: View {
                         ForEach(models) { model in ModelItem(model: model, settings: settings, recommended: model.id == recommended) }
                     }
                 }
+                FoundItems(settings: settings, device: device)
                 SKCard(title: "Add a model") {
                     HStack {
                         TextField("Paste a Hugging Face link to a GGUF model", text: $settings.linkDraft)
@@ -771,6 +772,50 @@ struct ModelsPage: View {
     }
 
     static func gigabytes(_ bytes: Int64) -> String { String(format: "%.1f GB", Double(bytes) / 1_073_741_824) }
+}
+
+/// Models other apps or the terminal already put on this Mac: nothing to download.
+private struct FoundItems: View {
+    let settings: ProviderSettings
+    let device: DeviceProfile
+
+    var body: some View {
+        SKSection(symbol: "externaldrive", title: "Already on this Mac", subtitle: "From Ollama, LM Studio, Hugging Face or the terminal. Nothing to download.")
+        if settings.found.isEmpty {
+            SKLine(label: settings.isFinding ? "Looking\u{2026}" : "None found",
+                   info: "Chirkut looks for GGUF models where Ollama, LM Studio, Hugging Face, llama.cpp, GPT4All and Jan keep them, and in a models folder in your home folder. It also asks Ollama, LM Studio and llama-server on this Mac, if they are running. It never looks in Documents, Downloads or Desktop.") {
+                Button("Look again") { settings.findModels() }.buttonStyle(.skOutline).disabled(settings.isFinding)
+                    .accessibilityIdentifier("models-found-refresh")
+            }
+        }
+        ForEach(settings.found) { model in
+            let fit = model.bytes.map { ModelFit.of(bytes: $0, on: device) } ?? .comfortable
+            SKItem(tile: .symbol("cpu"), name: model.name, description: description(model, fit),
+                   meta: ([model.origin] + (model.bytes.map { [ModelsPage.gigabytes($0)] } ?? [])).joined(separator: "  \u{2022}  ")) {
+                if settings.selectedID == model.id {
+                    SKStatus(text: "In use")
+                } else {
+                    Button("Use") { settings.select(model.id) }.buttonStyle(.skDark)
+                        .disabled(fit == .tooLarge).opacity(fit == .tooLarge ? 0.5 : 1)
+                        .accessibilityIdentifier("models-found-use")
+                }
+            }
+        }
+        if !settings.found.isEmpty {
+            Button("Look again") { settings.findModels() }.buttonStyle(.link).disabled(settings.isFinding)
+                .accessibilityIdentifier("models-found-refresh")
+        }
+        Color.clear.frame(height: 0).onAppear { settings.findModels() }
+    }
+
+    private func description(_ model: FoundModel, _ fit: ModelFit) -> String {
+        let runs = if case .server = model.source { "Answered by \(model.origin), which must be open." } else { "Runs in Chirkut. \(model.origin) does not need to be open." }
+        switch fit {
+        case .comfortable: return runs
+        case .tight: return runs + " Fits if you close other apps."
+        case .tooLarge: return "Too large for this Mac."
+        }
+    }
 }
 
 /// On-device or Cloud, over a hairline.
