@@ -552,7 +552,7 @@ private struct ProfileCard: View {
                     .accessibilityLabel("Anything else Chirkut should know").accessibilityIdentifier("profile-about")
             }
             .frame(height: 84)
-            .background(RoundedRectangle(cornerRadius: 10).fill(.white))
+            .background(RoundedRectangle(cornerRadius: 10).fill(SK.field))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(SK.control))
             .clipShape(RoundedRectangle(cornerRadius: 10))
         }

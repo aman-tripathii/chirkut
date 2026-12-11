@@ -7,6 +7,29 @@ import Observation
 import ServiceManagement
 import SwiftUI
 
+/// Settings › General › Look: the window's own appearance. Every Settings colour has a Cream and a
+/// Dark Ink value (SK), so the appearance alone switches them.
+enum SettingsLook: String, CaseIterable {
+    case cream, ink, mac
+    nonisolated static let key = "settings.look"
+    nonisolated static var current: SettingsLook { UserDefaults.standard.string(forKey: key).flatMap(SettingsLook.init) ?? .cream }
+    var title: String {
+        switch self {
+        case .cream: "Cream"
+        case .ink: "Dark Ink"
+        case .mac: "Same as Mac"
+        }
+    }
+    /// nil follows the Mac's own light or dark setting.
+    nonisolated var appearance: NSAppearance? {
+        switch self {
+        case .cream: NSAppearance(named: .aqua)
+        case .ink: NSAppearance(named: .darkAqua)
+        case .mac: nil
+        }
+    }
+}
+
 /// The full Settings window: everything set once (keys, models, which tabs to show). The notch's
 /// Settings tab keeps only the switches flipped on the go. Drawn with SettingsKit (the approved
 /// cream design, 2026-12-09).
@@ -93,8 +116,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             window.title = "Chirkut Settings"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
-            // The cream design is a light design; dark mode gets its own theme later.
-            window.appearance = NSAppearance(named: .aqua)
+            window.appearance = SettingsLook.current.appearance
             window.backgroundColor = NSColor(SK.page)
             window.contentViewController = NSHostingController(rootView: SettingsWindowView(app: app, navigation: navigation))
             window.minSize = SettingsWindowSize.minimum
@@ -127,6 +149,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     func close() { window?.close() }
+
+    /// The Look changed: repaint the open window.
+    func applyLook() { window?.appearance = SettingsLook.current.appearance }
 
     func windowWillClose(_ notification: Notification) {
         // Back to a menu-bar app once the window is gone, unless Show in Dock is on.
@@ -236,6 +261,13 @@ struct GeneralPage: View {
                    pill: ready ? SKPill(text: "All systems ready") : SKPill(text: "A permission is missing", kind: .wait),
                    tip: "Quiet hours stop sounds and banners, and the notch stays closed.") {
                 SKCard(title: "Startup") {
+                    SKLine(label: "Look", info: "The Settings window in cream paper, in Dark Ink, or following your Mac\u{2019}s light and dark setting. The notch keeps its own look, in Notch.") {
+                        SKSegmented(selection: Binding(get: { SettingsLook.current }, set: {
+                            UserDefaults.standard.set($0.rawValue, forKey: SettingsLook.key)
+                            app.applySettingsLook()
+                        }), options: SettingsLook.allCases.map { ($0, $0.title) })
+                        .accessibilityIdentifier("settings-look")
+                    }
                     login
                     SKLine(label: "Sounds") { defaultsSwitch(AttentionPresenter.soundsKey, id: "toggle-sounds") }
                     SKLine(label: "Show in Dock", info: "Keeps Chirkut in the Dock and in \u{2318}-Tab, like other apps. Click its Dock icon to open Settings; right-click it for quiet and listening. Off, Chirkut lives in the menu bar and the notch.") {
@@ -454,7 +486,7 @@ private struct ShortcutRecorder: View {
                 .font(.system(size: 12)).tracking(0.5)
                 .foregroundStyle(isRecording ? SK.brown : (combo == nil ? SK.ink3 : SK.ink))
                 .padding(.horizontal, 9).frame(minWidth: 64).frame(height: 24)
-                .background(RoundedRectangle(cornerRadius: 6).fill(isRecording ? SK.select : .white))
+                .background(RoundedRectangle(cornerRadius: 6).fill(isRecording ? SK.select : SK.field))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(isRecording ? SK.brown : SK.control))
                 .contentShape(Rectangle())
         }

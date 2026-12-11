@@ -662,6 +662,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func closeSettingsWindow() { settingsWindow.close() }
+    func applySettingsLook() { settingsWindow.applyLook() }
 
     /// The "New session" choices: agents that are installed or connected, recent folders.
     func refreshLauncher() {

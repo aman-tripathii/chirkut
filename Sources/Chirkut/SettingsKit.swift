@@ -8,26 +8,35 @@ import SwiftUI
 // icon, outlined and dark-brown buttons, a tip at the foot. No blue, no violet (docs/DESIGN.md).
 
 enum SK {
-    static let backdrop = Color(hex: 0xF4E2C6)
-    static let page = Color(hex: 0xFAF3E7)
-    static let side = Color(hex: 0xF3E6D0)
-    static let card = Color(hex: 0xFFFAF2)
-    static let line = Color(hex: 0xEADBC2)
-    static let control = Color(hex: 0xE0CDB0)
-    static let ink = Color(hex: 0x2A2017)
-    static let ink2 = Color(hex: 0x5F5140)
-    static let ink3 = Color(hex: 0x8F7F68)
-    static let brown = Color(hex: 0x9A6A3C)
-    static let dark = Color(hex: 0x3A2A1C)
-    static let select = Color(hex: 0xEAD7B9)
-    static let tag = Color(hex: 0xF3DFC1)
-    static let ok = Color(hex: 0x2F8A3A)
-    static let okBack = Color(hex: 0xE2F1DC)
-    static let wait = Color(hex: 0xB36A12)
-    static let waitBack = Color(hex: 0xF8E6CC)
-    static let risk = Color(hex: 0xB3261E)
-    static let riskBack = Color(hex: 0xF7DEDA)
-    static let tip = Color(hex: 0xF4E5CB)
+    // Each colour is (Cream, Dark Ink). The window's appearance picks one: Settings › General › Look.
+    static let backdrop = Color(light: 0xF4E2C6, dark: 0x16120E)
+    static let page = Color(light: 0xFAF3E7, dark: 0x1E1914)
+    static let side = Color(light: 0xF3E6D0, dark: 0x241D17)
+    static let card = Color(light: 0xFFFAF2, dark: 0x2A221B)
+    static let line = Color(light: 0xEADBC2, dark: 0x3A3027)
+    static let control = Color(light: 0xE0CDB0, dark: 0x4B3E31)
+    static let ink = Color(light: 0x2A2017, dark: 0xF2E8DA)
+    static let ink2 = Color(light: 0x5F5140, dark: 0xCBBBA5)
+    static let ink3 = Color(light: 0x8F7F68, dark: 0x9A8973)
+    static let brown = Color(light: 0x9A6A3C, dark: 0xD39A5F)
+    /// The strong button's fill and the text on it: dark on cream, light on ink.
+    static let dark = Color(light: 0x3A2A1C, dark: 0xEAD9C0)
+    static let onDark = Color(light: 0xFBF3E4, dark: 0x1E1914)
+    /// Fields, quiet buttons and the selected segment: white on cream.
+    static let field = Color(light: 0xFFFFFF, dark: 0x332A22)
+    /// A chosen picture card.
+    static let chosen = Color(light: 0xF7EAD6, dark: 0x3A2E22)
+    /// Tiles behind icons and logos drawn for a dark ground: dark in both looks.
+    static let tile = Color(hex: 0x3A2A1C)
+    static let select = Color(light: 0xEAD7B9, dark: 0x3F3226)
+    static let tag = Color(light: 0xF3DFC1, dark: 0x3A2E22)
+    static let ok = Color(light: 0x2F8A3A, dark: 0x6BC17A)
+    static let okBack = Color(light: 0xE2F1DC, dark: 0x1F3323)
+    static let wait = Color(light: 0xB36A12, dark: 0xE0A050)
+    static let waitBack = Color(light: 0xF8E6CC, dark: 0x3A2A14)
+    static let risk = Color(light: 0xB3261E, dark: 0xE8776F)
+    static let riskBack = Color(light: 0xF7DEDA, dark: 0x3A1E1B)
+    static let tip = Color(light: 0xF4E5CB, dark: 0x2E261C)
     /// Space either side of a page.
     static let gutter: CGFloat = 30
 
@@ -65,6 +74,17 @@ enum SK {
 extension Color {
     init(hex: UInt32) {
         self.init(.sRGB, red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+
+    /// One colour for a light appearance and one for a dark one, resolved as the view draws.
+    init(light: UInt32, dark: UInt32) {
+        func rgb(_ hex: UInt32) -> NSColor {
+            NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        }
+        let light = rgb(light), dark = rgb(dark)
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+        })
     }
 }
 
@@ -228,12 +248,17 @@ struct SKPeek: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             if let art = SK.resource("Character/waving.jpg") {
-                Image(nsImage: art).resizable().interpolation(.high)
+                // Ink only: the drawing's paper is darker than the sidebar, so lift the pencil off
+                // it (paper to clear, lines kept) and draw those lines in the page's ink: brown-black
+                // on Cream, light chalk on Dark Ink.
+                SK.ink
                     .frame(width: 236, height: 236)
-                    // Ink only: the drawing's paper is darker than the sidebar, so lift the
-                    // pencil off it (paper to clear, lines to ink) rather than blend the photo.
-                    .brightness(0.1).contrast(1.35)
-                    .colorInvert().luminanceToAlpha()
+                    .mask {
+                        Image(nsImage: art).resizable().interpolation(.high)
+                            .frame(width: 236, height: 236)
+                            .brightness(0.1).contrast(1.35)
+                            .colorInvert().luminanceToAlpha()
+                    }
                     .mask(RadialGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.7), .init(color: .clear, location: 1)], center: UnitPoint(x: 0.47, y: 0.46), startRadius: 0, endRadius: 118))
                     .offset(x: -6, y: 30)
                     .frame(width: 220, height: 150)
@@ -332,10 +357,10 @@ struct SKPill: View {
             case .wait: Circle().fill(SK.wait).frame(width: 9, height: 9)
             case .lock: SKGlyph("lock.fill", size: 14).foregroundStyle(Color(hex: 0xB07A2A))
             }
-            Text(text).font(.system(size: 12.5, weight: .medium)).foregroundStyle(kind == .lock ? Color(hex: 0x8A5A1C) : SK.ink)
+            Text(text).font(.system(size: 12.5, weight: .medium)).foregroundStyle(kind == .lock ? Color(light: 0x8A5A1C, dark: 0xE0B98A) : SK.ink)
         }
         .padding(.horizontal, 14).frame(height: 30)
-        .background(Capsule().fill(Color(hex: 0xF5E8D2)))
+        .background(Capsule().fill(Color(light: 0xF5E8D2, dark: 0x3A2E22)))
         .overlay(Capsule().strokeBorder(SK.line))
     }
 }
@@ -536,13 +561,13 @@ struct SKTile: View {
         switch tile {
         case .logo(let name, let onDark):
             ZStack {
-                RoundedRectangle(cornerRadius: 11).fill(onDark ? SK.dark : .white)
+                RoundedRectangle(cornerRadius: 11).fill(onDark ? SK.tile : .white)
                 RoundedRectangle(cornerRadius: 11).strokeBorder(onDark ? .clear : SK.line)
                 if let image = SK.resource("Logos/\(name).svg") { Image(nsImage: image).resizable().scaledToFit().padding(11) }
             }
             .frame(width: 50, height: 50)
         case .symbol(let symbol):
-            RoundedRectangle(cornerRadius: 11).fill(SK.dark).frame(width: 50, height: 50)
+            RoundedRectangle(cornerRadius: 11).fill(SK.tile).frame(width: 50, height: 50)
                 .overlay(SKGlyph(symbol, size: 25).foregroundStyle(Color(hex: 0xF5E8D2)))
         }
     }
@@ -553,7 +578,7 @@ struct SKTile: View {
 
 struct SKNew: View {
     var body: some View {
-        Text("New").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Color(hex: 0xF5E8D2))
+        Text("New").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(SK.onDark)
             .padding(.horizontal, 6).frame(height: 16).background(Capsule().fill(SK.dark))
     }
 }
@@ -561,7 +586,7 @@ struct SKNew: View {
 struct SKTag: View {
     let text: String
     var body: some View {
-        Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(Color(hex: 0x6F4A1F)).lineLimit(1).fixedSize()
+        Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(Color(light: 0x6F4A1F, dark: 0xE0B98A)).lineLimit(1).fixedSize()
             .padding(.horizontal, 8).frame(height: 20).background(Capsule().fill(SK.tag))
     }
 }
@@ -611,9 +636,9 @@ struct SKButtonStyle: ButtonStyle {
         configuration.label
             .font(.system(size: 12.5, weight: .medium))
             .lineLimit(1).fixedSize()
-            .foregroundStyle(kind == .dark ? Color(hex: 0xFBF3E4) : kind == .danger ? SK.risk : SK.ink)
+            .foregroundStyle(kind == .dark ? SK.onDark : kind == .danger ? SK.risk : SK.ink)
             .padding(.horizontal, 13).frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 8).fill(kind == .dark ? SK.dark : kind == .danger ? SK.riskBack : .white))
+            .background(RoundedRectangle(cornerRadius: 8).fill(kind == .dark ? SK.dark : kind == .danger ? SK.riskBack : SK.field))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(kind == .outline ? SK.control : .clear))
             .opacity(configuration.isPressed ? 0.75 : 1)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
@@ -638,7 +663,7 @@ struct SKMore<Items: View>: View {
         Button { open.toggle() } label: {
             SKGlyph("ellipsis", size: 17).foregroundStyle(SK.ink)
                 .frame(width: 28, height: 28)
-                .background(RoundedRectangle(cornerRadius: 8).fill(.white))
+                .background(RoundedRectangle(cornerRadius: 8).fill(SK.field))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(SK.control))
                 .contentShape(RoundedRectangle(cornerRadius: 8))
         }
@@ -683,7 +708,7 @@ struct SKMenuRowStyle: ButtonStyle {
 struct SKToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
-            Capsule().fill(configuration.isOn ? SK.brown : Color(hex: 0xE4D3B6))
+            Capsule().fill(configuration.isOn ? SK.brown : Color(light: 0xE4D3B6, dark: 0x4B3E31))
                 .frame(width: 32, height: 19)
                 .overlay(alignment: configuration.isOn ? .trailing : .leading) {
                     Circle().fill(.white).shadow(color: .black.opacity(0.12), radius: 1, y: 0.5).padding(2)
@@ -716,7 +741,7 @@ struct SKSegmented<Value: Hashable>: View {
                     Text(title).font(.system(size: 12, weight: selection == value ? .medium : .regular))
                         .foregroundStyle(selection == value ? SK.ink : SK.ink2)
                         .padding(.horizontal, 11).frame(height: 24)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(selection == value ? .white : .clear)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(selection == value ? SK.field : .clear)
                             .shadow(color: .black.opacity(selection == value ? 0.1 : 0), radius: 1, y: 0.5))
                         .contentShape(Rectangle())
                 }
@@ -724,7 +749,7 @@ struct SKSegmented<Value: Hashable>: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0xF1E3CB)))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color(light: 0xF1E3CB, dark: 0x2E261C)))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(SK.line))
         .fixedSize()
     }
@@ -756,7 +781,7 @@ struct SKKeys: View {
     var body: some View {
         Text(keys).font(.system(size: 12)).tracking(0.5).foregroundStyle(SK.ink)
             .padding(.horizontal, 9).frame(height: 24)
-            .background(RoundedRectangle(cornerRadius: 6).fill(.white))
+            .background(RoundedRectangle(cornerRadius: 6).fill(SK.field))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(SK.control))
     }
 }
@@ -797,7 +822,7 @@ struct SKChoices<Value: Hashable>: View {
                     }
                     .foregroundStyle(choice.dark ? Color(hex: 0xF5E8D2) : SK.ink)
                     .padding(.horizontal, 12).frame(height: 54)
-                    .background(RoundedRectangle(cornerRadius: 11).fill(choice.dark ? Color(hex: 0x1F1A15) : on ? Color(hex: 0xF7EAD6) : .white))
+                    .background(RoundedRectangle(cornerRadius: 11).fill(choice.dark ? Color(hex: 0x1F1A15) : on ? SK.chosen : SK.field))
                     .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(on ? SK.brown : choice.dark ? .clear : SK.line, lineWidth: on ? 2 : 1))
                     .contentShape(Rectangle())
                 }
@@ -832,7 +857,7 @@ struct SKMenuButton<Items: View>: View {
             }
             .font(.system(size: 12.5)).foregroundStyle(SK.ink)
             .padding(.horizontal, 11).frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 8).fill(.white))
+            .background(RoundedRectangle(cornerRadius: 8).fill(SK.field))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(SK.control))
             .contentShape(Rectangle())
         }
