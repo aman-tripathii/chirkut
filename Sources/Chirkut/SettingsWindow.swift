@@ -13,18 +13,17 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     enum Pane: String, CaseIterable, Identifiable {
-        case general, notch, chirkut, listening, shortcuts, assistant, models, agents, calendar, tools, about
+        case welcome, general, notch, chirkut, listening, shortcuts, assistant, models, agents, calendar, tools, about
         // Reached from another page or from the app, not listed in the sidebar.
-        case welcome, prompter, recap
+        case prompter, recap
         var id: String { rawValue }
 
-        static let sidebar: [Pane] = [.general, .notch, .chirkut, .listening, .shortcuts, .assistant, .models, .agents, .calendar, .tools, .about]
+        static let sidebar: [Pane] = [.welcome, .general, .notch, .chirkut, .listening, .shortcuts, .assistant, .models, .agents, .calendar, .tools, .about]
 
         /// The sidebar row lit while this page shows.
         var listed: Pane {
             switch self {
             case .prompter, .recap: .tools
-            case .welcome: .general
             default: self
             }
         }
