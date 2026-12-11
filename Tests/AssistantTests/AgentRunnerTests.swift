@@ -6,10 +6,14 @@ import Testing
 final class ScriptedBackend: AgentBackend {
     var turns: [AgentTurn]
     var seen: [[AgentMessage]] = []
+    var toolCounts: [Int] = []
+    var systems: [String] = []
     init(_ turns: [AgentTurn]) { self.turns = turns }
     func turn(messages: [AgentMessage], tools: [ToolSpec], system: String,
               onText: @escaping (String) -> Void) async throws -> AgentTurn {
         seen.append(messages)
+        toolCounts.append(tools.count)
+        systems.append(system)
         let next = turns.isEmpty ? AgentTurn(text: "done", calls: [], rawAnthropic: nil, stopReason: "end_turn") : turns.removeFirst()
         onText(next.text)
         return next
@@ -59,12 +63,41 @@ struct AgentRunnerTests {
         #expect(tool.runs == 0)
     }
 
-    @Test("Stops at the step cap instead of looping forever")
+    @Test("At the step cap the last turn has no tools, so the model answers in words")
     func cap() async throws {
-        let backend = ScriptedBackend((0..<40).map { call("c\($0)") })
-        let text = try await AgentRunner(backend: backend, tools: [EchoTool()]).send("go", system: "s") { _ in }
+        let backend = ScriptedBackend((0..<40).map { call("c\($0)", "echo", #"{"text":"\#($0)"}"#) })
+        _ = try await AgentRunner(backend: backend, tools: [EchoTool()]).send("go", system: "s") { _ in }
         #expect(backend.seen.count == AgentRunner.maxSteps)
-        #expect(text.contains("stopped after"))
+        #expect(backend.toolCounts.last == 0 && backend.toolCounts.dropLast().allSatisfy { $0 == 1 })
+        #expect(backend.systems.last?.contains("cannot use tools") == true)
+    }
+
+    @Test("The same call a third time is refused, and the tool does not run again")
+    func repeats() async throws {
+        let backend = ScriptedBackend([call("a"), call("b", "echo", #"{ "text" : "hi" }"#), call("c"), answer])
+        let tool = EchoTool()
+        _ = try await AgentRunner(backend: backend, tools: [tool]).send("go", system: "s") { _ in }
+        #expect(tool.runs == 2)
+        guard case .results(let third)? = backend.seen.last?.last else { Issue.record("no results"); return }
+        #expect(third.first?.isError == true && third.first?.content.contains("exact call") == true)
+    }
+
+    @Test("Two calls taking turns are stopped")
+    func pingPong() async throws {
+        let a = #"{"text":"a"}"#, b = #"{"text":"b"}"#
+        var guardrail = LoopGuard()
+        let refusals = (0..<6).map { guardrail.check(ToolCall(id: "\($0)", name: "echo", arguments: $0.isMultiple(of: 2) ? a : b)) }
+        // The 5th is the same call a third time; the 6th completes A B A B A B.
+        #expect(refusals.prefix(4).allSatisfy { $0 == nil })
+        #expect(refusals[5] != nil)
+    }
+
+    @Test("Three failures in a row end the tool use: the next turn has no tools")
+    func breaker() async throws {
+        let backend = ScriptedBackend([call("a", "missing", "{}"), call("b", "missing", #"{"x":1}"#), call("c", "missing", #"{"x":2}"#), answer])
+        let text = try await AgentRunner(backend: backend, tools: [EchoTool()]).send("go", system: "s") { _ in }
+        #expect(backend.toolCounts == [1, 1, 1, 0])
+        #expect(text == "All done.")
     }
 
     @Test("An unanswered tool call is answered before the next send")
@@ -80,9 +113,28 @@ struct AgentRunnerTests {
         #expect(results[1].isError)
     }
 
-    @Test("Long tool output is cut")
+    @Test("A result without its call is dropped (history cut in the middle)")
+    func orphanResult() {
+        let repaired = AgentRunner.repaired([
+            .results([ToolResult(callID: "gone", name: "echo", content: "old", isError: false)]),
+            .user("hi"),
+            .assistant(text: "", calls: [ToolCall(id: "x", name: "echo", arguments: "{}")], rawAnthropic: nil),
+            .results([ToolResult(callID: "x", name: "echo", content: "ok", isError: false),
+                      ToolResult(callID: "stray", name: "echo", content: "?", isError: false)]),
+        ])
+        #expect(repaired.count == 3)
+        guard case .results(let results) = repaired.last else { Issue.record("no results"); return }
+        #expect(results.map(\.callID) == ["x"])
+    }
+
+    @Test("Long output keeps its start and end, says how much is left out, and fits a small model's window")
     func truncation() {
-        let cut = AgentRunner.truncate(String(repeating: "a", count: 25_000))
-        #expect(cut.utf8.count < 21_000 && cut.contains("[cut:"))
+        let text = "START" + String(repeating: "a\n", count: 15_000) + "TOTAL: 42"
+        let cut = AgentRunner.truncate(text)
+        #expect(cut.count < 20_200 && cut.hasPrefix("[30014 characters, 15001 lines;"))
+        #expect(cut.contains("START") && cut.hasSuffix("TOTAL: 42"))
+        #expect(AgentRunner.outputCap(window: 14_000) == 3_500)
+        #expect(AgentRunner.outputCap(window: nil) == AgentRunner.maxToolOutput)
+        #expect(AgentRunner.truncate("short", to: 10) == "short")
     }
 }
