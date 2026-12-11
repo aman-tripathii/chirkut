@@ -285,11 +285,14 @@ final class MetadataSearch {
     private func finish() {
         guard let continuation else { return }
         self.continuation = nil
+        // Stopped first, so the results are final: reading a sorted result while Spotlight was still
+        // gathering a large match (the 5 s cut-off) held the main thread for minutes and froze the
+        // app (the task suite, 2026-12-11).
+        query.stop()
         query.disableUpdates()
         let paths = (0..<min(query.resultCount, limit)).compactMap {
             (query.result(at: $0) as? NSMetadataItem)?.value(forAttribute: NSMetadataItemPathKey) as? String
         }
-        query.stop()
         if let observer { NotificationCenter.default.removeObserver(observer) }
         continuation.resume(returning: paths)
     }
