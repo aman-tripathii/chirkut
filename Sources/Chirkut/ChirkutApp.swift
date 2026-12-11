@@ -1047,8 +1047,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 artwork: artworkData,
                 capturedAt: mediaReadAt,
                 shuffle: track.shuffle
-            )
+            ).with(kind: mediaKind(track))
         })
+    }
+
+    /// Kinds looked up on Wikipedia, by title and artist, so each is asked once.
+    private var mediaKinds: [String: MediaKind] = [:]
+
+    /// A song, a film, a podcast...: from the app, the length and the title; when that says nothing,
+    /// from Wikipedia, only with its switch on (Settings, Assistant, Web). Only the title and artist are sent.
+    private func mediaKind(_ track: NowPlaying) -> MediaKind {
+        let guess = MediaKind.guess(title: track.title, artist: track.artist, app: track.bundleID, duration: track.duration)
+        guard guess == .unknown, !track.title.isEmpty else { return guess }
+        let key = track.title + "|" + track.artist
+        if let known = mediaKinds[key] { return known }
+        guard UserDefaults.standard.bool(forKey: WebTools.wikipediaKey) else { return .unknown }
+        mediaKinds[key] = .unknown   // asked once, even if the answer never comes
+        let topic = [track.title, track.artist].filter { !$0.isEmpty }.joined(separator: " ")
+        Task { [weak self] in
+            guard let opening = await WebTools.wikipediaOpening(topic) else { return }
+            let kind = MediaKind.from(article: opening)
+            guard let self, kind != .unknown else { return }
+            self.mediaKinds[key] = kind
+            self.publishMedia()
+        }
+        return .unknown
     }
 
     /// What plays while the user talks with Chirkut. On the Mac's own speakers echo cancelling
