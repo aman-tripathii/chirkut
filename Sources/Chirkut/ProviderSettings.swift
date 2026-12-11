@@ -163,6 +163,7 @@ final class ProviderSettings {
             }
             provider.approve = approve
             provider.hidden = hiddenTools
+            provider.fallback = localFallback()
             return provider
         }
         if let model = installedModels.first(where: { LocalModelProvider.id(for: $0) == id }) {
@@ -201,6 +202,27 @@ final class ProviderSettings {
         provider.approve = approve
         provider.hidden = hiddenTools
         return provider
+    }
+
+    /// The model on this Mac a cloud model hands a turn to when it keeps failing: a downloaded
+    /// model that fits this Mac first, then a model file another app left (not a server, which
+    /// may be closed). Nil when there is none.
+    private func localFallback() -> (() async throws -> (backend: AgentBackend, name: String))? {
+        let device = DeviceProfile.current
+        if let model = installedModels.first(where: { ModelFit.of($0, on: device) != .tooLarge }) {
+            let file = store.installedURL(model)
+            return {
+                let endpoint = try await LlamaServer.shared.endpoint(for: file)
+                return (OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model.id), model.name)
+            }
+        }
+        if let found = found.first(where: { if case .file = $0.source, let bytes = $0.bytes { ModelFit.of(bytes: bytes, on: device) != .tooLarge } else { false } }) {
+            return {
+                let endpoint = try await FoundModelProvider.endpoint(found)
+                return (OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: endpoint.model), found.name)
+            }
+        }
+        return nil
     }
 
     func select(_ id: String) {

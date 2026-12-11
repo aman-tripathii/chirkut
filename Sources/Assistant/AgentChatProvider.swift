@@ -50,6 +50,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     private var judged: (heard: String, decision: Mind.Decision)?
     /// Tools not to offer now (the browser's, while no browser is connected).
     public var hidden: () -> Set<String> = { [] }
+    /// A model on this Mac to answer with when this (cloud) model keeps failing, and its name.
+    /// Never set for a local model: falling back to the cloud would send what was meant to stay here.
+    public var fallback: (() async throws -> (backend: AgentBackend, name: String))?
 
     public init(id: String, displayName: String, isOnDevice: Bool, tools: [AgentTool],
                 status: @escaping () -> ProviderStatus, backend: @escaping () async throws -> AgentBackend) {
@@ -83,7 +86,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
             let task = Task { @MainActor [weak self] in
                 guard let self else { return }
                 do {
-                    let backend = try await self.makeBackend()
+                    let backend = ResilientBackend(primary: try await self.makeBackend(), fallback: self.isOnDevice ? nil : self.fallback)
                     // A local model may restart on a new port: keep the conversation, swap the link.
                     let runner: AgentRunner
                     if let current = self.runner {
@@ -145,6 +148,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                             steps.append("› " + Self.label(name) + "…")
                         case .toolFinished(let name, let ok):
                             if !steps.isEmpty { steps[steps.count - 1] = (ok ? "✓ " : "✗ ") + Self.label(name) }
+                        case .notice(let words):
+                            steps.append("› " + words + "…")
                         }
                         show()
                     }

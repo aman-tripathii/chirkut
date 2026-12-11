@@ -111,6 +111,8 @@ public enum AgentEvent: Sendable, Equatable {
     case text(String)
     case toolStarted(name: String, arguments: String)
     case toolFinished(name: String, ok: Bool)
+    /// Something the user should know about the model itself (a retry, a fallback).
+    case notice(String)
 }
 
 @MainActor
@@ -187,6 +189,7 @@ public final class AgentRunner {
         if let window { messages = Self.fitted(messages, to: window) }
         messages.append(.user(prompt))
         var answer = ""
+        (backend as? ResilientBackend)?.onNotice = { onEvent(.notice($0)) }
         let cap = Self.outputCap(window: window)
         var guardrail = LoopGuard()
         for step in 0..<Self.maxSteps {
