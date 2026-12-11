@@ -136,6 +136,8 @@ final class HeyChirkut {
 
     /// Starts a conversation without the wake word.
     func talk() {
+        // Never silently: say why the key did nothing.
+        if !othersRecord.isEmpty { log("talk: another app is recording (\(othersRecord.joined(separator: ", ")))"); onBusyMicrophone?(othersRecord) }
         guard !isLocked, !isPaused, lesson == nil, othersRecord.isEmpty else { return }
         // A key, a click or Siri: listening comes back for good, not only for this conversation.
         if isAsleep { log("awake"); isAsleep = false }
@@ -168,6 +170,8 @@ final class HeyChirkut {
     @ObservationIgnored private var holding: Task<Void, Never>?
     /// False while a song plays that the microphone cannot leave out: its words would be taken for the user's.
     @ObservationIgnored var isQuietAround: () -> Bool = { true }
+    /// The talk key was pressed while another app records (a call): told which, to show it.
+    @ObservationIgnored var onBusyMicrophone: (([String]) -> Void)?
 
     /// The voice key is held.
     @ObservationIgnored var isPaused = false { didSet { if isPaused != oldValue { refresh() } } }
