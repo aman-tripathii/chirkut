@@ -72,13 +72,7 @@ struct OnboardingView: View {
                 Button("Open System Settings") { GeneralPage.openPrivacy("Privacy_Microphone") }.buttonStyle(.skOutline)
             }
         }
-        if hey.needsModel {
-            SKLine(label: "Speech model", sub: hey.downloadProblem ?? "Apple\u{2019}s, for your language. Downloaded once, runs on this Mac.") {
-                if hey.isDownloading { ProgressView().controlSize(.small) } else {
-                    Button("Download") { hey.download() }.buttonStyle(.skDark).accessibilityIdentifier("onboarding-speech-model")
-                }
-            }
-        }
+        SpeechLanguageLine(hey: hey, voice: app.voiceSettings)
         SKLine(label: "Listen for \u{201C}Hey Chirkut\u{201D}",
                sub: hey.problem ?? (talkReady ? "Say \u{201C}Hey Chirkut\u{201D}, or tap \(TalkKey.choice.label). The bars move when it hears you." : nil)) {
             if hey.isEnabled, micStatus == .authorized { LevelBars(level: Double(hey.level)) }

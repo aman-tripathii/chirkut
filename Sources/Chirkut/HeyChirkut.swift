@@ -385,6 +385,15 @@ final class HeyChirkut {
             Self.os.info("speech model download: failed: \(error.localizedDescription, privacy: .public)")
         }
         isDownloading = false
+        if downloadProblem == nil { await languageChanged() } else { refresh(); await updateStandIn() }
+    }
+
+    /// A different language was picked, or its model just arrived: listen with the right model
+    /// now. A running listener kept the stand-in until it next restarted.
+    func languageChanged() async {
+        if listener.isRunning { listener.stop() }
+        needsModel = false
+        problem = nil
         refresh()
         await updateStandIn()
     }

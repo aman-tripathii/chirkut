@@ -294,15 +294,7 @@ struct ListeningPage: View {
                             .accessibilityIdentifier("settings-hey-idle")
                     }
                 }
-                SKLine(label: "Language", sub: hey.downloadProblem ?? hey.standIn.map { "Listening in \($0.using) until \($0.for) is downloaded." } ?? speechModel) {
-                    if hey.needsModel || hey.standIn != nil || { if case .missing = voice.model { return true }; return false }() {
-                        Button(hey.isDownloading ? "Downloading\u{2026}" : "Download from Apple") { Task { await hey.download(); voice.refresh() } }
-                            .buttonStyle(.skDark).disabled(hey.isDownloading).accessibilityIdentifier("settings-voice-download")
-                    }
-                    SKPopup(selection: Binding(get: { voice.language }, set: { voice.language = $0 }),
-                            options: [("", "Same as this Mac")] + voice.languages.map { ($0.id, $0.name) })
-                        .accessibilityIdentifier("settings-voice-language")
-                }
+                SpeechLanguageLine(hey: hey, voice: voice)
                 teach
                 // The download lives on the Language line above; here only what else is wrong.
                 if let problem = hey.problem, !hey.needsModel {
@@ -350,17 +342,6 @@ struct ListeningPage: View {
         guard hey.isEnabled || hey.lesson != nil else { return nil }
         guard let heard = hey.lastHeard else { return "Say something: the bars move when it hears you." }
         return "Heard: \u{201C}\(heard.text)\u{201D}" + (heard.woke ? "  ✓" : "")
-    }
-
-    private var speechModel: String? {
-        switch voice.model {
-        case .checking: "Checking the speech model…"
-        case .installed: "Speech model on this Mac"
-        case .missing: "Apple's speech model is not on this Mac yet"
-        case .unsupported: "On-device speech does not support this language"
-        case .downloading: "Downloading…"
-        case .failed(let message): "Download failed: \(message)"
-        }
     }
 
     @ViewBuilder private var teach: some View {
