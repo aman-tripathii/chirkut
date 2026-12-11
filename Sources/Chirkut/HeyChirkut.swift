@@ -16,7 +16,7 @@ final class HeyChirkut {
     /// Taught phrases wanted.
     static let lessons = 4
 
-    var isEnabled = UserDefaults.standard.bool(forKey: enabledKey) {
+    var isEnabled = UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? FirstRun.listens {
         didSet {
             UserDefaults.standard.set(isEnabled, forKey: Self.enabledKey)
             isAsleep = false
@@ -283,8 +283,28 @@ final class HeyChirkut {
         if isEnabled { idle.restart() }
     }
 
+    static let micAskedKey = "voice.microphoneAsked"
+
+    /// macOS has a yes or no for the microphone, or setup has asked, or setup is done (FirstRun).
+    var mayStartMicrophone: Bool {
+        FirstRun.mayStartMicrophone(asked: UserDefaults.standard.bool(forKey: Self.micAskedKey),
+                                    answered: AVCaptureDevice.authorizationStatus(for: .audio) != .notDetermined,
+                                    setupDone: UserDefaults.standard.bool(forKey: OnboardingView.completedKey))
+    }
+
+    /// Setup's "Allow microphone": macOS asks, then listening starts if the answer is yes.
+    func askForMicrophone() {
+        UserDefaults.standard.set(true, forKey: Self.micAskedKey)
+        AVCaptureDevice.requestAccess(for: .audio) { _ in
+            Task { @MainActor [weak self] in self?.refresh() }
+        }
+    }
+
+    /// Setup finished: start listening if it is on and was waiting for that.
+    func setupFinished() { refresh() }
+
     private func refresh() {
-        guard ((isEnabled && !isAsleep) || lesson != nil || isCalled), !isPaused, !isLocked else {
+        guard ((isEnabled && !isAsleep) || lesson != nil || isCalled), !isPaused, !isLocked, mayStartMicrophone else {
             restart?.cancel()
             giveUp()
             listener.stop()

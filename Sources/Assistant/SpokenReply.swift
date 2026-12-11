@@ -120,7 +120,7 @@ public final class SpokenReply {
 
     /// The chosen pack voice, when the pack is installed.
     static var packVoice: (pack: VoicePack, name: String, semitones: Float)? {
-        guard let id = UserDefaults.standard.string(forKey: voiceKey), let pack = VoicePack.all.first(where: { id.hasPrefix($0.prefix) }), pack.isReady else { return nil }
+        guard let id = UserDefaults.standard.string(forKey: voiceKey) ?? FirstRun.voiceID as String?, let pack = VoicePack.all.first(where: { id.hasPrefix($0.prefix) }), pack.isReady else { return nil }
         let parts = id.dropFirst(pack.prefix.count).split(separator: "@")
         return (pack, String(parts[0]), parts.count > 1 ? Float(parts[1]) ?? 0 : 0)
     }

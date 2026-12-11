@@ -328,7 +328,7 @@ private struct QuietCard: View {
 
 private struct ShortcutsPage: View {
     let app: AppDelegate
-    @AppStorage(TalkKey.key) private var talkKey = TalkKey.Choice.off.rawValue
+    @AppStorage(TalkKey.key) private var talkKey = FirstRun.talkKey
     @AppStorage(AppDelegate.shortcutsKey) private var enabled = false
     @State private var map = ShortcutMap.load()
     @State private var recording: ShortcutAction?

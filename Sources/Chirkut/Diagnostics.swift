@@ -1,5 +1,6 @@
 import AgentBridge
 import AppKit
+import AVFoundation
 import Assistant
 import NotchShell
 import SwiftUI
@@ -51,8 +52,14 @@ struct DiagnosticsReport {
         report.island = "\(app.notch.state.floating ? "floating" : "on the notch"), put back \(app.notch.timesPutBack) times since launch"
         report.models = app.providers.installedModels.map(\.name)
         report.agents = [app.claudeCode, app.codex, app.kiro, app.cursor, app.copilot].map(\.statusText)
-        report.permissions = ["Accessibility: \(AccessibilityAccess.isGranted ? "allowed" : "off")", "Beat meter: \(app.beatMeter.status)",
-                              "Message banners: \(app.bannerMirror.filter.title)"]
+        let hey = app.heyChirkut, mic = AVCaptureDevice.authorizationStatus(for: .audio)
+        let micText = switch mic { case .authorized: "allowed"; case .denied: "denied"; case .restricted: "restricted"; default: "not asked" }
+        let listening = !hey.isEnabled ? "off" : hey.isAsleep ? "asleep (idle)" : hey.needsModel ? "waiting for the speech model download"
+            : !hey.mayStartMicrophone ? "waiting for setup" : hey.problem ?? "on"
+        report.permissions = ["Accessibility: \(AccessibilityAccess.isGranted ? "allowed" : "off")", "Microphone: \(micText)",
+                              "Listening: \(listening)", "Speech language: \(VoiceInput.preferredLocale.identifier)",
+                              "Talk key: \(TalkKey.choice.rawValue)", "Voice: \(app.voiceSettings.voiceID.isEmpty ? "system" : app.voiceSettings.voiceID)",
+                              "Beat meter: \(app.beatMeter.status)", "Message banners: \(app.bannerMirror.filter.title)"]
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         report.appearance = (try? encoder.encode(app.appearance.value)).map { String(decoding: $0, as: UTF8.self) } ?? "-"

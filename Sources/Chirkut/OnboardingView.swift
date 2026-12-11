@@ -64,6 +64,7 @@ struct OnboardingView: View {
                 Spacer()
                 Button("Done") {
                     UserDefaults.standard.set(true, forKey: Self.completedKey)
+                    app.heyChirkut.setupFinished()
                     app.closeSettingsWindow()
                 }
                 .keyboardShortcut(.defaultAction)

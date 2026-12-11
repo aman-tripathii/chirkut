@@ -27,7 +27,7 @@ final class VoiceSettings {
     }
 
     /// The voice for answers ("" = the most natural one installed).
-    var voiceID = UserDefaults.standard.string(forKey: SpokenReply.voiceKey) ?? "" {
+    var voiceID = UserDefaults.standard.string(forKey: SpokenReply.voiceKey) ?? FirstRun.voiceID {
         didSet { if voiceID.isEmpty { UserDefaults.standard.removeObject(forKey: SpokenReply.voiceKey) } else { UserDefaults.standard.set(voiceID, forKey: SpokenReply.voiceKey) } }
     }
     /// Read again whenever Settings shows them: a voice downloaded a minute ago must be here.
@@ -42,8 +42,8 @@ final class VoiceSettings {
         voice.name.replacingOccurrences(of: #" \((Premium|Enhanced)\)"#, with: "", options: .regularExpression) + (voice.language == AVSpeechSynthesisVoice.currentLanguageCode() ? "" : ", " + (Locale.current.localizedString(forIdentifier: voice.language) ?? voice.language)) + (voice.quality == .premium ? " (most natural)" : voice.quality == .enhanced ? " (natural)" : " (basic)")
     }
 
-    /// Read answers aloud when the question was spoken. Off until the user turns it on.
-    var spokenReplies = UserDefaults.standard.bool(forKey: SpokenReply.enabledKey) {
+    /// Read answers aloud when the question was spoken. On for a new user (FirstRun).
+    var spokenReplies = UserDefaults.standard.object(forKey: SpokenReply.enabledKey) as? Bool ?? FirstRun.readsAloud {
         didSet { UserDefaults.standard.set(spokenReplies, forKey: SpokenReply.enabledKey) }
     }
 
