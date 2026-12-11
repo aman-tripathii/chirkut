@@ -14,6 +14,7 @@ struct AppleFailureTests {
         #expect(AppleIntelligenceProvider.failure(LanguageModelSession.GenerationError.guardrailViolation(context)) == .declined)
         #expect(AppleIntelligenceProvider.failure(LanguageModelSession.GenerationError.rateLimited(context)) == .busy)
         #expect(AppleIntelligenceProvider.failure(URLError(.timedOut)) == nil)
+        #expect(AppleIntelligenceProvider.failure(LanguageModelSession.GenerationError.unsupportedLanguageOrLocale(context)) == .language)
         if #available(macOS 27, *) {
             let tooLong = LanguageModelError.contextSizeExceeded(.init(contextSize: 8192, tokenCount: 33086, debugDescription: "x"))
             #expect(AppleIntelligenceProvider.failure(tooLong) == .tooLong)

@@ -2113,6 +2113,7 @@ private struct BatteryGlyph: View {
             RoundedRectangle(cornerRadius: 1, style: .continuous).fill(.white.opacity(0.45)).frame(width: 2, height: 5)
         }
         .onAppear { withAnimation(.easeOut(duration: 0.8).delay(0.15)) { shown = min(max(level, 0), 1) } }
+        .onChange(of: level) { _, new in withAnimation(.easeOut(duration: 0.4)) { shown = min(max(new, 0), 1) } }
         .accessibilityHidden(true)
     }
 }

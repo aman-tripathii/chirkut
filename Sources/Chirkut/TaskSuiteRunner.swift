@@ -13,7 +13,8 @@ import Foundation
 ///
 /// Safe to repeat: actions are approved only when the task allows them, everything the assistant
 /// created is undone after each run, the clipboard is put back, and apps the suite opened are quit.
-/// Runs answer through the provider directly, so nothing reaches chat history or memory.
+/// Runs answer through the provider directly, so nothing reaches chat history, and the tools that
+/// keep things outside the undo log (memory, feedback, settings, Shortcuts) are not offered.
 @MainActor
 final class TaskSuiteRunner {
     private let app: AppDelegate
@@ -23,6 +24,9 @@ final class TaskSuiteRunner {
     /// The clipboard's change count right after the suite wrote it, or after the assistant may
     /// have (copy_to_clipboard); nil when the suite has not touched it this run.
     private var suiteClipboard: Int?
+    /// The suite made ~/ChirkutTaskSuite (so it may remove it), and whether Calculator was open before.
+    private var madeFolder = false
+    private var calculatorWasOpen = false
 
     init(app: AppDelegate) { self.app = app }
 
@@ -41,8 +45,21 @@ final class TaskSuiteRunner {
             .filter { allowCloud || !$0.hasPrefix("cloud-") }
         var tasks = TaskSuite.standard.filter { only?.contains($0.id) ?? true }
         // Never disturb a Calculator the user has open.
-        if isRunning("com.apple.calculator") { tasks.removeAll { $0.id == "open-app" || $0.id == "ax-click" } }
-        let savedClipboard = NSPasteboard.general.string(forType: .string)
+        calculatorWasOpen = isRunning("com.apple.calculator")
+        if calculatorWasOpen { tasks.removeAll { $0.id == "open-app" || $0.id == "ax-click" } }
+        // The undo log keeps 20 entries; a fuller one would let a run's actions push old ones out uncounted.
+        guard app.undoLog.entries.count <= 10 else {
+            try? "The undo log already holds \(app.undoLog.entries.count) entries: run the suite right after launching Chirkut.\nDONE\n".write(toFile: reportPath, atomically: true, encoding: .utf8)
+            return
+        }
+        // An id Settings does not know would silently run on Apple's model under a wrong name.
+        let known = Set(app.providers.choices.map(\.id))
+        let unknown = brains.filter { !known.contains($0) }
+        guard unknown.isEmpty else {
+            try? "Unknown brain ids: \(unknown.joined(separator: ", ")). Known: \(known.sorted().joined(separator: ", "))\nDONE\n".write(toFile: reportPath, atomically: true, encoding: .utf8)
+            return
+        }
+        let savedClipboard = Self.snapshotClipboard()
         await prepareFixtures(for: tasks)
 
         var scores: [TaskSuite.Score] = []
@@ -68,7 +85,7 @@ final class TaskSuiteRunner {
                 try? TaskSuite.report(scores).write(toFile: reportPath, atomically: true, encoding: .utf8)
             }
         }
-        try? FileManager.default.removeItem(at: folder)
+        if madeFolder { try? FileManager.default.removeItem(at: folder) }
         try? (TaskSuite.report(scores) + "\nDONE\n").write(toFile: reportPath, atomically: true, encoding: .utf8)
     }
 
@@ -96,13 +113,26 @@ final class TaskSuiteRunner {
         let provider = app.providers.makeProvider(brain)
         var calls: [(String, String)] = []
         let allowedTitles = Set(task.allowed.map { AgentRunner.title(for: ToolSpec(name: $0, description: "")) })
-        let approve: ActionApprover = { title, _ in allowedTitles.contains(title) }
+        // UI actions only in the app the task is about: a weak model aiming at the front app must not
+        // type into whatever the user has open.
+        let app = task.setup.compactMap { if case .openApp(let id) = $0 { id } else { nil } }.first
+        let approve: ActionApprover = { title, detail in
+            guard allowedTitles.contains(title) else { return false }
+            guard title.hasPrefix("Ui "), app == "com.apple.calculator" else { return true }
+            return detail.localizedCaseInsensitiveContains("calculator") || NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.calculator"
+        }
+        // Tools that keep something outside the undo log stay out of the suite.
+        let blocked: Set<String> = ["remember", "forget", "write_feedback", "chirkut_setting", "run_shortcut", "undo_last_action"]
         if let agent = provider as? AgentChatProvider {
             agent.approve = approve
             agent.observeCall = { calls.append(($0, $1)) }
+            let hidden = agent.hidden
+            agent.hidden = { hidden().union(blocked) }
         } else if let apple = provider as? AppleIntelligenceProvider {
             apple.approve = approve
             apple.observeCall = { calls.append(($0, $1)) }
+            let hidden = apple.hidden
+            apple.hidden = { hidden().union(blocked) }
         }
         provider.reset()
         let began = Date()
@@ -127,22 +157,42 @@ final class TaskSuiteRunner {
     }
 
     /// Puts the clipboard back and quits Calculator (what the run created is undone before this).
-    private func cleanUp(after task: SuiteTask, clipboard: String?) async {
+    private func cleanUp(after task: SuiteTask, clipboard: [[NSPasteboard.PasteboardType: Data]]) async {
         // Put back only what the suite itself replaced: if the user copied something meanwhile,
         // theirs stays (a run overwrote a newer copy, 2026-12-11).
-        if NSPasteboard.general.changeCount == suiteClipboard {
-            NSPasteboard.general.clearContents()
-            if let clipboard { NSPasteboard.general.setString(clipboard, forType: .string) }
-        }
+        if NSPasteboard.general.changeCount == suiteClipboard { Self.restoreClipboard(clipboard) }
         suiteClipboard = nil
-        for running in NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.calculator") { running.terminate() }
+        // Only a Calculator this run opened (the user's own is never touched).
+        if task.id == "open-app" || task.id == "ax-click", !calculatorWasOpen {
+            for running in NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.calculator") { running.terminate() }
+        }
         try? await Task.sleep(for: .seconds(1))
+    }
+
+    /// Every item on the clipboard, every type: an image or a file copied must come back whole.
+    static func snapshotClipboard() -> [[NSPasteboard.PasteboardType: Data]] {
+        (NSPasteboard.general.pasteboardItems ?? []).map { item in
+            Dictionary(uniqueKeysWithValues: item.types.compactMap { type in item.data(forType: type).map { (type, $0) } })
+        }
+    }
+
+    static func restoreClipboard(_ items: [[NSPasteboard.PasteboardType: Data]]) {
+        NSPasteboard.general.clearContents()
+        let restored = items.map { saved -> NSPasteboardItem in
+            let item = NSPasteboardItem()
+            for (type, data) in saved { item.setData(data, forType: type) }
+            return item
+        }
+        if !restored.isEmpty { NSPasteboard.general.writeObjects(restored) }
     }
 
     private func prepareFixtures(for tasks: [SuiteTask]) async {
         var made = false
         for case .file(let name, let text) in tasks.flatMap(\.setup) {
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            if !FileManager.default.fileExists(atPath: folder.path) {
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                madeFolder = true
+            }
             try? text.write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8)
             made = true
         }
@@ -168,7 +218,8 @@ final class TaskSuiteRunner {
         var texts: [String] = []
         func walk(_ element: AXUIElement, depth: Int) {
             guard depth < 12, texts.count < 400 else { return }
-            for attribute in [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute] {
+            // Values only: titles and descriptions include the buttons' own labels ("7").
+            for attribute in [kAXValueAttribute] {
                 var value: CFTypeRef?
                 if AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success, let text = value as? String, !text.isEmpty { texts.append(text) }
             }

@@ -194,6 +194,7 @@ final class ProviderSettings {
                 let endpoint = try await FoundModelProvider.endpoint(model)
                 return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: endpoint.model)
             }
+            provider.explainError = { FoundModelProvider.explain($0, model) }
             provider.approve = approve
             provider.hidden = hiddenTools
             return provider
@@ -207,19 +208,20 @@ final class ProviderSettings {
     /// The model on this Mac a cloud model hands a turn to when it keeps failing: a downloaded
     /// model that fits this Mac first, then a model file another app left (not a server, which
     /// may be closed). Nil when there is none.
-    private func localFallback() -> (() async throws -> (backend: AgentBackend, name: String))? {
+    private func localFallback() -> ResilientBackend.Fallback? {
+        // Only a model that fits comfortably: a rate limit must not load one that needs most of the memory.
         let device = DeviceProfile.current
-        if let model = installedModels.first(where: { ModelFit.of($0, on: device) != .tooLarge }) {
+        if let model = installedModels.first(where: { ModelFit.of($0, on: device) == .comfortable }) {
             let file = store.installedURL(model)
-            return {
+            return .init(name: model.name) {
                 let endpoint = try await LlamaServer.shared.endpoint(for: file)
-                return (OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model.id), model.name)
+                return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model.id)
             }
         }
-        if let found = found.first(where: { if case .file = $0.source, let bytes = $0.bytes { ModelFit.of(bytes: bytes, on: device) != .tooLarge } else { false } }) {
-            return {
+        if let found = found.first(where: { if case .file = $0.source, let bytes = $0.bytes { ModelFit.of(bytes: bytes, on: device) == .comfortable } else { false } }) {
+            return .init(name: found.name) {
                 let endpoint = try await FoundModelProvider.endpoint(found)
-                return (OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: endpoint.model), found.name)
+                return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: endpoint.model)
             }
         }
         return nil
