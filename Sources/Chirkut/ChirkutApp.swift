@@ -161,8 +161,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Menu-bar only: no Dock icon, no app switcher entry.
-        NSApp.setActivationPolicy(.accessory)
+        // Menu-bar only, unless Settings › General › Show in Dock is on.
+        applyDockPresence()
         // A model server left behind by a crash is stopped before anything else.
         LlamaServer.stopOrphans()
         notch.isQuiet = { [quiet] in quiet.isQuiet }
@@ -632,6 +632,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private lazy var settingsWindow = SettingsWindowController(app: self)
+
+    /// Show in Dock, or a menu-bar app; the Settings window brings the Dock icon while it is open.
+    func applyDockPresence(settingsOpen: Bool = false) {
+        let regular = DockPresence.isRegular(showInDock: UserDefaults.standard.bool(forKey: DockPresence.key), settingsOpen: settingsOpen)
+        NSApp.setActivationPolicy(regular ? .regular : .accessory)
+    }
+
+    /// Clicking the Dock icon opens Settings when nothing of Chirkut's is on screen.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { openSettingsWindow() }
+        return true
+    }
+
+    /// Right-click on the Dock icon.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        menu.addItem(DockAction("Settings") { [weak self] in self?.openSettingsWindow() }.item)
+        menu.addItem(DockAction(quiet.isQuiet ? "End quiet" : "Quiet for 1 hour") { [weak self] in self?.toggleQuiet() }.item)
+        if heyChirkut.isAsleep {
+            menu.addItem(DockAction("Listen for \u{201C}Hey Chirkut\u{201D} again") { [weak self] in self?.heyChirkut.wakeUp() }.item)
+        }
+        return menu
+    }
 
     func openSettingsWindow(_ pane: SettingsWindowController.Pane? = nil) {
         notch.stepAside()
@@ -1168,4 +1191,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hookServer.stop()
         notch.stop()
     }
+}
+
+/// A Dock menu item that runs a closure.
+@MainActor
+final class DockAction: NSObject {
+    private let run: () -> Void
+    private static var alive: [DockAction] = []
+    let item: NSMenuItem
+
+    init(_ title: String, _ run: @escaping () -> Void) {
+        self.run = run
+        item = NSMenuItem(title: title, action: #selector(fire), keyEquivalent: "")
+        super.init()
+        item.target = self
+        // The menu does not keep its targets; the last menu's actions stay until the next one.
+        Self.alive = Self.alive.suffix(5) + [self]
+    }
+
+    @objc private func fire() { run() }
 }
