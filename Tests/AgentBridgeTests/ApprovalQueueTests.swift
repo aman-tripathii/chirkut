@@ -215,6 +215,45 @@ struct ApprovalQueueTests {
         queue.answer(try #require(queue.pending.first?.id), with: .allow)
         #expect(await theirs.value == .allowPermission())
     }
+    private func question(_ event: String, session: String = "s1") -> HookEnvelope {
+        HookEnvelope(sessionID: session, hookEventName: event, cwd: "/x/proj", toolName: "AskUserQuestion",
+                     toolInput: .object(["questions": .array([])]))
+    }
+
+    @Test("A question handed back to the editor is not shown again when Claude Code asks permission for it")
+    func noSecondQuestionCard() async {
+        let queue = ApprovalQueue(timeout: .milliseconds(30))
+        #expect(await queue.request(question("PreToolUse")) == nil)   // waited its time
+        #expect(await queue.request(question("PermissionRequest")) == nil)
+        #expect(queue.pending.isEmpty)
+    }
+
+    @Test("Only once, only that session, and plain permission requests still show")
+    func secondCardRules() async {
+        let queue = ApprovalQueue(timeout: .milliseconds(30))
+        _ = await queue.request(question("PreToolUse"))
+        _ = await queue.request(question("PermissionRequest"))
+        // A later question of the same session shows again, and another session is untouched.
+        let again = await show(queue, question("PermissionRequest"))
+        let other = await show(queue, question("PermissionRequest", session: "s2"))
+        let bash = await show(queue, request())
+        #expect(queue.pending.count == 3)
+        _ = await (again.value, other.value, bash.value)
+    }
+
+    @Test("A question answered in the notch leaves nothing to skip")
+    func answeredQuestion() async throws {
+        let queue = ApprovalQueue()
+        let task = await show(queue, question("PreToolUse"))
+        let id = try #require(queue.pending.first?.id)
+        queue.resolve(id, with: .allowPermission())
+        _ = await task.value
+        let next = await show(queue, question("PermissionRequest"))
+        #expect(queue.pending.count == 1)
+        let nextID = try #require(queue.pending.first?.id)
+        queue.resolve(nextID, with: nil)
+        _ = await next.value
+    }
 }
 
 @Suite("ApprovalSummary")
@@ -298,4 +337,5 @@ struct RiskClassifierTests {
     func calm(_ command: String) {
         #expect(risk(command) == nil)
     }
+
 }

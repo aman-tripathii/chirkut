@@ -19,18 +19,21 @@ public struct HookInstaller: Sendable {
         public let matcher: String?
         /// Seconds. Decision events wait for the user; the rest are answered at once.
         public let timeout: Int
-        /// Codex only: shown in Codex while the hook waits (its own prompt is held back meanwhile).
+        /// Shown by the agent while the hook waits (its own prompt or question is held back meanwhile).
         public var statusMessage: String? = nil
     }
 
     /// Codex holds its own approval prompt back while a PermissionRequest hook runs (v0.169
     /// core/src/tools/approvals.rs: hooks first, then the user), so it says where to answer.
     public static let codexWaitingMessage = "Waiting for your answer in Chirkut (notch)"
+    /// Claude Code shows nothing of a question while Chirkut holds it for the notch (2026-12-11).
+    public static let questionWaitingMessage = "Question is in Chirkut's notch (Use terminal there to answer here)"
 
     /// The hooks Chirkut needs (docs/research/claude-code-hooks.md).
     public static let registrations: [Registration] = [
         Registration(event: "PermissionRequest", matcher: "*", timeout: 600),
-        Registration(event: "PreToolUse", matcher: "AskUserQuestion|ExitPlanMode", timeout: 600),
+        // While this waits, Claude Code draws nothing of the question, so it says where it is.
+        Registration(event: "PreToolUse", matcher: "AskUserQuestion|ExitPlanMode", timeout: 600, statusMessage: questionWaitingMessage),
         Registration(event: "UserPromptSubmit", matcher: nil, timeout: 10),
         // After any tool runs: flips a session back to "working" once the user approved in the
         // terminal, which no other event reports.
