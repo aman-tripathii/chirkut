@@ -278,6 +278,13 @@ public final class NotchController {
         }
     }
 
+    /// Replaces the banner on show with a newer version of itself (same id), without peeking the
+    /// island open again. Nothing happens once that banner has gone.
+    public func updateBanner(_ banner: IslandBanner) {
+        guard state.banner?.id == banner.id else { return }
+        state.banner = banner
+    }
+
     public func dismissBanner() {
         bannerTask?.cancel()
         state.banner = nil

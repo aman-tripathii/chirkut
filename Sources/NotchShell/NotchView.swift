@@ -2058,6 +2058,9 @@ private struct ActivityRow: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 6) {
+                if let level = activity.level {
+                    BatteryGlyph(level: level, color: color)
+                }
                 if let symbol = activity.leadingSymbol {
                     Image(systemName: symbol).font(.island(12, weight: .bold)).foregroundStyle(color)
                 }
@@ -2069,8 +2072,9 @@ private struct ActivityRow: View {
             Color.clear.frame(width: cutoutWidth)
             HStack(spacing: 6) {
                 if let text = activity.trailingText {
-                    Text(text).font(.island(13, weight: .semibold, design: .rounded)).monospacedDigit()
+                    Text(text).font(.island(activity.isCompact ? 14 : 13, weight: .semibold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(color)
+                        .contentTransition(.numericText())
                 }
                 if let symbol = activity.trailingSymbol {
                     Image(systemName: symbol).font(.island(15, weight: .medium))
@@ -2081,6 +2085,35 @@ private struct ActivityRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("notch-activity-\(activity.id)")
+    }
+}
+
+/// A battery outline filling to `level` from empty when it appears, with a bolt across it.
+private struct BatteryGlyph: View {
+    let level: Double
+    let color: Color
+    @State private var shown = 0.0
+
+    var body: some View {
+        HStack(spacing: 1.5) {
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                    .strokeBorder(.white.opacity(0.45), lineWidth: 1.2)
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(color)
+                    .frame(width: max(2, 22 * shown))
+                    .padding(2)
+            }
+            .frame(width: 27, height: 13)
+            .overlay {
+                Image(systemName: "bolt.fill").font(.system(size: 8, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.5), radius: 1)
+            }
+            RoundedRectangle(cornerRadius: 1, style: .continuous).fill(.white.opacity(0.45)).frame(width: 2, height: 5)
+        }
+        .onAppear { withAnimation(.easeOut(duration: 0.8).delay(0.15)) { shown = min(max(level, 0), 1) } }
+        .accessibilityHidden(true)
     }
 }
 
