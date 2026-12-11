@@ -71,6 +71,9 @@ The README's "Local signing" section sets up a certificate that keeps them.
    Tabs: `home`, `agents`, `chat`, `music`, `calendar`, `prompter`, `settings`. Extra states:
    `done`, `finished`, `charging`, `connected`, `home-edit`, `prompter-run`, `sample`.
 5. Check that nothing private is in your screenshot (other windows, file names, messages).
+   Add `--env CHIRKUT_DEMO=1` for pictures you will share: it shows stand-in plan usage and
+   weather city, hides your real coding sessions, saves nothing, and waits 20 seconds before
+   opening the tab so Home's graphs and weather can fill in.
 
 ## Open a pull request
 

@@ -281,6 +281,7 @@ final class WeatherStore {
     @ObservationIgnored private var fetchedAt: Date?
 
     init() {
+        if Demo.isOn { place = Demo.place; return }
         if let data = UserDefaults.standard.data(forKey: Self.placeKey) {
             place = try? JSONDecoder().decode(WeatherPlace.self, from: data)
         }
