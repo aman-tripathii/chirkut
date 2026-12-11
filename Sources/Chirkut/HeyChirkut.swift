@@ -551,14 +551,17 @@ final class HeyChirkut {
     /// Loaded on first need, not at launch: an older build kept it in the Keychain, and reading
     /// that at launch can wait on a password dialog (2026-12-11).
     private(set) var voiceProfile: VoiceProfile?
-    @ObservationIgnored private var voiceProfileLoaded = false
+    /// The one load, shared: every caller waits for it, so nobody learns or judges a voice before
+    /// the saved print is in (a second caller used to see none and could replace five prints with one).
+    @ObservationIgnored private var voiceLoad: Task<VoiceProfile?, Never>?
     /// Off the main thread: moving an older print out of the Keychain can wait on a password
     /// dialog, which froze the app once (the second review, 2026-12-11).
     func loadVoiceProfile() async {
-        guard !voiceProfileLoaded else { return }
-        voiceProfileLoaded = true
-        let loaded = await Task.detached(operation: { VoiceProfile.load() }).value
-        if voiceProfile == nil { voiceProfile = loaded }
+        if voiceLoad == nil { voiceLoad = Task.detached { VoiceProfile.load() } }
+        guard let load = voiceLoad else { return }
+        let loaded = await load.value
+        // Still the current load: "Forget voice" meanwhile replaced it, and its result is dropped.
+        if voiceProfile == nil, voiceLoad == load { voiceProfile = loaded }
     }
     /// Prints learned before sentences are judged by voice.
     static let printsWanted = 5, printsNeeded = 3
@@ -569,7 +572,8 @@ final class HeyChirkut {
     func forgetVoice() {
         VoiceProfile.forget()
         voiceProfile = nil
-        voiceProfileLoaded = true
+        // A load still waiting must not bring the forgotten print back.
+        voiceLoad = Task { nil }
     }
 
     /// The sentence as Chirkut should take it, or nil when it was someone else's voice.

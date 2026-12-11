@@ -305,7 +305,8 @@ final class CalculateTool: AgentTool {
         let raw = arguments["expression"] as? String ?? ""
         // "50 + 100 + 10%" or "17% of 200 + 5%": which number a percent belongs to is a guess, and a
         // confident wrong number is worse than asking (the second review, 2026-12-11).
-        if raw.contains("%") || raw.lowercased().contains("percent"), raw.filter({ "+-*/".contains($0) }).count > 1 || raw.filter({ $0 == "%" }).count > 1 {
+        let spelled = raw.lowercased().replacingOccurrences(of: "×", with: "*").replacingOccurrences(of: "÷", with: "/").replacingOccurrences(of: "x", with: "*")
+        if spelled.contains("%") || spelled.contains("percent"), spelled.filter({ "+-*/".contains($0) }).count > 1 || spelled.filter({ $0 == "%" }).count > 1 {
             throw ToolFailure("Too many steps around a percent. Work it out one step at a time, for example (50 + 100) * 110 / 100.")
         }
         let text = Self.normalized(raw)

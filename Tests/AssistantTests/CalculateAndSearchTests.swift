@@ -17,6 +17,7 @@ struct CalculateAndSearchTests {
         // Which number a percent belongs to in a chain is a guess: refused with a hint, not answered wrong.
         await #expect(throws: ToolFailure.self) { try await tool.run(["expression": "50 + 100 + 10%"]) }
         await #expect(throws: ToolFailure.self) { try await tool.run(["expression": "17% of 200 + 5%"]) }
+        await #expect(throws: ToolFailure.self) { try await tool.run(["expression": "50 ÷ 2 + 10%"]) }
     }
 
     @Test("Each word is searched on its own, so hyphens and order do not matter")
