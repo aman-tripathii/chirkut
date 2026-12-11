@@ -130,8 +130,8 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func close() { window?.close() }
 
     func windowWillClose(_ notification: Notification) {
-        // Back to a menu-bar app once the window is gone.
-        NSApp.setActivationPolicy(.accessory)
+        // Back to a menu-bar app once the window is gone, unless Show in Dock is on.
+        NSApp.setActivationPolicy(UserDefaults.standard.bool(forKey: DockPresence.key) ? .regular : .accessory)
     }
 }
 
@@ -239,6 +239,9 @@ struct GeneralPage: View {
                 SKCard(title: "Startup") {
                     login
                     SKLine(label: "Sounds") { defaultsSwitch(AttentionPresenter.soundsKey, id: "toggle-sounds") }
+                    SKLine(label: "Show in Dock", info: "Keeps Chirkut in the Dock and in \u{2318}-Tab, like other apps. Click its Dock icon to open Settings; right-click it for quiet and listening. Off, Chirkut lives in the menu bar and the notch.") {
+                        defaultsSwitch(DockPresence.key, id: "toggle-show-in-dock") { app.applyDockPresence(settingsOpen: true) }
+                    }
                     SKLine(label: "Calmer on battery",
                            sub: app.notch.state.calm ? "On battery now: calmer." : nil,
                            info: "On battery or in Low Power Mode, Chirkut does less: listening stops after 3 quiet minutes (or your shorter choice), Move with the music pauses so nothing records system audio, the level meter stands still, and the character moves at half speed. Plugged in, everything is back as you chose.") {
