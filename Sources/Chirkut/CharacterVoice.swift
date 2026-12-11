@@ -127,6 +127,10 @@ extension AppDelegate {
                 self.heyChirkut.takeOver()
             }
         }
+        heyChirkut.onBusyMicrophone = { [weak self] apps in
+            let names = apps.map { id in NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? id }
+            self?.notch.flash("\(names.joined(separator: ", ")) is using the microphone, so I am not listening", for: .seconds(5))
+        }
         heyChirkut.onSilentMicrophone = { [weak self] in self?.notch.flash("I cannot hear you: the microphone is silent (muted, or the lid is closed)", for: .seconds(6)) }
         heyChirkut.canJudge = { [weak self] in (self?.chatStore.provider as? JudgingProvider)?.canJudge ?? false }
         heyChirkut.onOrder = { [weak self] order, wasCalled in

@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import CoreAudio
 import Foundation
@@ -619,8 +620,20 @@ public enum OtherRecorders {
             var bundleAddress = address(kAudioProcessPropertyBundleID), bundle: Unmanaged<CFString>?
             length = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
             let name = AudioObjectGetPropertyData(process, &bundleAddress, 0, nil, &length, &bundle) == noErr ? bundle?.takeRetainedValue() as String? : nil
+            let regular = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+            guard counts(name, isRegular: NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular, regularApps: regular.compactMap(\.bundleIdentifier)) else { return nil }
             return name.flatMap { $0.isEmpty ? nil : $0 } ?? "pid \(pid)"
         }
+    }
+
+    /// Only an app the person could be talking in counts: one with a Dock presence (Zoom, FaceTime,
+    /// a browser), or a helper of one (Chrome's audio runs in com.google.Chrome.helper). Background
+    /// services do not: macOS 27's MediaRemoteUIService keeps the microphone open by itself, and
+    /// Chirkut took it for a call, stepped aside and ignored its talk key (2026-12-11).
+    static func counts(_ bundle: String?, isRegular: Bool, regularApps: [String]) -> Bool {
+        if isRegular { return true }
+        guard let bundle, !bundle.isEmpty else { return false }
+        return regularApps.contains { bundle == $0 || bundle.hasPrefix($0 + ".") }
     }
 }
 
