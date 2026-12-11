@@ -52,7 +52,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     public var hidden: () -> Set<String> = { [] }
     /// A model on this Mac to answer with when this (cloud) model keeps failing, and its name.
     /// Never set for a local model: falling back to the cloud would send what was meant to stay here.
-    public var fallback: (() async throws -> (backend: AgentBackend, name: String))?
+    public var fallback: ResilientBackend.Fallback?
+    /// Turns a raw error into one that says what to do (a closed Ollama).
+    public var explainError: ((Error) -> Error)?
 
     public init(id: String, displayName: String, isOnDevice: Bool, tools: [AgentTool],
                 status: @escaping () -> ProviderStatus, backend: @escaping () async throws -> AgentBackend) {
@@ -86,7 +88,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
             let task = Task { @MainActor [weak self] in
                 guard let self else { return }
                 do {
-                    let backend = ResilientBackend(primary: try await self.makeBackend(), fallback: self.isOnDevice ? nil : self.fallback)
+                    let backend = ResilientBackend(primary: try await self.makeBackend(), fallback: self.isOnDevice ? nil : self.fallback, isLocal: self.isOnDevice)
+                    backend.explain = self.explainError
                     // A local model may restart on a new port: keep the conversation, swap the link.
                     let runner: AgentRunner
                     if let current = self.runner {
@@ -116,7 +119,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         only = names
                         // Kept only while the talk is still about it.
                         if !ToolPicker.pointsBack(prompt) { runner.forgetReadings() }
-                        (backend as? OpenAIAgentBackend)?.mustCall = decision.need.mustLook && !names.isEmpty
+                        // The wrapper (retries, fallback) hid this from the model since 2026-12-11 (#20); the
+                        // task suite caught Gemma answering "what did I copy" without looking.
+                        backend.mustCall = decision.need.mustCall && !names.isEmpty
                         // "I did not sleep all night" after a breakup is judged light; it is not.
                         let isSerious = decision.isSerious || decision.need == .chat && self.gentle > 0
                         self.gentle = decision.isSerious ? 2 : max(0, self.gentle - 1)

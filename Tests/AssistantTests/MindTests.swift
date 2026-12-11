@@ -49,4 +49,12 @@ struct MindTests {
 
     @Test(arguments: ["alert(1)", "while(1){}", "1/0", "", "this", "1/*x*/"])
     func refuses(text: String) async { await #expect(throws: ToolFailure.self) { _ = try await CalculateTool().run(["expression": text]) } }
+
+    @Test("A reminder or a note must be made, not promised; the screen need includes the front app; Shortcuts are reachable")
+    func mustCallAndTools() {
+        #expect(Mind.Need.reminder.mustCall && Mind.Need.note.mustCall && Mind.Need.clipboard.mustCall)
+        #expect(!Mind.Need.chat.mustCall && !Mind.Need.control.mustCall)
+        #expect(Mind.Need.screen.tools.contains("front_app") && Mind.Need.open.tools.contains("list_shortcuts"))
+    }
+
 }

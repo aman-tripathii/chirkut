@@ -238,7 +238,7 @@ public final class FoundModelProvider: ChatProvider {
     }
 
     /// "Could not connect to the server" says nothing; say which app to open.
-    static func explain(_ error: Error, _ found: FoundModel) -> Error {
+    public static func explain(_ error: Error, _ found: FoundModel) -> Error {
         guard case .server = found.source, let url = error as? URLError,
               [.cannotConnectToHost, .networkConnectionLost, .timedOut].contains(url.code) else { return error }
         return ProviderError.notRunning(found.origin)

@@ -209,7 +209,9 @@ final class SpotlightTool: AgentTool {
     /// "chirkut suite invoice" finds chirkut-suite-invoice-march.txt, which the whole phrase did
     /// not (the task suite, 2026-12-11).
     nonisolated static func predicate(for query: String) -> NSPredicate {
-        let words = query.split(whereSeparator: { $0.isWhitespace || $0 == "-" || $0 == "_" }).map(String.init).prefix(6)
+        var words = query.split(whereSeparator: { $0.isWhitespace || $0 == "-" || $0 == "_" }).map(String.init).prefix(6)
+        // Only separators ("-"): an AND of nothing would match every file.
+        if words.isEmpty { words = [query] }
         let each = words.map { NSPredicate(format: "(kMDItemDisplayName CONTAINS[cd] %@) OR (kMDItemTextContent CONTAINS[cd] %@)", $0, $0) }
         return each.count == 1 ? each[0] : NSCompoundPredicate(andPredicateWithSubpredicates: Array(each))
     }
@@ -316,6 +318,8 @@ final class CalculateTool: AgentTool {
             .replacingOccurrences(of: " percent", with: "%").replacingOccurrences(of: "x", with: "*")
         // "A% of B" -> "(B * A / 100)".
         text = text.replacingOccurrences(of: #"(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)"#, with: "($2 * $1 / 100)", options: .regularExpression)
+        // "A + B%" and "A - B%" mean A plus or minus B percent of A, as people say it ("100 + 10%" is 110).
+        text = text.replacingOccurrences(of: #"(\d+(?:\.\d+)?)\s*([+-])\s*(\d+(?:\.\d+)?)\s*%"#, with: "($1 * (1 $2 $3 / 100))", options: .regularExpression)
         // A bare "A%" -> "(A / 100)".
         text = text.replacingOccurrences(of: #"(\d+(?:\.\d+)?)\s*%"#, with: "($1 / 100)", options: .regularExpression)
         return text.trimmingCharacters(in: .whitespaces)

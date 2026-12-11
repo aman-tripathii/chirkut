@@ -3,7 +3,10 @@ import Testing
 @testable import Assistant
 
 @MainActor
-final class ScriptedBackend: AgentBackend {
+final class ScriptedBackend: AgentBackend, ToolChoosing {
+    var mustCall = false
+    var forbidTools = false
+    var forbidden: [Bool] = []
     var turns: [AgentTurn]
     var seen: [[AgentMessage]] = []
     var toolCounts: [Int] = []
@@ -13,6 +16,7 @@ final class ScriptedBackend: AgentBackend {
               onText: @escaping (String) -> Void) async throws -> AgentTurn {
         seen.append(messages)
         toolCounts.append(tools.count)
+        forbidden.append(forbidTools)
         systems.append(system)
         let next = turns.isEmpty ? AgentTurn(text: "done", calls: [], rawAnthropic: nil, stopReason: "end_turn") : turns.removeFirst()
         onText(next.text)
@@ -63,40 +67,46 @@ struct AgentRunnerTests {
         #expect(tool.runs == 0)
     }
 
-    @Test("At the step cap the last turn has no tools, so the model answers in words")
+    @Test("At the step cap the model is told to use no tool, and a call it makes anyway is not run")
     func cap() async throws {
         let backend = ScriptedBackend((0..<40).map { call("c\($0)", "echo", #"{"text":"\#($0)"}"#) })
-        _ = try await AgentRunner(backend: backend, tools: [EchoTool()]).send("go", system: "s") { _ in }
+        let tool = EchoTool()
+        _ = try await AgentRunner(backend: backend, tools: [tool]).send("go", system: "s") { _ in }
         #expect(backend.seen.count == AgentRunner.maxSteps)
-        #expect(backend.toolCounts.last == 0 && backend.toolCounts.dropLast().allSatisfy { $0 == 1 })
+        #expect(backend.forbidden.last == true && backend.forbidden.dropLast().allSatisfy { !$0 })
+        #expect(backend.toolCounts.allSatisfy { $0 == 1 })   // Claude needs the tools defined for its history
         #expect(backend.systems.last?.contains("cannot use tools") == true)
+        #expect(tool.runs == AgentRunner.maxSteps - 1)
     }
 
-    @Test("The same call a third time is refused, and the tool does not run again")
+    @Test("The same call three times in a row is refused, and the tool does not run again")
     func repeats() async throws {
         let backend = ScriptedBackend([call("a"), call("b", "echo", #"{ "text" : "hi" }"#), call("c"), answer])
         let tool = EchoTool()
         _ = try await AgentRunner(backend: backend, tools: [tool]).send("go", system: "s") { _ in }
         #expect(tool.runs == 2)
         guard case .results(let third)? = backend.seen.last?.last else { Issue.record("no results"); return }
-        #expect(third.first?.isError == true && third.first?.content.contains("exact call") == true)
+        #expect(third.first?.isError == true && third.first?.content.contains("in a row") == true)
     }
 
-    @Test("Two calls taking turns are stopped")
-    func pingPong() async throws {
-        let a = #"{"text":"a"}"#, b = #"{"text":"b"}"#
+    @Test("Looking again after acting is normal: snapshot, click, snapshot, click, snapshot is never refused")
+    func lookActLook() {
         var guardrail = LoopGuard()
-        let refusals = (0..<6).map { guardrail.check(ToolCall(id: "\($0)", name: "echo", arguments: $0.isMultiple(of: 2) ? a : b)) }
-        // The 5th is the same call a third time; the 6th completes A B A B A B.
-        #expect(refusals.prefix(4).allSatisfy { $0 == nil })
-        #expect(refusals[5] != nil)
+        let snapshot = ToolCall(id: "s", name: "ui_snapshot", arguments: #"{"app":"Calculator"}"#)
+        let click = ToolCall(id: "c", name: "ui_click", arguments: #"{"ref":"7"}"#)
+        let refusals = (0..<9).map { guardrail.check($0.isMultiple(of: 2) ? snapshot : click, isAction: !$0.isMultiple(of: 2)) }
+        #expect(refusals.allSatisfy { $0 == nil })
+        // Pressing 7 on a keypad four times is fine; the fifth in a row is not.
+        var keypad = LoopGuard()
+        let presses = (0..<5).map { _ in keypad.check(click, isAction: true) }
+        #expect(presses.prefix(4).allSatisfy { $0 == nil } && presses[4] != nil)
     }
 
-    @Test("Three failures in a row end the tool use: the next turn has no tools")
+    @Test("Three failures in a row: the next turn may call no tool")
     func breaker() async throws {
         let backend = ScriptedBackend([call("a", "missing", "{}"), call("b", "missing", #"{"x":1}"#), call("c", "missing", #"{"x":2}"#), answer])
         let text = try await AgentRunner(backend: backend, tools: [EchoTool()]).send("go", system: "s") { _ in }
-        #expect(backend.toolCounts == [1, 1, 1, 0])
+        #expect(backend.forbidden == [false, false, false, true])
         #expect(text == "All done.")
     }
 

@@ -92,7 +92,9 @@ public final class AppleIntelligenceProvider: ChatProvider {
                         steps[steps.count - 1] = (result.isError ? "✗ " : "✓ ") + AgentChatProvider.label(spec.name)
                         show()
                         failed = failed || result.isError
-                        if spec.effect == .action, !result.isError { acted = true }
+                        // Anything but a pure reading may have changed something (a song skipped, a fact
+                        // saved), even when it failed or timed out: then the retry must not run it again.
+                        if !Self.pureReads.contains(spec.name) { acted = true }
                         if !result.isError, result.content.count > 80 { self.lastRead = (spec.name, String(result.content.prefix(3000))) }
                         self.lastSentCharacters += result.content.count
                         return result.content
@@ -104,6 +106,7 @@ public final class AppleIntelligenceProvider: ChatProvider {
                 // (OpenJarvis treats the overflow as routine; docs/research/mac-assistant-harness-and-control.md).
                 self.lastSentCharacters = 0
                 for round in 0..<2 {
+                    failed = false
                     let transcript = self.transcript(with: offered, for: prompt)
                     self.lastSentCharacters += ask.count + self.transcriptCharacters
                     let session = LanguageModelSession(tools: offered, transcript: transcript)
@@ -126,7 +129,8 @@ public final class AppleIntelligenceProvider: ChatProvider {
                             // Keep the thread, drop the weight.
                             self.lastRead = nil
                             self.turns = self.turns.suffix(round == 0 ? 1 : 0)
-                            if round == 0, !acted, !Task.isCancelled {
+                            // Not once words were shown or spoken: starting over would repeat them.
+                            if round == 0, !acted, text.isEmpty, !Task.isCancelled {
                                 cap = Self.tightToolOutput
                                 text = ""
                                 steps.append("› Too much to take in; trying it shorter…")
@@ -138,6 +142,8 @@ public final class AppleIntelligenceProvider: ChatProvider {
                             text = "Apple's model would not answer that one. Say it in other words, or pick another model in Settings, Assistant."
                         case .busy:
                             text = "Apple's model is busy right now. Ask again in a moment."
+                        case .language:
+                            text = "Apple's model does not speak this language yet. Pick another model in Settings, Assistant."
                         case nil:
                             continuation.finish(throwing: error)
                             return
@@ -152,7 +158,12 @@ public final class AppleIntelligenceProvider: ChatProvider {
         }
     }
 
-    enum Failure: Equatable { case tooLong, declined, busy }
+    /// Tools that only look and change nothing, so running them twice is harmless.
+    static let pureReads: Set<String> = ["front_app", "read_front_window", "read_screen_text", "read_clipboard", "current_time",
+        "calendar_events", "battery", "weather", "spotlight_search", "recent_files", "calculate", "list_shortcuts",
+        "chirkut_status", "web_search", "read_web_page", "wikipedia", "browser_tabs", "browser_read_page", "browser_snapshot", "ui_snapshot"]
+
+    enum Failure: Equatable { case tooLong, declined, busy, language }
 
     /// What went wrong, for both error types: macOS 26 throws `GenerationError`, macOS 27 throws
     /// `LanguageModelError` (seen on 27.3: an overflow came through as raw text, 2026-12-11).
@@ -162,6 +173,7 @@ public final class AppleIntelligenceProvider: ChatProvider {
             case .contextSizeExceeded: return .tooLong
             case .guardrailViolation, .refusal: return .declined
             case .rateLimited, .timeout: return .busy
+            case .unsupportedLanguageOrLocale: return .language
             default: return nil
             }
         }
@@ -170,6 +182,7 @@ public final class AppleIntelligenceProvider: ChatProvider {
             case .exceededContextWindowSize: return .tooLong
             case .guardrailViolation, .refusal: return .declined
             case .rateLimited, .concurrentRequests: return .busy
+            case .unsupportedLanguageOrLocale: return .language
             default: return nil
             }
         }

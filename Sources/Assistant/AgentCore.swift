@@ -115,6 +115,13 @@ public enum AgentEvent: Sendable, Equatable {
     case notice(String)
 }
 
+/// A backend that can be told to call a tool, or to call none (the last step).
+@MainActor
+protocol ToolChoosing: AnyObject {
+    var mustCall: Bool { get set }
+    var forbidTools: Bool { get set }
+}
+
 @MainActor
 public protocol AgentBackend: AnyObject {
     /// Sends the conversation with the tools and streams one turn; `onText` gets the turn's
@@ -129,9 +136,6 @@ public final class AgentRunner {
     public static let maxSteps = 25
     public static let maxToolOutput = 20_000
     public static let toolTimeout: Duration = .seconds(20)
-    /// The same call (tool and arguments) this many times in one request is refused (OpenJarvis
-    /// LoopGuard, docs/research/mac-assistant-harness-and-control.md).
-    nonisolated static let repeatLimit = 3
     /// This many failed or declined calls in a row end the tool use: the model answers with what it has.
     nonisolated static let failureLimit = 3
 
@@ -204,7 +208,10 @@ public final class AgentRunner {
             var sent = messages
             if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }) { sent[asked] = .user(prompt + "\n\n" + note) }
             sent = examples.flatMap { [AgentMessage.user($0.0), .assistant(text: $0.1, calls: [], rawAnthropic: nil)] } + sent
-            let offered = lastWord ? [] : specs
+            // The tools stay defined (Claude refuses tool history without them); the model is told
+            // to call none, and a call it makes anyway is not run.
+            let offered = specs
+            (backend as? ToolChoosing)?.forbidTools = lastWord
             sentCharacters += system.count + sent.reduce(0) { $0 + Self.size($1) }
                 + offered.reduce(0) { $0 + $1.name.count + $1.description.count + $1.parameters.reduce(0) { $0 + $1.name.count + $1.description.count } }
             let turn = try await backend.turn(messages: sent, tools: offered,
@@ -215,10 +222,14 @@ public final class AgentRunner {
                                        calls: turn.calls, rawAnthropic: turn.rawAnthropic))
             answer = turn.text
             guard !turn.calls.isEmpty else { return answer }
+            if lastWord {
+                messages = Self.repaired(messages)
+                return answer.isEmpty ? "I could not finish that. Tell me what to try differently." : answer
+            }
             var results: [ToolResult] = []
             for call in turn.calls {
                 let result: ToolResult
-                if let refusal = guardrail.check(call) {
+                if let refusal = guardrail.check(call, isAction: toolsByName[call.name]?.spec.effect == .action) {
                     result = ToolResult(callID: call.id, name: call.name, content: refusal, isError: true)
                 } else {
                     onEvent(.toolStarted(name: call.name, arguments: call.arguments))
@@ -275,8 +286,9 @@ public final class AgentRunner {
     /// saying how much was left out (Codex keeps head and tail with the original size).
     static func truncate(_ text: String, to limit: Int = maxToolOutput) -> String {
         guard text.count > limit else { return text }
-        let head = text.prefix(limit * 3 / 5), tail = text.suffix(limit * 2 / 5)
         let lines = text.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+        let room = max(0, limit - 90)   // the header and the gap fit inside the cap
+        let head = text.prefix(room * 3 / 5), tail = text.suffix(room * 2 / 5)
         return "[\(text.count) characters, \(lines) lines; the middle \(text.count - head.count - tail.count) characters are left out]\n"
             + head + "\n…\n" + tail
     }
@@ -357,27 +369,26 @@ public final class AgentRunner {
     }
 }
 
-/// Stops a request from going round in circles (OpenJarvis LoopGuard, reimplemented): the same
-/// call a third time, or two calls taking turns (A B A B A B), is refused with a reason the model
-/// can act on. Also counts failed or declined calls in a row.
+/// Stops a request from going round in circles (after OpenJarvis's LoopGuard, written here): the
+/// same call made again and again with nothing else in between is refused, with a reason the
+/// model can act on. A call repeated with other calls between (snapshot, click, snapshot) is a
+/// normal way of working and is not counted (the audit of 2026-12-11). Also counts failed or
+/// declined calls in a row.
 struct LoopGuard {
-    private var seen: [String: Int] = [:]
-    private var recent: [String] = []
+    private var last: String?
+    private var streak = 0
     private(set) var failures = 0
 
+    /// In a row: a reading this many times, an action (7 7 7 on a keypad) a few more.
+    static let readLimit = 3, actionLimit = 5
+
     /// A refusal for this call, or nil to run it.
-    mutating func check(_ call: ToolCall) -> String? {
+    mutating func check(_ call: ToolCall, isAction: Bool = false) -> String? {
         let key = call.name + "|" + Self.normalized(call.arguments)
-        seen[key, default: 0] += 1
-        recent.append(key)
-        if recent.count > 6 { recent.removeFirst() }
-        if seen[key]! >= AgentRunner.repeatLimit {
-            return "You already made this exact call \(seen[key]! - 1) times in this request. Do not repeat it: use what it returned, try something different, or answer the user."
-        }
-        if recent.count == 6, recent[0] == recent[2], recent[2] == recent[4], recent[1] == recent[3], recent[3] == recent[5], recent[0] != recent[1] {
-            return "You are alternating between the same two calls. Stop and answer the user with what you have."
-        }
-        return nil
+        streak = key == last ? streak + 1 : 1
+        last = key
+        guard streak >= (isAction ? Self.actionLimit : Self.readLimit) else { return nil }
+        return "You made this exact call \(streak - 1) times in a row. Do not repeat it: use what it returned, try something different, or answer the user."
     }
 
     mutating func record(_ result: ToolResult) {

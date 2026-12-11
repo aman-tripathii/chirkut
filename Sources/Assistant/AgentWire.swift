@@ -182,7 +182,10 @@ enum AgentWire {
 
 /// Claude through the Messages API with tools.
 @MainActor
-public final class AnthropicAgentBackend: AgentBackend {
+public final class AnthropicAgentBackend: AgentBackend, ToolChoosing {
+    var mustCall = false
+    /// The last step: no tool may be called.
+    var forbidTools = false
     private let key: String
     private let model: String
     private let session: URLSession
@@ -199,12 +202,17 @@ public final class AnthropicAgentBackend: AgentBackend {
         request.setValue(key, forHTTPHeaderField: "x-api-key")
         request.setValue(CloudRequests.anthropicVersion, forHTTPHeaderField: "anthropic-version")
         request.setValue(CloudRequests.fallbackBeta, forHTTPHeaderField: "anthropic-beta")
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": model, "max_tokens": 32000, "stream": true, "system": system,
             "output_config": ["effort": "low"], "fallbacks": "default",
             "tools": AgentWire.anthropicTools(tools),
             "messages": AgentWire.anthropicMessages(messages),
         ]
+        // Only "none": forcing a call ("any") is refused with a 400 on Opus 5.5, Sonnet 5.5 and Fable 5.x
+        // (Claude's tool-use docs, checked 2026-12-11), and Claude does not need the push.
+        var choice: [String: Any]? = forbidTools ? ["type": "none"] : nil
+        if tools.isEmpty { choice = nil }
+        if let choice { body["tool_choice"] = choice }
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
         var accumulator = AgentWire.AnthropicAccumulator()
         try await AgentStreaming.events(request, session: session) { event in
@@ -212,15 +220,18 @@ public final class AnthropicAgentBackend: AgentBackend {
         }
         if let failure = accumulator.failure { throw ProviderError.http(status: 200, message: failure) }
         if let refusal = accumulator.refusal { throw ProviderError.refused(refusal) }
+        mustCall = false
         return accumulator.turn()
     }
 }
 
 /// Any OpenAI-format server with tools: OpenAI, Gemini, OpenRouter, or the local llama-server.
 @MainActor
-public final class OpenAIAgentBackend: AgentBackend {
-    /// The next turn has to call a tool.
+public final class OpenAIAgentBackend: AgentBackend, ToolChoosing {
+    /// The next turn has to call a tool. Cleared only after a turn went through, so a retry keeps it.
     var mustCall = false
+    /// The last step: no tool may be called.
+    var forbidTools = false
     private let baseURL: URL
     private let key: String
     private let model: String
@@ -240,14 +251,14 @@ public final class OpenAIAgentBackend: AgentBackend {
                                    "messages": AgentWire.openAIMessages(messages, system: system)]
         if !tools.isEmpty {
             body["tools"] = AgentWire.openAITools(tools)
-            if mustCall { body["tool_choice"] = "required" }
+            if forbidTools { body["tool_choice"] = "none" } else if mustCall { body["tool_choice"] = "required" }
         }
-        mustCall = false
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
         var accumulator = AgentWire.OpenAIAccumulator()
         try await AgentStreaming.events(request, session: session) { event in
             if accumulator.feed(event) { onText(accumulator.text) }
         }
+        mustCall = false
         return accumulator.turn()
     }
 }

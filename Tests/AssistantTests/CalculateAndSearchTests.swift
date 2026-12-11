@@ -9,7 +9,7 @@ struct CalculateAndSearchTests {
     @Test("Percent the way people say it becomes plain arithmetic, with the right answer")
     func percent() async throws {
         let tool = CalculateTool()
-        for (said, value) in [("17% of 2340", "397.8"), ("17 percent of 2,340", "397.8"), ("15%", "0.15"), ("2 x 3 + 1", "7"), ("4500 * 18 / 100", "810")] {
+        for (said, value) in [("17% of 2340", "397.8"), ("17 percent of 2,340", "397.8"), ("15%", "0.15"), ("2 x 3 + 1", "7"), ("4500 * 18 / 100", "810"), ("100 + 10%", "110"), ("200 - 25%", "150")] {
             let out = try await tool.run(["expression": said])
             #expect(out.hasSuffix("= " + value), "\(said) -> \(out)")
         }
