@@ -180,6 +180,21 @@ struct CreatureBrainTests {
         #expect(frames.contains { $0.body.prop == .popcorn } && frames.contains { $0.body.beat.bite })
     }
 
+    /// The owner's own sentences from his chat log (2026-12-11), which went to the model instead.
+    @Test("Said the way people say it, with the speech engine's mistakes", arguments: [
+        ("Go get popcorn. We are going to watch a movie.", CreatureAct.movie), ("Go grab your bin bag.", .lounge), ("grab your bean bag", .lounge),
+    ] as [(String, CreatureAct)])
+    func natural(heard: String, act: CreatureAct) {
+        guard case .character(let order)? = SpokenCommand.parse(heard) else { Issue.record("not an order: \(heard)"); return }
+        #expect(order.act == act)
+    }
+
+    @Test("Taking things off frees it", arguments: ["remove your sunglasses", "take off your headphones", "take your crown off", "Hey Chirkut, remove your sunglasses"])
+    func takeOff(heard: String) {
+        guard case .character(let order)? = SpokenCommand.parse(heard) else { Issue.record("not an order: \(heard)"); return }
+        #expect(order.free)
+    }
+
     @Test("The sticker board activities have their orders", arguments: [
         ("put on your headphones", CreatureAct.music), ("drink your coffee", .coffee), ("chai pi lo", .coffee), ("be cool", .cool), ("wear your sunglasses", .cool),
         ("wear your crown", .proud), ("relax in your beanbag", .lounge), ("hug your pillow", .cozy), ("hug your heart", .love),
