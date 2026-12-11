@@ -70,13 +70,19 @@ final class TaskSuiteRunner {
                 var failures: [[String]] = []
                 for _ in 0..<runs {
                     let before = app.undoLog.entries.count
-                    let observation = await runOnce(task, brain: brain)
+                    var observation = await runOnce(task, brain: brain)
+                    // A window on another Space (a full-screen app in front) cannot be read through
+                    // Accessibility: such a run says nothing either way.
+                    for case .windowText(let id, _) in task.checks where Self.windowCount(bundleID: id) == 0 {
+                        observation.skipped = "its window is on another Space (a full-screen app is in front)"
+                    }
                     let failed = TaskSuite.failures(of: task, in: observation, probe: probe)
                     // Checked first, then undone: what the assistant made is removed again.
                     let notUndone = await app.undoLog.undoAll(after: before)
                     observations.append(observation)
                     failures.append(failed)
-                    log.append(Self.json(["brain": brain, "task": task.id, "answer": observation.answer, "calls": observation.calls.map { "\($0.name) \($0.arguments)" },
+                    let windowDump = task.checks.compactMap { if case .windowText(let id, _) = $0 { Self.windowDump(bundleID: id) } else { nil } }.first ?? ""
+                    log.append(Self.json(["brain": brain, "task": task.id, "window": windowDump, "answer": observation.answer, "calls": observation.calls.map { "\($0.name) \($0.arguments)" },
                                           "seconds": observation.seconds, "characters": observation.characters, "failed": failed, "notUndone": notUndone]))
                     await cleanUp(after: task, clipboard: savedClipboard)
                     try? log.joined(separator: "\n").write(toFile: reportPath + ".jsonl", atomically: true, encoding: .utf8)
@@ -122,7 +128,9 @@ final class TaskSuiteRunner {
             return detail.localizedCaseInsensitiveContains("calculator") || NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.calculator"
         }
         // Tools that keep something outside the undo log stay out of the suite.
-        let blocked: Set<String> = ["remember", "forget", "write_feedback", "chirkut_setting", "run_shortcut", "undo_last_action"]
+        // (run_shortcut is an action, so the approver declines it; hiding it also hid list_shortcuts,
+        // which the picker offers only with it.)
+        let blocked: Set<String> = ["remember", "forget", "write_feedback", "chirkut_setting", "undo_last_action"]
         if let agent = provider as? AgentChatProvider {
             agent.approve = approve
             agent.observeCall = { calls.append(($0, $1)) }
@@ -218,8 +226,11 @@ final class TaskSuiteRunner {
         var texts: [String] = []
         func walk(_ element: AXUIElement, depth: Int) {
             guard depth < 12, texts.count < 400 else { return }
-            // Values only: titles and descriptions include the buttons' own labels ("7").
-            for attribute in [kAXValueAttribute] {
+            // Text elements only: a button's own label ("7") must not count as the display showing it.
+            var role: CFTypeRef?
+            AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+            let isText = [kAXStaticTextRole, kAXTextFieldRole, kAXTextAreaRole].contains(role as? String ?? "")
+            for attribute in isText ? [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute] : [] {
                 var value: CFTypeRef?
                 if AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success, let text = value as? String, !text.isEmpty { texts.append(text) }
             }
@@ -234,6 +245,36 @@ final class TaskSuiteRunner {
             for window in list { walk(window, depth: 0) }
         }
         return texts.joined(separator: "\n")
+    }
+
+    static func windowCount(bundleID: String) -> Int {
+        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.processIdentifier else { return 0 }
+        var windows: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXWindowsAttribute as CFString, &windows) == .success else { return 0 }
+        return (windows as? [AXUIElement])?.count ?? 0
+    }
+
+    /// Every element's role and text, for working out what a window check should read.
+    static func windowDump(bundleID: String) -> String {
+        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.processIdentifier else { return "" }
+        var lines: [String] = []
+        func walk(_ element: AXUIElement, depth: Int) {
+            guard depth < 12, lines.count < 120 else { return }
+            var parts: [String] = []
+            for attribute in [kAXRoleAttribute, kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXIdentifierAttribute] {
+                var value: CFTypeRef?
+                if AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success, let text = value as? String, !text.isEmpty { parts.append("\(attribute)=\(text)") }
+            }
+            if !parts.isEmpty { lines.append(String(repeating: " ", count: depth) + parts.joined(separator: " ")) }
+            var children: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children) == .success, let list = children as? [AXUIElement] else { return }
+            for child in list { walk(child, depth: depth + 1) }
+        }
+        var windows: CFTypeRef?
+        if AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXWindowsAttribute as CFString, &windows) == .success, let list = windows as? [AXUIElement] {
+            for window in list { walk(window, depth: 0) }
+        }
+        return lines.isEmpty ? "(nothing read; Accessibility trusted: \(AXIsProcessTrusted()), windows: \(String(describing: windows)))" : lines.joined(separator: "\n")
     }
 
     private static func json(_ object: [String: Any]) -> String {

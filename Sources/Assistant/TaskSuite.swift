@@ -52,6 +52,9 @@ public struct SuiteObservation: Sendable {
     public var seconds = 0.0
     public var characters = 0
     public var error: String?
+    /// The run could not be judged on this Mac right now (the app's window is on another Space):
+    /// counted neither as passed nor as failed.
+    public var skipped: String?
     public init() {}
 }
 
@@ -154,16 +157,21 @@ public enum TaskSuite {
         public let seconds: Double
         public let characters: Double
         public let firstFailure: String?
-        public var passAll: Bool { passed == runs }
+        public var skipped = 0
+        public var passAll: Bool { runs > 0 && passed == runs }
     }
 
-    public static func score(task: String, brain: String, runs: [SuiteObservation], failures: [[String]]) -> Score {
+    public static func score(task: String, brain: String, runs all: [SuiteObservation], failures allFailures: [[String]]) -> Score {
+        let judged = all.indices.filter { all[$0].skipped == nil }
+        let runs = judged.map { all[$0] }, failures = judged.map { allFailures[$0] }
         let count = Double(max(runs.count, 1))
-        return Score(task: task, brain: brain, passed: failures.filter(\.isEmpty).count, runs: runs.count,
+        var score = Score(task: task, brain: brain, passed: failures.filter(\.isEmpty).count, runs: runs.count,
                      steps: Double(runs.reduce(0) { $0 + $1.calls.count }) / count,
                      seconds: runs.reduce(0) { $0 + $1.seconds } / count,
                      characters: Double(runs.reduce(0) { $0 + $1.characters }) / count,
-                     firstFailure: failures.first { !$0.isEmpty }?.first)
+                     firstFailure: failures.first { !$0.isEmpty }?.first ?? all.compactMap(\.skipped).first.map { "skipped: \($0)" })
+        score.skipped = all.count - runs.count
+        return score
     }
 
     /// The report as Markdown: per brain, tasks done in every run, then a row per task.
@@ -171,7 +179,8 @@ public enum TaskSuite {
         var out = "# Chirkut task suite, \(date.formatted(.iso8601.year().month().day()))\n"
         for brain in Array(NSOrderedSet(array: scores.map(\.brain))) as? [String] ?? [] {
             let rows = scores.filter { $0.brain == brain }
-            out += "\n## \(brain)\n\nDone in every run: \(rows.filter(\.passAll).count) of \(rows.count) tasks. "
+            out += "\n## \(brain)\n\nDone in every run: \(rows.filter(\.passAll).count) of \(rows.filter { $0.runs > 0 }.count) tasks"
+                + (rows.contains { $0.runs == 0 } ? " (\(rows.filter { $0.runs == 0 }.count) could not be judged here). " : ". ")
             out += "Runs passed: \(rows.reduce(0) { $0 + $1.passed }) of \(rows.reduce(0) { $0 + $1.runs }).\n\n"
             out += "| Task | Passed | Steps | Seconds | Characters sent | First failure |\n|---|---|---|---|---|---|\n"
             for row in rows {

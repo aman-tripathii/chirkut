@@ -59,6 +59,15 @@ struct TaskSuiteTests {
         #expect(text.contains("Done in every run: 1 of 2 tasks.") && text.contains("| time | 1/2 |") && text.contains("answerHour"))
     }
 
+    @Test("A run that could not be judged is neither a pass nor a fail")
+    func skipped() {
+        var skippedRun = run("Pressed.")
+        skippedRun.skipped = "its window is on another Space"
+        let score = TaskSuite.score(task: "ax-click", brain: "b", runs: [skippedRun, skippedRun], failures: [["x"], ["x"]])
+        #expect(score.runs == 0 && score.skipped == 2 && !score.passAll && score.firstFailure?.hasPrefix("skipped") == true)
+        #expect(TaskSuite.report([score]).contains("could not be judged here"))
+    }
+
     @Test("Undo after a point removes only what came after it")
     func undoAfter() async {
         let log = AssistantUndoLog()
