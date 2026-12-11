@@ -10,9 +10,9 @@ public final class IdleClock {
     public static let key = "voice.idleMinutes"
     public static let choices = [0, 3, 5]
 
-    /// Minutes of quiet before listening stops; 0 never. Five until the user chooses.
+    /// Minutes of quiet before listening stops; 0 never. Three until the user chooses (FirstRun).
     public static func minutes(_ defaults: UserDefaults = .standard) -> Int {
-        defaults.object(forKey: key) as? Int ?? 5
+        defaults.object(forKey: key) as? Int ?? FirstRun.idleMinutes
     }
 
     public var minutes: Int

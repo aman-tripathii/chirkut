@@ -22,7 +22,7 @@ final class TalkKey {
     }
 
     static var choice: Choice {
-        get { Choice(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .off }
+        get { Choice(rawValue: UserDefaults.standard.string(forKey: key) ?? FirstRun.talkKey) ?? .off }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
     }
 

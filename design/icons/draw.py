@@ -177,7 +177,14 @@ def info():
     return [loop(12, 12, 8.6), line((12.2, 11), (11.9, 16.8))], [("dot", None, [(12.1, 7.6, 1.15)])]
 
 
-ICONS = {"general": gear, "notch": notch, "chirkut": chirkut, "listening": mic, "shortcuts": command,
+def setup():
+    """A clipboard with a tick: Set up's checklist."""
+    s = [box(5.2, 4.8, 18.8, 21, 2), line((9.2, 3.2), (14.8, 3.2), (14.8, 6.2), (9.2, 6.2), (9.2, 3.2)),
+         line((8.6, 13.4), (11.0, 15.8), (15.6, 10.4))]
+    return s, []
+
+
+ICONS = {"welcome": setup, "general": gear, "notch": notch, "chirkut": chirkut, "listening": mic, "shortcuts": command,
          "assistant": brain, "models": chip, "agents": terminal, "calendar": calendar, "tools": tools, "about": info}
 
 

@@ -13,25 +13,24 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     enum Pane: String, CaseIterable, Identifiable {
-        case general, notch, chirkut, listening, shortcuts, assistant, models, agents, calendar, tools, about
+        case welcome, general, notch, chirkut, listening, shortcuts, assistant, models, agents, calendar, tools, about
         // Reached from another page or from the app, not listed in the sidebar.
-        case welcome, prompter, recap
+        case prompter, recap
         var id: String { rawValue }
 
-        static let sidebar: [Pane] = [.general, .notch, .chirkut, .listening, .shortcuts, .assistant, .models, .agents, .calendar, .tools, .about]
+        static let sidebar: [Pane] = [.welcome, .general, .notch, .chirkut, .listening, .shortcuts, .assistant, .models, .agents, .calendar, .tools, .about]
 
         /// The sidebar row lit while this page shows.
         var listed: Pane {
             switch self {
             case .prompter, .recap: .tools
-            case .welcome: .general
             default: self
             }
         }
 
         var title: String {
             switch self {
-            case .welcome: "Get started"
+            case .welcome: "Set up"
             case .general: "General"
             case .notch: "Notch"
             case .chirkut: "Chirkut"
@@ -169,8 +168,8 @@ private struct SettingsWindowView: View {
     private var page: some View {
         switch navigation.pane {
         case .welcome:
-            SKPage(title: "Get started", subtitle: "Three steps and Chirkut is ready.") {
-                SKLegacy { OnboardingView(app: app) }
+            SKPage(title: "Set up Chirkut", subtitle: "The essentials, in order. Two minutes, once.") {
+                OnboardingView(app: app)
             }
         case .general: GeneralPage(app: app)
         case .notch: NotchPage(app: app)
@@ -328,7 +327,7 @@ private struct QuietCard: View {
 
 private struct ShortcutsPage: View {
     let app: AppDelegate
-    @AppStorage(TalkKey.key) private var talkKey = TalkKey.Choice.off.rawValue
+    @AppStorage(TalkKey.key) private var talkKey = FirstRun.talkKey
     @AppStorage(AppDelegate.shortcutsKey) private var enabled = false
     @State private var map = ShortcutMap.load()
     @State private var recording: ShortcutAction?

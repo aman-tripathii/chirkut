@@ -225,7 +225,7 @@ private struct VoicePicker: View {
     }
 }
 
-private struct VoicePackItem: View {
+struct VoicePackItem: View {
     let pack: VoicePack
     let voice: VoiceSettings
 
@@ -391,7 +391,7 @@ struct ListeningPage: View {
 /// The microphone level as a small voice waveform: bars mirrored around a centre line, tallest
 /// in the middle, a row of dots in silence. Rising bars looked like a phone's signal strength,
 /// which reads as a connection rather than sound (2026-12-10).
-private struct LevelBars: View {
+struct LevelBars: View {
     let level: Double
     private static let shape: [Double] = [0.35, 0.6, 0.85, 1, 0.8, 0.55, 0.3]
     private static let tallest: CGFloat = 20, dot: CGFloat = 3.5

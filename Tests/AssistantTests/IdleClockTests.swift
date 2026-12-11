@@ -94,7 +94,7 @@ struct IdleClockTests {
     func setting() {
         let defaults = UserDefaults(suiteName: "IdleClockTests")!
         defaults.removePersistentDomain(forName: "IdleClockTests")
-        #expect(IdleClock.minutes(defaults) == 5)
+        #expect(IdleClock.minutes(defaults) == 3)
         defaults.set(0, forKey: IdleClock.key)
         #expect(IdleClock.minutes(defaults) == 0)
         defaults.set(3, forKey: IdleClock.key)

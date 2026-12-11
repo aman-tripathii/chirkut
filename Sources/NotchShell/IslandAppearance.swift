@@ -170,7 +170,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     public var lyricsUnderNotch = true
     public var lyricPlace: LyricPlace = .under
     /// Show lyrics in other scripts (Devanagari, Gurmukhi...) in Latin letters, converted on this Mac.
-    public var romanizeLyrics = true
+    public var romanizeLyrics = false
     /// Move the level meters while music plays. Core Animation draws them, so it costs almost
     /// nothing (it was up to 10% CPU when the meter was an animated symbol).
     public var animatedMeter = true
