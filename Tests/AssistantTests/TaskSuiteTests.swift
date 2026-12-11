@@ -22,6 +22,7 @@ struct TaskSuiteTests {
     func numbers() {
         #expect(TaskSuite.numbers(in: "17% of 2,340 is 397.8.") == [17, 2340, 397.8])
         #expect(TaskSuite.numbers(in: "३९७.८ आता है") == [397.8])
+        #expect(TaskSuite.spelled("Forty-five percent left, one charger") == [45, 1])
     }
 
     @Test("Answers are judged by the facts in them")

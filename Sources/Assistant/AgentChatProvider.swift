@@ -134,7 +134,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         }
                         if isSerious, Personality.current.isHinglish { extra = " They are hurting. No jokes, no scolding, no slang. Softly: first one kind line about what they feel, then one small question or step. Short." }
                         note = "(Not said by the user: " + AssistantInstructions.now + extra + ")"
-                        examples = Personality.current.examples(isSerious: isSerious)
+                        examples = Personality.current.examples(isSerious: isSerious, isHindi: decision.isHindi)
                         about = AssistantInstructions.facts + (Personality.current.isHinglish ? "" : AssistantInstructions.spoken)
                     } else if self.isOnDevice {
                         let hidden = self.hidden()
