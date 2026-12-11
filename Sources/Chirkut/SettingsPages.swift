@@ -294,23 +294,19 @@ struct ListeningPage: View {
                             .accessibilityIdentifier("settings-hey-idle")
                     }
                 }
-                SKLine(label: "Language", sub: speechModel) {
-                    if case .missing = voice.model {
-                        Button("Download from Apple") { voice.download() }.buttonStyle(.skDark).accessibilityIdentifier("settings-voice-download")
+                SKLine(label: "Language", sub: hey.downloadProblem ?? hey.standIn.map { "Listening in \($0.using) until \($0.for) is downloaded." } ?? speechModel) {
+                    if hey.needsModel || hey.standIn != nil || { if case .missing = voice.model { return true }; return false }() {
+                        Button(hey.isDownloading ? "Downloading\u{2026}" : "Download from Apple") { Task { await hey.download(); voice.refresh() } }
+                            .buttonStyle(.skDark).disabled(hey.isDownloading).accessibilityIdentifier("settings-voice-download")
                     }
                     SKPopup(selection: Binding(get: { voice.language }, set: { voice.language = $0 }),
                             options: [("", "Same as this Mac")] + voice.languages.map { ($0.id, $0.name) })
                         .accessibilityIdentifier("settings-voice-language")
                 }
                 teach
-                if let problem = hey.problem {
-                    SKLine(label: problem) {
-                        if hey.needsModel {
-                            Button(hey.isDownloading ? "Downloading…" : "Download from Apple") { hey.download() }
-                                .buttonStyle(.skDark).disabled(hey.isDownloading).accessibilityIdentifier("settings-hey-download")
-                        }
-                    }
-                    .foregroundStyle(SK.risk)
+                // The download lives on the Language line above; here only what else is wrong.
+                if let problem = hey.problem, !hey.needsModel {
+                    SKLine(label: problem).foregroundStyle(SK.risk)
                 }
             }
             if SecondEar.hasRecogniser || SecondEar.hasVoicePrint {
@@ -346,7 +342,7 @@ struct ListeningPage: View {
                 }
             }
         }
-        .onAppear { voice.refresh(); hey.isWatched = true }
+        .onAppear { voice.refresh(); hey.isWatched = true; Task { await hey.updateStandIn() } }
         .onDisappear { hey.isWatched = false; if hey.lesson != nil { hey.stopTeaching() } }
     }
 

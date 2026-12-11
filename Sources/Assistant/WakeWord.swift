@@ -228,16 +228,18 @@ public final class WakeListener {
 
     public init() {}
 
+    /// The Mac's language when its model is installed, else an installed one of the same language
+    /// (SpeechLanguage), so listening never waits on a download it can do without.
     private static func transcriber() async throws -> DictationTranscriber {
-        let wanted = VoiceInput.preferredLocale
-        guard let locale = await DictationTranscriber.supportedLocale(equivalentTo: wanted) else { throw VoiceError.unsupportedLanguage(VoiceInput.displayName(wanted)) }
-        return DictationTranscriber(locale: locale, contentHints: [.shortForm], transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
+        let wanted = await VoiceInput.preferredLocale
+        guard await DictationTranscriber.supportedLocale(equivalentTo: wanted) != nil else { throw VoiceError.unsupportedLanguage(await VoiceInput.displayName(wanted)) }
+        let choice = await SpeechLanguage.forDictation()
+        guard !choice.needsDownload else { throw VoiceError.needsModel(await VoiceInput.displayName(wanted)) }
+        return DictationTranscriber(locale: choice.use, contentHints: [.shortForm], transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
     }
 
-    /// Only from a button the user pressed: the system fetches the dictation model from Apple.
-    public static func downloadModel() async throws {
-        try await AssetInventory.assetInstallationRequest(supporting: [try await transcriber()])?.downloadAndInstall()
-    }
+    /// Only from a button the user pressed: both of Apple's models for the person's language.
+    public static func downloadModel() async throws { try await SpeechLanguage.download() }
 
     public func start() async throws {
         guard !isRunning else { return }

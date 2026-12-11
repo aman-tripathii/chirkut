@@ -73,7 +73,7 @@ struct OnboardingView: View {
             }
         }
         if hey.needsModel {
-            SKLine(label: "Speech model", sub: "Apple\u{2019}s, for your language. Downloaded once, runs on this Mac.") {
+            SKLine(label: "Speech model", sub: hey.downloadProblem ?? "Apple\u{2019}s, for your language. Downloaded once, runs on this Mac.") {
                 if hey.isDownloading { ProgressView().controlSize(.small) } else {
                     Button("Download") { hey.download() }.buttonStyle(.skDark).accessibilityIdentifier("onboarding-speech-model")
                 }

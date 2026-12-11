@@ -3,6 +3,7 @@ import AppKit
 import AVFoundation
 import Assistant
 import NotchShell
+import Speech
 import SwiftUI
 
 /// The text behind Settings › About › Copy report: what is needed to understand a tester's
@@ -58,6 +59,8 @@ struct DiagnosticsReport {
             : !hey.mayStartMicrophone ? "waiting for setup" : hey.problem ?? "on"
         report.permissions = ["Accessibility: \(AccessibilityAccess.isGranted ? "allowed" : "off")", "Microphone: \(micText)",
                               "Listening: \(listening)", "Speech language: \(VoiceInput.preferredLocale.identifier)",
+                              "Speech models installed: \(await DictationTranscriber.installedLocales.map(\.identifier).sorted().joined(separator: ", "))",
+                              "Speech model download: \(hey.downloadProblem ?? (hey.standIn.map { "\($0.using) standing in for \($0.for)" } ?? "-"))",
                               "Talk key: \(TalkKey.choice.rawValue)", "Voice: \(app.voiceSettings.voiceID.isEmpty ? "system" : app.voiceSettings.voiceID)",
                               "Beat meter: \(app.beatMeter.status)", "Message banners: \(app.bannerMirror.filter.title)"]
         let encoder = JSONEncoder()
