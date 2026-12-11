@@ -164,6 +164,41 @@ struct CreatureBrainTests {
         #expect(Set(run(&brain, .idle, 120).map(\.act)).count > 4)
     }
 
+    /// The owner's own words (2026-12-11): a film together, with popcorn.
+    @Test("Asked to watch a movie it sits with its popcorn and keeps watching", arguments: [
+        "let's watch a movie", "Hey Chirkut, watch a movie with me", "get your popcorn", "Let's watch a movie, get your popcorn", "movie time", "chalo movie dekhte hain",
+    ])
+    func movie(heard: String) throws {
+        let command = try #require(SpokenCommand.parse(heard), "\(heard)")
+        guard case .character(let order) = command else { Issue.record("not an order: \(heard)"); return }
+        #expect(order.act == .movie)
+        var brain = CreatureBrain(seed: 3)
+        _ = run(&brain, .idle, 8)
+        brain.obey(order, world(.idle))
+        let frames = run(&brain, .idle, 90)
+        #expect(frames.suffix(60).allSatisfy { $0.act == .movie })
+        #expect(frames.contains { $0.body.prop == .popcorn } && frames.contains { $0.body.beat.bite })
+    }
+
+    @Test("The sticker board activities have their orders", arguments: [
+        ("put on your headphones", CreatureAct.music), ("drink your coffee", .coffee), ("chai pi lo", .coffee), ("be cool", .cool), ("wear your sunglasses", .cool),
+        ("wear your crown", .proud), ("relax in your beanbag", .lounge), ("hug your pillow", .cozy), ("hug your heart", .love),
+    ] as [(String, CreatureAct)])
+    func stickers(heard: String, act: CreatureAct) {
+        guard case .character(let order)? = SpokenCommand.parse(heard) else { Issue.record("not an order: \(heard)"); return }
+        #expect(order.act == act)
+    }
+
+    @Test("Each new activity shows its own things", arguments: [
+        (CreatureAct.music, "headphones"), (.lounge, "beanbag"), (.coffee, "mug"), (.cool, "sunglasses"), (.proud, "crown"), (.grumpy, "scribble"), (.love, "heart"), (.cozy, "pillow"), (.movie, "popcorn"),
+    ] as [(CreatureAct, String)])
+    func things(act: CreatureAct, thing: String) {
+        var dice = CreatureDice(seed: 7)
+        let beats = act.beats(&dice)
+        let shown = beats.flatMap { [$0.prop?.rawValue, $0.wear?.rawValue, $0.mark?.rawValue, $0.beanbag ? "beanbag" : nil].compactMap { $0 } }
+        #expect(shown.contains(thing))
+    }
+
     @Test("Told to go to the bottom right it flies; told to go home it does, until called out")
     func goesPlaces() {
         var brain = CreatureBrain(seed: 4)

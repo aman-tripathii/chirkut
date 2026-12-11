@@ -10,6 +10,7 @@ enum Joint: Int, CaseIterable, Sendable {
     case hip           // height of the hips over the floor line
     case stride, sit, cross, dangle, tap
     case talk, yawn, squash, hold
+    case wear, mark, seat // how far what it wears, the mark over its head and its seat have appeared, 0 to 1
     case leftX, leftY, rightX, rightY // hands, from their shoulder; x points away from the body
 }
 
@@ -18,7 +19,11 @@ typealias Pose = [Joint: CGFloat]
 enum CreatureHand: String, CaseIterable, Sendable { case rest, wave, point, palm, fist }
 enum CreatureEyes: String, Sendable { case open, happy, squint }
 enum CreatureMouth: String, CaseIterable, Sendable { case smile, grin, open, yawn }
-enum CreatureProp: String, CaseIterable, Sendable { case book, laptop, balloon }
+enum CreatureProp: String, CaseIterable, Sendable { case book, laptop, balloon, mug, popcorn, pillow, heart }
+/// On its head or face.
+enum CreatureWear: String, CaseIterable, Sendable { case headphones, sunglasses, crown }
+/// The small drawn mark over its head, as on the owner's sticker boards.
+enum CreatureMark: String, CaseIterable, Sendable { case notes, question, exclaim, scribble, sparkle, hearts, bulb }
 
 /// One moment of an activity: where everything should go, and for how long. Joints it does not
 /// name go back to rest, so any beat can follow any other.
@@ -28,6 +33,12 @@ struct Beat: Sendable {
     var left = CreatureHand.rest, right = CreatureHand.rest
     var mouth = CreatureMouth.smile, eyes = CreatureEyes.open
     var prop: CreatureProp?
+    var wear: CreatureWear?
+    var mark: CreatureMark?
+    /// It sits in its bean bag.
+    var beanbag = false
+    /// A piece of popcorn is in its right hand, on the way to its mouth.
+    var bite = false
     /// It may follow the pointer with its eyes.
     var watches = false
 }
@@ -42,16 +53,18 @@ struct CreatureBody: Sendable {
     static let rest: Pose = [.hip: 146, .lookX: 0.1, .pupil: 1, .leftX: 42, .leftY: -114, .rightX: 42, .rightY: -114]
     private static let speed: Pose = [
         .turn: 11, .lookX: 26, .lookY: 26, .upper: 30, .lower: 30, .pupil: 14, .nod: 12, .roll: 9, .hip: 13, .sit: 9, .cross: 9, .dangle: 12, .tap: 22,
-        .talk: 25, .yawn: 9, .squash: 16, .hold: 12, .leftX: 13, .leftY: 13, .rightX: 13, .rightY: 13,
+        .talk: 25, .yawn: 9, .squash: 16, .hold: 12, .wear: 10, .mark: 9, .seat: 9, .leftX: 13, .leftY: 13, .rightX: 13, .rightY: 13,
     ]
     /// These arrive without overshooting.
-    private static let firm: Set<Joint> = [.lookX, .lookY, .upper, .lower, .stride, .sit, .cross, .dangle, .talk, .yawn, .hold]
+    private static let firm: Set<Joint> = [.lookX, .lookY, .upper, .lower, .stride, .sit, .cross, .dangle, .talk, .yawn, .hold, .wear, .seat]
 
     private(set) var value: [CGFloat]
     private var velocity: [CGFloat], goal: [CGFloat]
     private(set) var beat = Beat(seconds: 0)
     /// What it holds, kept while it is being put away.
     private(set) var prop: CreatureProp?
+    private(set) var wear: CreatureWear?
+    private(set) var mark: CreatureMark?
     private(set) var time: CGFloat
     private(set) var phase: CGFloat = 0
     /// How far the heavy head is behind the hips, and how far the scribble on top has swung.
@@ -73,8 +86,14 @@ struct CreatureBody: Sendable {
     mutating func play(_ beat: Beat) {
         self.beat = beat
         for joint in Joint.allCases { goal[joint.rawValue] = beat.pose[joint] ?? Self.rest[joint] ?? 0 }
-        if let prop = beat.prop { self.prop = prop }
-        goal[Joint.hold.rawValue] = beat.prop == nil ? 0 : 1
+        if let prop = beat.prop, self.prop == nil { self.prop = prop }
+        // A different thing is put away first: the old one shrinks, then the new one appears.
+        goal[Joint.hold.rawValue] = beat.prop == nil || beat.prop != prop ? 0 : 1
+        if let wear = beat.wear, self.wear == nil { self.wear = wear }
+        goal[Joint.wear.rawValue] = beat.wear == nil || beat.wear != wear ? 0 : 1
+        if let mark = beat.mark, self.mark == nil { self.mark = mark }
+        goal[Joint.mark.rawValue] = beat.mark == nil || beat.mark != mark ? 0 : 1
+        goal[Joint.seat.rawValue] = beat.beanbag ? 1 : 0
     }
 
     mutating func look(_ x: CGFloat, _ y: CGFloat) {
@@ -88,7 +107,10 @@ struct CreatureBody: Sendable {
         let count = max(1, Int((dt * 96).rounded(.up)))
         for _ in 0..<count { advance(dt / CGFloat(count), speed) }
         if blink < -Self.blinkLength { blink = nextBlink }
-        if prop != nil, beat.prop == nil, self[.hold] < 0.03 { prop = nil }
+        // Put away: gone, or swapped for what the beat wants now.
+        if prop != beat.prop, self[.hold] < 0.03 { prop = beat.prop; goal[Joint.hold.rawValue] = prop == nil ? 0 : 1 }
+        if wear != beat.wear, self[.wear] < 0.03 { wear = beat.wear; goal[Joint.wear.rawValue] = wear == nil ? 0 : 1 }
+        if mark != beat.mark, self[.mark] < 0.03 { mark = beat.mark; goal[Joint.mark.rawValue] = mark == nil ? 0 : 1 }
     }
 
     private mutating func advance(_ dt: CGFloat, _ speed: CGFloat) {

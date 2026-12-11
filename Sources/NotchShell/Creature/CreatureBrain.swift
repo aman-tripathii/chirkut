@@ -137,7 +137,7 @@ struct CreatureBrain: Sendable {
             destination = point
         }
         switch order.act {
-        case .sit, .sleep, .read, .work: habit = order.act; habitUntil = staysUntil
+        case .sit, .sleep, .read, .work, .movie, .music, .lounge, .coffee, .cool, .cozy: habit = order.act; habitUntil = staysUntil
         case .dance: habit = .dance; habitUntil = clock + 25
         default: once = order.act
         }
@@ -269,7 +269,7 @@ struct CreatureBrain: Sendable {
     /// More of the same, without getting up or yawning first.
     private mutating func resume() {
         play(act)
-        beats.removeFirst(act == .sleep ? 2 : act == .dance ? 0 : 1)
+        beats.removeFirst(min(beats.count, act == .sleep ? 2 : act == .dance ? 0 : 1))
     }
 
     private mutating func stride() {
@@ -323,7 +323,8 @@ struct CreatureBrain: Sendable {
             if act != .work, dice.chance(0.75) { return play(.work) }
             if !stays, dice.chance(0.5), stroll() { return }
             play(pick([.think, .scratch, .stretch, .rest]))
-        case .music: play(act == .dance && dice.chance(0.25) ? pick([.rest, .listen]) : .dance)
+        // A song on: dancing, or headphones on, sometimes sunk into the bean bag.
+        case .music: play(act == .dance && dice.chance(0.4) ? pick([.music, .lounge, .rest]) : act == .music || act == .lounge ? (dice.chance(0.6) ? act : .dance) : .dance)
         case .idle:
             if greet { greet = false; return play(.hello) }
             if clock >= tripAt, !stays {
@@ -335,7 +336,7 @@ struct CreatureBrain: Sendable {
             // Being there, and between that something else, not what it did lately.
             if act != .rest { return play(.rest) }
             if !stays, dice.chance(0.35), stroll() { return }
-            play(pick([.scratch, .stretch, .think, .read, .sit, .listen, .read, .sit]))
+            play(pick([.scratch, .stretch, .think, .read, .sit, .listen, .read, .sit, .coffee, .cool, .cozy, .lounge, .proud, .love, .grumpy]))
         }
     }
 

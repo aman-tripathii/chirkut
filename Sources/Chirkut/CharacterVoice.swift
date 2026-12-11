@@ -23,7 +23,9 @@ extension AppDelegate {
         guard !heard.isEmpty else { notch.characterSay("I did not hear anything.", doing: nil, seconds: 2.5); return true }
         switch command {
         case .character(let order):
-            notch.characterSay(order.free ? "Yay!" : Personality.current.obeys.randomElement()!, doing: nil, seconds: 1.6)
+            // A film together gets its own line (the owner's ask, 2026-12-11).
+            let line = order.act == .movie ? "Popcorn ready. Let's watch!" : order.free ? "Yay!" : Personality.current.obeys.randomElement()!
+            notch.characterSay(line, doing: nil, seconds: order.act == .movie ? 2.4 : 1.6)
             notch.characterObey(order)
         case .scroll(let way, let little):
             do {
@@ -232,7 +234,7 @@ final class ScrollTool: AgentTool {
 
 @MainActor
 final class CharacterTool: AgentTool {
-    let spec = ToolSpec(name: "move_character", description: "Moves you, the character on the user's screen. Give a short order such as: go sit on the left, come here, dance, sleep, go home, come out, go play.",
+    let spec = ToolSpec(name: "move_character", description: "Moves you, the character on the user's screen. Give a short order such as: go sit on the left, come here, dance, sleep, go home, come out, go play, watch a movie (popcorn), coffee, headphones, sunglasses, crown, pillow.",
                         parameters: [ToolParameter("order", .string, "The order, in simple English")])
     private unowned let notch: NotchController
     init(notch: NotchController) { self.notch = notch }

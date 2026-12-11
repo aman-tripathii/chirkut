@@ -4,6 +4,9 @@ import CoreGraphics
 public enum CreatureAct: String, CaseIterable, Sendable {
     case rest, stretch, scratch, impatient, needsYou, cheer, shock, giggle, hello, dance, listen, think, sit, talk
     case walk, work, read, sleep
+    /// From the owner's sticker boards (2026-12-11): headphones, the bean bag, a mug, sunglasses, the
+    /// crown, arms crossed, the heart, the pillow; and popcorn for a film, which he asked for.
+    case music, lounge, coffee, cool, proud, grumpy, love, cozy, movie
     case hang, drop, climb, held, land, fly
 
     /// It finishes these before anything else, whatever happens.
@@ -53,8 +56,8 @@ extension CreatureAct {
             } + [Beat(seconds: 0.5)]
         case .think:
             let chin: Pose = [.rightX: 34, .rightY: 38, .leftX: 10, .leftY: -70, .roll: pause(3...8)]
-            return [Beat(pose: chin.with([.lookX: 0.5, .lookY: 0.8]), seconds: pause(1...1.8), right: .fist), Beat(pose: chin.with([.lookX: -0.5, .lookY: 0.7, .roll: -4]), seconds: pause(0.8...1.5), right: .fist)]
-                + (dice.chance(0.5) ? [Beat(pose: [.rightX: 150, .rightY: 190, .lookY: 0.4, .hip: 152, .pupil: 1.15], seconds: 0.9, right: .point, mouth: .grin)] : [Beat(pose: [.leftX: 104, .leftY: -24, .rightX: 104, .rightY: -24, .roll: -6, .upper: 0.25], seconds: 0.9, left: .palm, right: .palm)])
+            return [Beat(pose: chin.with([.lookX: 0.5, .lookY: 0.8]), seconds: pause(1...1.8), right: .fist, mark: .question), Beat(pose: chin.with([.lookX: -0.5, .lookY: 0.7, .roll: -4]), seconds: pause(0.8...1.5), right: .fist, mark: .question)]
+                + (dice.chance(0.5) ? [Beat(pose: [.rightX: 150, .rightY: 190, .lookY: 0.4, .hip: 152, .pupil: 1.15], seconds: 1.1, right: .point, mouth: .grin, mark: .bulb)] : [Beat(pose: [.leftX: 104, .leftY: -24, .rightX: 104, .rightY: -24, .roll: -6, .upper: 0.25], seconds: 0.9, left: .palm, right: .palm)])
         case .listen:
             return [Beat(pose: [.rightX: 222, .rightY: 130, .roll: 9, .lookX: 0.5, .lookY: 0.1, .pupil: 1.1], seconds: pause(1.6...2.6), right: .palm), Beat(seconds: 0.3)]
         case .hello:
@@ -65,7 +68,7 @@ extension CreatureAct {
             // Waves both arms, then points up at the notch, where the question is.
             return (0..<Int(pause(5...8))).map { i in
                 let a: CGFloat = i % 2 == 0 ? 1 : 0
-                return Beat(pose: [.leftX: 215 + 25 * a, .leftY: 215 - 40 * a, .rightX: 240 - 25 * a, .rightY: 175 + 40 * a, .hip: i % 2 == 0 ? 128 : 166, .lookX: 0, .pupil: 1.12], seconds: 0.22, left: .wave, right: .wave, mouth: .open)
+                return Beat(pose: [.leftX: 215 + 25 * a, .leftY: 215 - 40 * a, .rightX: 240 - 25 * a, .rightY: 175 + 40 * a, .hip: i % 2 == 0 ? 128 : 166, .lookX: 0, .pupil: 1.12], seconds: 0.22, left: .wave, right: .wave, mouth: .open, mark: .exclaim)
             } + [Beat(pose: [.rightX: 205, .rightY: 240, .roll: -5, .lookX: 0.2, .lookY: 0.9, .talk: 1], seconds: pause(1.2...1.8), right: .point)]
         case .impatient:
             return [Beat(pose: [.leftX: 6, .leftY: -72, .rightX: 6, .rightY: -72, .upper: 0.42, .lookX: 0], seconds: 0.4, left: .fist, right: .fist)] + (0..<Int(pause(8...14))).map { i in
@@ -120,6 +123,71 @@ extension CreatureAct {
                 default: return Beat(pose: look, seconds: pause(0.5...1))
                 }
             }
+        case .music, .lounge:
+            // Eyes shut, head going with the song; in the bean bag it sinks back.
+            let bag = self == .lounge, base = bag ? Self.seated.with([.hip: 74, .leftX: 96, .leftY: -96, .rightX: 96, .rightY: -96]) : Self.crossed.with([.leftX: 36, .leftY: -98, .rightX: 36, .rightY: -98])
+            return [Beat(pose: [.hip: 118, .lookY: -0.8], seconds: 0.3, beanbag: bag)] + (0..<Int(pause(14...24))).map { i in
+                let side: CGFloat = i % 2 == 0 ? 1 : -1, peek = dice.chance(0.08)
+                return Beat(pose: base.with([.upper: peek ? 0.3 : 0.88, .lower: peek ? 0 : 0.25, .roll: 7 * side + (bag ? -5 : 0), .nod: i % 2 == 0 ? 5 : -1, .lean: 1.5 * side]),
+                            seconds: pause(0.42...0.5), mouth: .smile, wear: .headphones, mark: .notes, beanbag: bag)
+            }
+        case .coffee:
+            let hold = Self.crossed.with([.leftX: -6, .leftY: -52, .rightX: -6, .rightY: -52])
+            return [Beat(pose: [.hip: 118, .lookY: -0.8], seconds: 0.3)] + (0..<Int(pause(3...6))).flatMap { _ -> [Beat] in [
+                Beat(pose: hold.with([.lookX: pause(-0.7...0.7), .lookY: pause(0...0.6), .roll: pause(-5...5)]), seconds: pause(1.4...3), prop: .mug, watches: true),
+                Beat(pose: hold.with([.lookY: -0.7, .nod: 4, .upper: 0.3]), seconds: pause(0.5...0.9), prop: .mug),
+                Beat(pose: Self.crossed.with([.leftX: -8, .leftY: 84, .rightX: -8, .rightY: 84, .nod: -5, .upper: 0.8, .lower: 0.2]), seconds: pause(0.9...1.3), prop: .mug),
+                Beat(pose: hold.with([.upper: 0.25, .roll: pause(-4...4)]), seconds: pause(0.7...1.1), mouth: .grin, eyes: .happy, prop: .mug),
+            ] }
+        case .cool:
+            // Leaning back, one hand behind its head.
+            let back = Self.seated.with([.leftX: 92, .leftY: -118, .rightX: 96, .rightY: 338, .roll: -9, .lean: -3])
+            return [Beat(pose: [.hip: 120, .lookY: -0.8], seconds: 0.35)] + (0..<Int(pause(5...9))).map { i in
+                Beat(pose: back.with([.nod: pause(-4...3), .roll: -9 + pause(-3...3), .tap: dice.chance(0.3) ? 1 : 0]), seconds: pause(1.2...2.6), right: .fist, mouth: i % 3 == 2 ? .grin : .smile, wear: .sunglasses, mark: i < 2 ? .sparkle : nil)
+            }
+        case .proud:
+            // Hands on its hips, chin up.
+            let hips: Pose = [.leftX: 34, .leftY: -84, .rightX: 34, .rightY: -84, .nod: -7, .upper: 0.72, .lower: 0.1, .hip: 152]
+            return [Beat(pose: [.hip: 128, .squash: 0.06], seconds: 0.2, wear: .crown)] + (0..<Int(pause(4...7))).map { i in
+                Beat(pose: hips.with([.roll: i % 2 == 0 ? 5 : -4, .lean: i % 2 == 0 ? 1.5 : -1.5, .upper: i == 2 ? 0.3 : 0.72]), seconds: pause(0.8...1.5), left: .fist, right: .fist, mouth: .grin, wear: .crown, mark: .sparkle)
+            } + [Beat(seconds: 0.5)]
+        case .grumpy:
+            let folded: Pose = [.leftX: -64, .leftY: -44, .rightX: -70, .rightY: -36, .upper: 0.5, .lower: 0.3, .nod: 3]
+            return (0..<Int(pause(6...10))).map { i in
+                Beat(pose: folded.with([.lookX: i % 3 == 0 ? 0.7 : 0.4, .lookY: 0.1, .roll: i % 2 == 0 ? -3 : -5, .tap: i % 2 == 0 ? 1 : 0]), seconds: pause(0.3...0.7), left: .fist, right: .fist, mark: .scribble)
+            } + [Beat(pose: [.upper: 0.4, .squash: 0.05, .hip: 132], seconds: 0.6), Beat(seconds: 0.4)]
+        case .love:
+            let hug = Self.crossed.with([.leftX: 20, .leftY: -34, .rightX: 20, .rightY: -34])
+            return [Beat(pose: [.hip: 118, .lookY: -0.8], seconds: 0.3)] + (0..<Int(pause(5...9))).map { i in
+                Beat(pose: hug.with([.roll: i % 2 == 0 ? 8 : -6, .lean: i % 2 == 0 ? 2 : -2, .nod: 3, .squash: 0.03]), seconds: pause(0.7...1.2), mouth: .smile, eyes: .happy, prop: .heart, mark: .hearts)
+            }
+        case .cozy:
+            // Hugging its pillow: a shiver first, then it settles.
+            let hug = Self.seated.with([.leftX: 54, .leftY: -50, .rightX: 54, .rightY: -50])
+            return [Beat(pose: [.hip: 120, .lookY: -0.8], seconds: 0.35)] + (0..<8).map { i in
+                Beat(pose: hug.with([.lean: i % 2 == 0 ? 1.6 : -1.6, .roll: i % 2 == 0 ? 2 : -2, .pupil: 0.72, .lookX: 0.2]), seconds: 0.1, prop: .pillow)
+            } + (0..<Int(pause(5...9))).map { _ in
+                Beat(pose: hug.with([.lookX: pause(-0.8...0.8), .lookY: pause(-0.2...0.6), .roll: pause(-6...6), .nod: 4, .upper: dice.chance(0.3) ? 0.4 : 0]), seconds: pause(1...2.4), prop: .pillow, watches: true)
+            }
+        case .movie:
+            // Popcorn in its lap. It watches, takes a piece, eats, and now and then the film gets it.
+            let lap = Self.crossed.with([.leftX: 44, .leftY: -74, .rightX: 30, .rightY: -84])
+            func watch(_ seconds: CGFloat) -> Beat { Beat(pose: lap.with([.lookX: pause(-0.15...0.25), .lookY: pause(0.1...0.35), .roll: pause(-4...4), .pupil: 1.08]), seconds: seconds, prop: .popcorn) }
+            var out = [Beat(pose: [.hip: 118, .lookY: -0.8], seconds: 0.3), watch(pause(1...1.8))]
+            for _ in 0..<Int(pause(5...8)) {
+                out += [Beat(pose: lap.with([.rightX: -150, .rightY: -30, .lookX: -0.5, .lookY: -0.7, .nod: 4]), seconds: 0.42, right: .fist, prop: .popcorn),
+                        Beat(pose: lap.with([.rightX: -44, .rightY: 146, .lookY: 0.25, .nod: -2]), seconds: 0.36, right: .fist, mouth: .open, prop: .popcorn, bite: true)]
+                out += (0..<Int(pause(4...6))).map { i in Beat(pose: lap.with([.lookY: 0.25, .squash: i % 2 == 0 ? 0.035 : 0, .nod: i % 2 == 0 ? 2 : 0]), seconds: 0.17, mouth: i % 2 == 0 ? .grin : .smile, prop: .popcorn) }
+                switch Int(pause(0...4.99)) {
+                case 0: // a fright
+                    out += [Beat(pose: lap.with([.pupil: 0.55, .hip: 70, .squash: -0.05, .leftX: 90, .leftY: 30, .rightX: 90, .rightY: 30, .lookY: 0.3]), seconds: pause(0.9...1.4), left: .wave, right: .wave, mouth: .open, prop: .popcorn, mark: .exclaim)]
+                case 1: // a funny bit
+                    out += (0..<6).map { i in Beat(pose: lap.with([.hip: i % 2 == 0 ? 58 : 68, .roll: i % 2 == 0 ? 6 : 2, .nod: -4]), seconds: 0.13, mouth: .open, eyes: .squint, prop: .popcorn) }
+                default: break
+                }
+                out.append(watch(pause(1.6...4)))
+            }
+            return out
         case .walk: return [Beat(pose: [.stride: 1], seconds: 1)]
         case .hang: return [Beat(pose: Self.hanging.with([.lean: 4, .roll: 4, .lookX: -0.5]), seconds: 0.8, left: .fist, right: .fist), Beat(pose: Self.hanging.with([.lean: -4, .roll: -4, .lookX: 0.5]), seconds: 0.8, left: .fist, right: .fist)]
         case .drop: return [Beat(pose: Self.hanging.with([.lookY: -0.9]), seconds: 0.35, left: .fist, right: .fist), Beat(pose: [.hip: 100, .squash: 0.14, .leftX: 120, .leftY: -10, .rightX: 120, .rightY: -10], seconds: 0.2, left: .wave, right: .wave), Beat(seconds: 0.5)]

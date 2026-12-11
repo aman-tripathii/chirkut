@@ -143,9 +143,14 @@ public enum SpokenCommand: Equatable, Sendable {
         .sit: "sit baith baitho बैठ बैठो", .sleep: "sleep nap सो सोजा", .dance: "dance naach nacho naacho नाच नाचो", .read: "read book padho पढ़ो",
         .cheer: "jump cheer celebrate kudo कूदो", .hello: "wave hello hi namaste नमस्ते", .stretch: "yawn stretch", .giggle: "laugh giggle hasso हंसो हँसो",
         .work: "laptop", .think: "think", .rest: "stop stay wait stand ruko रुको",
+        .movie: "movie movies film picture popcorn cinema netflix फ़िल्म फिल्म पिक्चर पॉपकॉर्न", .music: "headphones headphone",
+        .lounge: "beanbag relax", .coffee: "coffee chai tea कॉफ़ी चाय", .cool: "cool sunglasses shades", .proud: "king crown proud raja राजा",
+        .grumpy: "grumpy sulk angry naraz नाराज़", .love: "love heart hug pyaar प्यार", .cozy: "pillow cozy cold thand ठंड",
     ])
     private static let fillers = Set("""
     the a an on to at of side over and then please your my screen in into for little bit just can you there corner get take do some go walk run move come stay now yourself \
+    lets let's let us with watch watching have drink sip put wear grab bring time together enjoy wanna want be king's \
+    chalo dekhte dekho dekhenge saath sath pi piyo lo le lao pehno pehen banao baith ke \
     jao jaa ja chalo aao ao jaake jakar kar karo ki ke ka taraf pe par mein me aur wahan hi जाओ जा चलो आओ जाकर की के का तरफ पर में और वहाँ वहां कर करो
     """.split(whereSeparator: \.isWhitespace).map(String.init))
 
@@ -160,6 +165,8 @@ public enum SpokenCommand: Equatable, Sendable {
         case "go play", "go and play", "roam", "roam around", "walk around", "you are free", "you're free", "do what you want", "do whatever you want", "ghumo", "घूमो", "wake up", "stand up", "get up", "uth jao", "उठो", "उठ जाओ":
             return CreatureOrder(free: true)
         case "so jao", "so ja", "sojao", "sit down": return CreatureOrder(act: text == "sit down" ? .sit : .sleep)
+        case "let's watch a movie", "lets watch a movie", "watch a movie with me", "let's watch a movie get your popcorn", "movie time", "movie dekhte hain", "movie dekhenge", "chalo movie dekhte hain", "picture dekhte hain":
+            return CreatureOrder(act: .movie)
         default: break
         }
         let list = text.split(separator: " ").map(String.init)
