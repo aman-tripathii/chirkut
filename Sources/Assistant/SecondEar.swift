@@ -187,7 +187,11 @@ public struct VoiceProfile: Codable, Equatable, Sendable {
     /// for the Keychain password at each launch (2026-12-09). They keep the print in a file only
     /// this user can read; a Developer ID build keeps it in the Keychain.
     static let file = SecondEar.folder.appendingPathComponent("voice-profile.json")
-    static let usesKeychain: Bool = {
+    /// Off until the Developer ID build: tester builds (Apple Development) have a team too, and the
+    /// Keychain asked for the password after updates (the review of 2026-12-11). Until then every
+    /// build keeps the print in the file only this user can read. See docs/DEVELOPER-ID.md.
+    static let usesKeychain = false
+    static let hasTeam: Bool = {
         var code: SecCode?, info: CFDictionary?
         guard SecCodeCopySelf([], &code) == errSecSuccess, let code, let staticCode = { var s: SecStaticCode?; return SecCodeCopyStaticCode(code, [], &s) == errSecSuccess ? s : nil }(),
               SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,

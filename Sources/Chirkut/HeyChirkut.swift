@@ -548,7 +548,15 @@ final class HeyChirkut {
     var onlyMine = UserDefaults.standard.bool(forKey: onlyMineKey) {
         didSet { UserDefaults.standard.set(onlyMine, forKey: Self.onlyMineKey) }
     }
-    private(set) var voiceProfile = VoiceProfile.load()
+    /// Loaded on first need, not at launch: an older build kept it in the Keychain, and reading
+    /// that at launch can wait on a password dialog (2026-12-11).
+    private(set) var voiceProfile: VoiceProfile?
+    @ObservationIgnored private var voiceProfileLoaded = false
+    func loadVoiceProfile() {
+        guard !voiceProfileLoaded else { return }
+        voiceProfileLoaded = true
+        voiceProfile = VoiceProfile.load()
+    }
     /// Prints learned before sentences are judged by voice.
     static let printsWanted = 5, printsNeeded = 3
     @ObservationIgnored private var looking: Task<Void, Never>?
@@ -558,12 +566,14 @@ final class HeyChirkut {
     func forgetVoice() {
         VoiceProfile.forget()
         voiceProfile = nil
+        voiceProfileLoaded = true
     }
 
     /// The sentence as Chirkut should take it, or nil when it was someone else's voice.
     private func secondLook(_ order: String, audio: [Float], wasCalled: Bool, named: Bool, whole: Bool) async -> String? {
         let seconds = Double(audio.count) / 16000
         if onlyMine, SecondEar.hasVoicePrint, let print = await SecondEar.shared.voicePrint(audio) {
+            loadVoiceProfile()
             if named, seconds >= 2, (voiceProfile?.prints.count ?? 0) < Self.printsWanted {
                 var profile = voiceProfile ?? VoiceProfile(prints: [])
                 profile.prints.append(VoiceProfile.normalised(print))

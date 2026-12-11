@@ -852,9 +852,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Settings › Assistant › Web: search and page reading with the person's context.dev key,
-    /// Wikipedia without one. The key is read from the Keychain here and nowhere else.
+    /// Wikipedia without one. Whether a key exists is read from its attributes, which never asks
+    /// for the Keychain password; the key itself only when a search runs. Reading it here froze the
+    /// app at launch behind a Keychain dialog after a rebuild (2026-12-11).
     func webTools() -> [AgentTool] {
-        WebTools.all(key: KeychainStore().read(WebTools.keychainAccount),
+        WebTools.all(hasKey: KeychainStore().contains(WebTools.keychainAccount),
+                     key: { KeychainStore().read(WebTools.keychainAccount) },
                      search: UserDefaults.standard.bool(forKey: WebTools.searchKey),
                      wikipedia: UserDefaults.standard.bool(forKey: WebTools.wikipediaKey),
                      withoutRetention: UserDefaults.standard.bool(forKey: WebTools.withoutRetentionKey))

@@ -29,8 +29,17 @@ public enum WebTools {
     @MainActor
     public static func all(key: String?, search: Bool, wikipedia: Bool, withoutRetention: Bool = false,
                            send: @escaping WebSender = WebTools.send) -> [AgentTool] {
+        all(hasKey: !(key ?? "").isEmpty, key: { key }, search: search, wikipedia: wikipedia, withoutRetention: withoutRetention, send: send)
+    }
+
+    /// The same, with the key read only when a search runs (`key` may ask the Keychain, which can
+    /// show a password dialog; at launch that froze Chirkut until someone answered, 2026-12-11).
+    /// `hasKey` decides whether to offer search, from the item's attributes alone.
+    @MainActor
+    public static func all(hasKey: Bool, key: @escaping @Sendable () -> String?, search: Bool, wikipedia: Bool,
+                           withoutRetention: Bool = false, send: @escaping WebSender = WebTools.send) -> [AgentTool] {
         var tools: [AgentTool] = []
-        if search, let key, !key.isEmpty {
+        if search, hasKey {
             let client = ContextDev(key: key, send: send, withoutRetention: withoutRetention)
             tools += [WebSearchTool(client: client), ReadWebPageTool(client: client)]
         }
@@ -75,8 +84,17 @@ struct ContextDev: Sendable {
     /// One line per call: endpoint, status, context.dev's error code, retention header. Never the key or the text.
     static let log = Logger(subsystem: "app.chirkut", category: "web")
     static let base = URL(string: "https://api.context.dev/v1/web/")!
-    let key: String
+    /// Read when a call is made, never before (see `WebTools.all(hasKey:key:...)`).
+    let key: @Sendable () -> String?
     let send: WebSender
+
+    init(key: @escaping @Sendable () -> String?, send: @escaping WebSender, withoutRetention: Bool = false) {
+        self.key = key; self.send = send; self.withoutRetention = withoutRetention
+    }
+
+    init(key: String, send: @escaping WebSender, withoutRetention: Bool = false) {
+        self.init(key: { key }, send: send, withoutRetention: withoutRetention)
+    }
     /// Accepted in Settings: when context.dev says the account has no zero data retention, ask
     /// again without it. Retention is still asked for first, so it is used once the account has it.
     var withoutRetention = false
@@ -120,6 +138,11 @@ struct ContextDev: Sendable {
         var request = URLRequest(url: Self.base.appendingPathComponent(path))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // Off the main thread: a Keychain dialog must not freeze the notch while it waits.
+        let provider = key
+        guard let key = await Task.detached(operation: { provider() }).value, !key.isEmpty else {
+            throw Failure.refused("Chirkut could not read the context.dev key. Save it again in Settings, Assistant, Web, or choose Always Allow when macOS asks.")
+        }
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         var body = body
         body["zdr"] = retained ? "enabled" : "disabled"

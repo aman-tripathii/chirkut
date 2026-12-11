@@ -334,7 +334,7 @@ struct ListeningPage: View {
                 }
             }
         }
-        .onAppear { voice.refresh(); hey.isWatched = true; Task { await hey.updateStandIn() } }
+        .onAppear { voice.refresh(); hey.isWatched = true; hey.loadVoiceProfile(); Task { await hey.updateStandIn() } }
         .onDisappear { hey.isWatched = false; if hey.lesson != nil { hey.stopTeaching() } }
     }
 

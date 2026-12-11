@@ -156,7 +156,9 @@ final class ProviderSettings {
             let keychain = keychain
             let provider = AgentChatProvider(id: plain.id, displayName: plain.displayName, isOnDevice: false, tools: tools,
                                      status: { plain.status() }) {
-                guard let key = keychain.read(service.rawValue) else { throw ProviderError.missingKey }
+                // Off the main thread: a Keychain dialog must not freeze the notch while it waits.
+                let account = service.rawValue
+                guard let key = try await Task.detached(operation: { try keychain.readChecked(account) }).value else { throw ProviderError.missingKey }
                 return service == .anthropic
                     ? AnthropicAgentBackend(key: key, model: model)
                     : OpenAIAgentBackend(baseURL: service.baseURL, key: key, model: model)
