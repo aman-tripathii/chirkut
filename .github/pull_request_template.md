@@ -12,3 +12,5 @@
 - [ ] No code copied from GPL, AGPL or unlicensed projects; borrowed permissive code has a
       provenance header and a THIRD_PARTY.md row
 - [ ] Nothing new leaves the Mac, or the settings say what is sent and where
+
+- [ ] I have read the [Contributor Licence Agreement](../CLA.md) and agree to it for this contribution.

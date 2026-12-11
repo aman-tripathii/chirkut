@@ -11,6 +11,12 @@ open pull request.
 - **Report a security problem:** do not open an issue. Follow [SECURITY.md](SECURITY.md).
 - **Send a fix or a feature:** read on.
 
+## Contributor Licence Agreement
+
+Contributions are accepted under the [Contributor Licence Agreement](CLA.md): you keep your
+copyright and allow your work to be offered under the AGPL-3.0 and the commercial licence.
+Add the agreement line from CLA.md to your pull request description.
+
 ## The rules that matter most
 
 1. **Native and lean.** Swift, SwiftUI and AppKit, built with Swift Package Manager. Do not
@@ -24,8 +30,9 @@ open pull request.
 4. **Privacy first.** Nothing leaves the Mac unless the feature needs it, the user turned it
    on, and the settings say what is sent and where. Message text, lyrics, health of the Mac and
    agent prompts are never logged or sent to a model without the user asking.
-5. **Licence hygiene.** Never paste code from a GPL, AGPL or unlicensed project, even a small
-   piece. Permissive code (MIT, BSD, Apache-2.0) may be adapted with a provenance header and a
+5. **Licence hygiene.** Chirkut is AGPL-3.0 and also sold under a commercial licence
+   ([LICENSING.md](LICENSING.md)), so every line must be licensable both ways. Never paste code
+   from a GPL, AGPL or unlicensed project, even a small piece. Permissive code (MIT, BSD, Apache-2.0) may be adapted with a provenance header and a
    row in [THIRD_PARTY.md](THIRD_PARTY.md). Copy layouts and ideas, never assets.
 6. **Small pull requests.** One change per pull request, with tests.
 

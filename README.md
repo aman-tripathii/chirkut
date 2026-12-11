@@ -153,3 +153,9 @@ opening a pull request. Changes reach `main` through pull requests only.
 In short: keep it native and lean, prefer system events to timers, look at your change with
 `CHIRKUT_OPEN_TAB`, and measure anything that runs in the background. Everyone follows the
 [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Licence
+
+Chirkut is free and open source under the [GNU AGPL-3.0](LICENSE). A [commercial licence](COMMERCIAL.md)
+is available for closed-source use. The Chirkut name and character art are not covered by
+either licence ([TRADEMARKS.md](TRADEMARKS.md)). Details in [LICENSING.md](LICENSING.md).
