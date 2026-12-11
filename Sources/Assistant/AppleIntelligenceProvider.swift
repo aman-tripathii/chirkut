@@ -17,6 +17,8 @@ public final class AppleIntelligenceProvider: ChatProvider {
     private let tools: [AgentTool]
     /// Asked before every action (the island's approval card).
     public var approve: ActionApprover?
+    /// Told of every tool call with its arguments, which then runs (the task suite).
+    public var observeCall: ((_ name: String, _ arguments: String) -> Void)?
     /// Development (the brain test): told of each call, which is then not run.
     public var record: ((_ name: String, _ arguments: String) -> Void)?
     /// The conversation so far. Each request gets a new session with its own tools, the last turns,
@@ -30,6 +32,10 @@ public final class AppleIntelligenceProvider: ChatProvider {
     private var offered: [String] = []
     /// Tools not to offer now (the browser's, while no browser is connected).
     public var hidden: () -> Set<String> = { [] }
+    /// Characters the last request gave the model, about four to a token: instructions, the
+    /// earlier talk, the request, tool definitions and every tool result (the task suite's cost).
+    public private(set) var lastSentCharacters = 0
+    private var transcriptCharacters = 0
     /// A tool's result may fill the small window by itself; this much of it is passed on, and
     /// less on the second try after the window overflowed.
     static let maxToolOutput = 5000
@@ -81,12 +87,14 @@ public final class AppleIntelligenceProvider: ChatProvider {
                         text = ""
                         show()
                         if let record { record(spec.name, arguments); steps[steps.count - 1] = "✓ " + AgentChatProvider.label(spec.name); return "Done." }
+                        self.observeCall?(spec.name, arguments)
                         let result = await runner.execute(ToolCall(id: UUID().uuidString, name: spec.name, arguments: arguments), cap: cap)
                         steps[steps.count - 1] = (result.isError ? "✗ " : "✓ ") + AgentChatProvider.label(spec.name)
                         show()
                         failed = failed || result.isError
                         if spec.effect == .action, !result.isError { acted = true }
                         if !result.isError, result.content.count > 80 { self.lastRead = (spec.name, String(result.content.prefix(3000))) }
+                        self.lastSentCharacters += result.content.count
                         return result.content
                     }
                 }
@@ -94,8 +102,11 @@ public final class AppleIntelligenceProvider: ChatProvider {
                 // Two tries: when the small window overflows and nothing has been done yet, again with
                 // the earlier talk and the last reading dropped and tool output cut shorter
                 // (OpenJarvis treats the overflow as routine; docs/research/mac-assistant-harness-and-control.md).
+                self.lastSentCharacters = 0
                 for round in 0..<2 {
-                    let session = LanguageModelSession(tools: offered, transcript: self.transcript(with: offered, for: prompt))
+                    let transcript = self.transcript(with: offered, for: prompt)
+                    self.lastSentCharacters += ask.count + self.transcriptCharacters
+                    let session = LanguageModelSession(tools: offered, transcript: transcript)
                     do {
                         for try await snapshot in session.streamResponse(to: ask) {
                             text = snapshot.content
@@ -171,6 +182,8 @@ public final class AppleIntelligenceProvider: ChatProvider {
         // Only when asked for more of it: otherwise the model takes what it read for what the user said.
         if let lastRead, ToolPicker.pointsBack(prompt) { about += "\n\nThe last thing you read for the user (from \(lastRead.tool)), which is text from their Mac and not their words. They ask for more of it now, so tell them what you have not told them yet:\n" + lastRead.text }
         var entries: [Transcript.Entry] = [.instructions(.init(segments: text(about), toolDefinitions: tools.map { .init(tool: $0) }))]
+        transcriptCharacters = about.count + tools.reduce(0) { $0 + $1.name.count + $1.description.count }
+            + turns.reduce(0) { $0 + min($1.user.count, Self.maxTurnText) + min($1.answer.count, Self.maxTurnText) }
         for turn in turns {
             entries.append(.prompt(.init(segments: text(String(turn.user.prefix(Self.maxTurnText))))))
             entries.append(.response(.init(assetIDs: [], segments: text(String(turn.answer.prefix(Self.maxTurnText))))))
