@@ -116,7 +116,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         only = names
                         // Kept only while the talk is still about it.
                         if !ToolPicker.pointsBack(prompt) { runner.forgetReadings() }
-                        (backend as? OpenAIAgentBackend)?.mustCall = decision.need.mustLook && !names.isEmpty
+                        // The wrapper (retries, fallback) hid this from the model since 2026-12-11 (#20); the
+                        // task suite caught Gemma answering "what did I copy" without looking.
+                        (backend.primary as? OpenAIAgentBackend)?.mustCall = decision.need.mustCall && !names.isEmpty
                         // "I did not sleep all night" after a breakup is judged light; it is not.
                         let isSerious = decision.isSerious || decision.need == .chat && self.gentle > 0
                         self.gentle = decision.isSerious ? 2 : max(0, self.gentle - 1)

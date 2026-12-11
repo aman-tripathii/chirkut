@@ -7,7 +7,8 @@ import Foundation
 /// back to the cloud: that would send what the user chose to keep on this Mac.
 @MainActor
 public final class ResilientBackend: AgentBackend {
-    private let primary: AgentBackend
+    /// The model it wraps (settings such as `mustCall` are set on it).
+    let primary: AgentBackend
     private let fallback: (() async throws -> (backend: AgentBackend, name: String))?
     /// Told when a retry or the fallback happens, in words for the steps list.
     var onNotice: ((String) -> Void)?

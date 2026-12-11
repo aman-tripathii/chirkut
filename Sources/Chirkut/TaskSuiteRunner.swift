@@ -20,6 +20,9 @@ final class TaskSuiteRunner {
     private let environment = ProcessInfo.processInfo.environment
     private let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("ChirkutTaskSuite", isDirectory: true)
     static let runTimeout: Duration = .seconds(150)
+    /// The clipboard's change count right after the suite wrote it, or after the assistant may
+    /// have (copy_to_clipboard); nil when the suite has not touched it this run.
+    private var suiteClipboard: Int?
 
     init(app: AppDelegate) { self.app = app }
 
@@ -76,6 +79,7 @@ final class TaskSuiteRunner {
             case .clipboard(let text):
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
+                suiteClipboard = NSPasteboard.general.changeCount
             case .openApp(let id):
                 if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
                     _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: .init())
@@ -83,6 +87,11 @@ final class TaskSuiteRunner {
                 }
             case .file: break // made once, before the runs
             }
+        }
+        let clipboardBefore = NSPasteboard.general.changeCount
+        defer {
+            // The assistant's own copy_to_clipboard is the suite's to undo too.
+            if task.allowed.contains("copy_to_clipboard"), NSPasteboard.general.changeCount == clipboardBefore + 1 { suiteClipboard = NSPasteboard.general.changeCount }
         }
         let provider = app.providers.makeProvider(brain)
         var calls: [(String, String)] = []
@@ -119,8 +128,13 @@ final class TaskSuiteRunner {
 
     /// Puts the clipboard back and quits Calculator (what the run created is undone before this).
     private func cleanUp(after task: SuiteTask, clipboard: String?) async {
-        NSPasteboard.general.clearContents()
-        if let clipboard { NSPasteboard.general.setString(clipboard, forType: .string) }
+        // Put back only what the suite itself replaced: if the user copied something meanwhile,
+        // theirs stays (a run overwrote a newer copy, 2026-12-11).
+        if NSPasteboard.general.changeCount == suiteClipboard {
+            NSPasteboard.general.clearContents()
+            if let clipboard { NSPasteboard.general.setString(clipboard, forType: .string) }
+        }
+        suiteClipboard = nil
         for running in NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.calculator") { running.terminate() }
         try? await Task.sleep(for: .seconds(1))
     }

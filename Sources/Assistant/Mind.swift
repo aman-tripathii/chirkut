@@ -25,7 +25,7 @@ public struct Mind: Sendable {
             case .note: "write something down as a note"
             case .memory: "remember or forget a fact about them"
             case .music: "play a song (\"gaana chala do\", \"Kesariya chala do\", any name with play, chala do, baja or laga do), start Spotify, stop, skip"
-            case .open: "open an app or a website"
+            case .open: "open an app or a website, or list or run one of their Shortcuts"
             case .files: "find files"
             case .clock: "what time or date it is now, nothing else"
             case .sum: "work out a number: add, multiply, percent, split a bill"
@@ -44,10 +44,15 @@ public struct Mind: Sendable {
         /// "the music has stopped" and had done nothing, and one word undoes a wrong pause.
         var mustLook: Bool { [.screen, .weather, .web, .calendar, .clock, .sum, .agents, .clipboard, .battery, .music].contains(self) }
 
+        /// The turn must call a tool: looking things up, and also a reminder or a note, which the model
+        /// otherwise only promised ("ok, I will remind you", 0 of 5 in the task suite). Both still go
+        /// through the approval card, so forcing the call cannot make anything happen unasked.
+        var mustCall: Bool { mustLook || [.reminder, .note].contains(self) }
+
         var tools: [String] {
             switch self {
             case .chat, .joke: []
-            case .screen: ["read_front_window", "read_screen_text"]
+            case .screen: ["front_app", "read_front_window", "read_screen_text"]
             case .weather: ["weather"]
             case .web: ["web_search", "read_web_page", "wikipedia"]
             case .calendar: ["calendar_events"]
@@ -55,7 +60,7 @@ public struct Mind: Sendable {
             case .note: ["create_note"]
             case .memory: ["remember", "forget"]
             case .music: ["music_control"]
-            case .open: ["open_app", "open_url"]
+            case .open: ["open_app", "open_url", "list_shortcuts", "run_shortcut"]
             case .files: ["spotlight_search", "recent_files", "open_file"]
             case .clock: ["current_time"]
             case .sum: ["calculate"]

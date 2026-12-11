@@ -63,3 +63,11 @@ Done in every run: 5 of 14 tasks. Runs passed: 39 of 70.
   missed `chirkut-suite-invoice-march.txt` when asked for "chirkut suite invoice". Both tools are fixed here.
 - Adding a reminder takes about 12 s through AppleScript (P1: EventKit).
 - Everything the runs created was undone; the clipboard was put back and the suite's folder removed.
+
+## After the fixes in the next PR (same day, Gemma 4 E4B)
+
+Done in every run: 11 of 14 tasks (was 5). Runs passed: 64 of 70 (was 39). The cause was mostly one regression: the retry
+wrapper (#20) hid `mustCall` from the local backend, so Gemma was no longer told to call a tool for "what did I copy" or
+"which app am I using". Also fixed: `front_app` belongs to the screen need, Shortcuts are reachable through "open", and a
+reminder or a note must be made, not promised. What stays: the Chill and OG personalities answer in Hindi by design, so
+the time check cannot read "पाँच बजकर छियालीस मिनट"; once a user copied something mid-run, which the suite now leaves alone.
