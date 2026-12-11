@@ -31,7 +31,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
         var title: String {
             switch self {
-            case .welcome: "Get started"
+            case .welcome: "Set up"
             case .general: "General"
             case .notch: "Notch"
             case .chirkut: "Chirkut"
@@ -169,8 +169,8 @@ private struct SettingsWindowView: View {
     private var page: some View {
         switch navigation.pane {
         case .welcome:
-            SKPage(title: "Get started", subtitle: "Three steps and Chirkut is ready.") {
-                SKLegacy { OnboardingView(app: app) }
+            SKPage(title: "Set up Chirkut", subtitle: "The essentials, in order. Two minutes, once.") {
+                OnboardingView(app: app)
             }
         case .general: GeneralPage(app: app)
         case .notch: NotchPage(app: app)
