@@ -98,6 +98,26 @@ public final class ApprovalQueue {
     /// Shows a card and waits for the answer. Returns nil on timeout, cancellation, "use terminal",
     /// or when the session moves on without us.
     public func request(_ envelope: HookEnvelope) async -> HookDecision? {
+        let isQuestion = ["AskUserQuestion", "ExitPlanMode"].contains(envelope.toolName ?? "")
+        // The question card was just handed back to the editor (it waited its time, or the user
+        // chose the terminal): Claude Code then asks permission to show the same question, and a
+        // second card for it only doubled it (2026-12-11). The editor already shows it.
+        if isQuestion, envelope.hookEventName == "PermissionRequest",
+           let handed = handedBack[envelope.sessionID], Date().timeIntervalSince(handed) < Self.handBackWindow {
+            handedBack[envelope.sessionID] = nil
+            return nil
+        }
+        let decision = await show(envelope)
+        if isQuestion, envelope.hookEventName == "PreToolUse", decision == nil { handedBack[envelope.sessionID] = .now }
+        return decision
+    }
+
+    /// Questions handed back to the editor, by session, so the permission request that follows
+    /// does not show them again.
+    private var handedBack: [String: Date] = [:]
+    static let handBackWindow: TimeInterval = 30
+
+    private func show(_ envelope: HookEnvelope) async -> HookDecision? {
         let id = UUID()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
