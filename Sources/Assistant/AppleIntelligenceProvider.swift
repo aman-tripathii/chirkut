@@ -81,6 +81,8 @@ public final class AppleIntelligenceProvider: ChatProvider {
                 var cap = Self.maxToolOutput
                 // An action that ran (a note made, a click) must not run twice on a retry.
                 var acted = false
+                // Words were shown or spoken at some point (a tool call clears `text` afterwards).
+                var spoke = false
                 let offered = names.compactMap { name in self.tools.first { $0.spec.name == name }?.spec }.compactMap { spec in
                     AppleTool(spec: spec) { arguments in
                         steps.append("› " + AgentChatProvider.label(spec.name) + "…")
@@ -113,6 +115,7 @@ public final class AppleIntelligenceProvider: ChatProvider {
                     do {
                         for try await snapshot in session.streamResponse(to: ask) {
                             text = snapshot.content
+                            if !text.isEmpty { spoke = true }
                             show()
                         }
                         // The model sometimes ends without a word after a tool: never leave the user with nothing.
@@ -130,7 +133,7 @@ public final class AppleIntelligenceProvider: ChatProvider {
                             self.lastRead = nil
                             self.turns = self.turns.suffix(round == 0 ? 1 : 0)
                             // Not once words were shown or spoken: starting over would repeat them.
-                            if round == 0, !acted, text.isEmpty, !Task.isCancelled {
+                            if round == 0, !acted, !spoke, !Task.isCancelled {
                                 cap = Self.tightToolOutput
                                 text = ""
                                 steps.append("› Too much to take in; trying it shorter…")

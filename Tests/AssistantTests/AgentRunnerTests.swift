@@ -34,6 +34,13 @@ final class EchoTool: AgentTool {
     }
 }
 
+@MainActor
+final class ReaderTool: AgentTool {
+    let spec = ToolSpec(name: "front_app", description: "The app in front")
+    var runs = 0
+    func run(_ arguments: [String: Any]) async throws -> String { runs += 1; return "Cursor" }
+}
+
 @Suite("Agent loop")
 @MainActor
 struct AgentRunnerTests {
@@ -79,14 +86,20 @@ struct AgentRunnerTests {
         #expect(tool.runs == AgentRunner.maxSteps - 1)
     }
 
-    @Test("The same call three times in a row is refused, and the tool does not run again")
+    @Test("The same reading three times in a row is refused; an act like scrolling may repeat more")
     func repeats() async throws {
-        let backend = ScriptedBackend([call("a"), call("b", "echo", #"{ "text" : "hi" }"#), call("c"), answer])
-        let tool = EchoTool()
-        _ = try await AgentRunner(backend: backend, tools: [tool]).send("go", system: "s") { _ in }
-        #expect(tool.runs == 2)
+        let reader = ReaderTool()
+        let backend = ScriptedBackend([call("a", "front_app", "{}"), call("b", "front_app", "{ }"), call("c", "front_app", "{}"), answer])
+        _ = try await AgentRunner(backend: backend, tools: [reader]).send("go", system: "s") { _ in }
+        #expect(reader.runs == 2)
         guard case .results(let third)? = backend.seen.last?.last else { Issue.record("no results"); return }
         #expect(third.first?.isError == true && third.first?.content.contains("in a row") == true)
+
+        // "scroll down" four times is a normal thing to ask; not a pure reading, so it has room.
+        let scroller = EchoTool()
+        let scrolls = ScriptedBackend((0..<4).map { call("s\($0)") } + [answer])
+        _ = try await AgentRunner(backend: scrolls, tools: [scroller]).send("go", system: "s") { _ in }
+        #expect(scroller.runs == 4)
     }
 
     @Test("Looking again after acting is normal: snapshot, click, snapshot, click, snapshot is never refused")

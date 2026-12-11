@@ -285,11 +285,14 @@ final class MetadataSearch {
     private func finish() {
         guard let continuation else { return }
         self.continuation = nil
+        // Stopped first, so the results are final: reading a sorted result while Spotlight was still
+        // gathering a large match (the 5 s cut-off) held the main thread for minutes and froze the
+        // app (the task suite, 2026-12-11).
+        query.stop()
         query.disableUpdates()
         let paths = (0..<min(query.resultCount, limit)).compactMap {
             (query.result(at: $0) as? NSMetadataItem)?.value(forAttribute: NSMetadataItemPathKey) as? String
         }
-        query.stop()
         if let observer { NotificationCenter.default.removeObserver(observer) }
         continuation.resume(returning: paths)
     }
@@ -302,7 +305,14 @@ final class CalculateTool: AgentTool {
                         parameters: [ToolParameter("expression", .string, "A sum with numbers and + - * / ( ) or %, for example 4500 * 18 / 100 or 18% of 4500")])
 
     func run(_ arguments: [String: Any]) async throws -> String {
-        let text = Self.normalized(arguments["expression"] as? String ?? "")
+        let raw = arguments["expression"] as? String ?? ""
+        // "50 + 100 + 10%" or "17% of 200 + 5%": which number a percent belongs to is a guess, and a
+        // confident wrong number is worse than asking (the second review, 2026-12-11).
+        let spelled = raw.lowercased().replacingOccurrences(of: "×", with: "*").replacingOccurrences(of: "÷", with: "/").replacingOccurrences(of: "x", with: "*")
+        if spelled.contains("%") || spelled.contains("percent"), spelled.filter({ "+-*/".contains($0) }).count > 1 || spelled.filter({ $0 == "%" }).count > 1 {
+            throw ToolFailure("Too many steps around a percent. Work it out one step at a time, for example (50 + 100) * 110 / 100.")
+        }
+        let text = Self.normalized(raw)
         // Nothing but a sum ever reaches the script engine.
         guard text.count <= 200, text.range(of: #"^[0-9+\-*/(). ]+$"#, options: .regularExpression) != nil, !text.contains("//"), !text.contains("/*"), !text.contains("**"),
               let value = JSContext()?.evaluateScript(text), value.isNumber, value.toDouble().isFinite else { throw ToolFailure("Give only numbers and + - * / ( ). For 18 percent of 4500 write 4500 * 18 / 100.") }

@@ -548,7 +548,21 @@ final class HeyChirkut {
     var onlyMine = UserDefaults.standard.bool(forKey: onlyMineKey) {
         didSet { UserDefaults.standard.set(onlyMine, forKey: Self.onlyMineKey) }
     }
-    private(set) var voiceProfile = VoiceProfile.load()
+    /// Loaded on first need, not at launch: an older build kept it in the Keychain, and reading
+    /// that at launch can wait on a password dialog (2026-12-11).
+    private(set) var voiceProfile: VoiceProfile?
+    /// The one load, shared: every caller waits for it, so nobody learns or judges a voice before
+    /// the saved print is in (a second caller used to see none and could replace five prints with one).
+    @ObservationIgnored private var voiceLoad: Task<VoiceProfile?, Never>?
+    /// Off the main thread: moving an older print out of the Keychain can wait on a password
+    /// dialog, which froze the app once (the second review, 2026-12-11).
+    func loadVoiceProfile() async {
+        if voiceLoad == nil { voiceLoad = Task.detached { VoiceProfile.load() } }
+        guard let load = voiceLoad else { return }
+        let loaded = await load.value
+        // Still the current load: "Forget voice" meanwhile replaced it, and its result is dropped.
+        if voiceProfile == nil, voiceLoad == load { voiceProfile = loaded }
+    }
     /// Prints learned before sentences are judged by voice.
     static let printsWanted = 5, printsNeeded = 3
     @ObservationIgnored private var looking: Task<Void, Never>?
@@ -558,12 +572,15 @@ final class HeyChirkut {
     func forgetVoice() {
         VoiceProfile.forget()
         voiceProfile = nil
+        // A load still waiting must not bring the forgotten print back.
+        voiceLoad = Task { nil }
     }
 
     /// The sentence as Chirkut should take it, or nil when it was someone else's voice.
     private func secondLook(_ order: String, audio: [Float], wasCalled: Bool, named: Bool, whole: Bool) async -> String? {
         let seconds = Double(audio.count) / 16000
         if onlyMine, SecondEar.hasVoicePrint, let print = await SecondEar.shared.voicePrint(audio) {
+            await loadVoiceProfile()
             if named, seconds >= 2, (voiceProfile?.prints.count ?? 0) < Self.printsWanted {
                 var profile = voiceProfile ?? VoiceProfile(prints: [])
                 profile.prints.append(VoiceProfile.normalised(print))

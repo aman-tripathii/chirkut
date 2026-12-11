@@ -33,6 +33,15 @@ no Apple team.
   (`VoiceProfile.usesKeychain`). **Add a one-time move from the file to the Keychain, then delete the file**, or users
   coming from a local build relearn their voice from five calls.
 - [ ] **Provider keys** (BYOK) already live in the Keychain; confirm they are read without a prompt after an update.
+- [ ] **Turn the voice print's Keychain path back on.** Since 2026-12-11 `VoiceProfile.usesKeychain` is `false` on every
+  build (tester builds have a team too and were prompted after updates). With the Developer ID, set it from the team
+  again (`VoiceProfile.hasTeam`) together with the file-to-Keychain move above.
+- [ ] **Data protection keychain.** Items are in the file-based login keychain, where `kSecAttrAccessible` has no
+  effect and a changed signature can ask for the password. `kSecUseDataProtectionKeychain` needs a keychain access
+  group, which macOS honours only with a provisioning profile. With the Developer ID and a profile, move
+  `KeychainStore` there, with a one-time migration of existing items (the review of 2026-12-11).
+- Rule kept since 2026-12-11: **no Keychain read at launch.** Only `contains` (attributes, never a prompt) may run at
+  startup; secrets are read when a feature is used, off the main thread.
 
 ## Downloads the app must do itself (owner's Mac has them installed by hand)
 

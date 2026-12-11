@@ -275,15 +275,16 @@ public final class CloudChatProvider: ChatProvider {
     }
 
     public func reply(to prompt: String) -> AsyncThrowingStream<String, Error> {
-        let service = service, model = model, session = session
-        let key = keychain.read(service.rawValue)
+        let service = service, model = model, session = session, keychain = keychain
         history.append(.init(role: "user", text: prompt))
         let turns = history
 
         return AsyncThrowingStream { continuation in
             let task = Task { @MainActor [weak self] in
                 do {
-                    guard let key else { throw ProviderError.missingKey }
+                    // Off the main thread: a Keychain dialog must not freeze the notch while it waits.
+                    let account = service.rawValue
+                    guard let key = try await Task.detached(operation: { try keychain.readChecked(account) }).value else { throw ProviderError.missingKey }
                     guard let model else { throw ProviderError.noModel }
                     let request = service == .anthropic
                         ? try CloudRequests.anthropicMessages(key: key, model: model, history: turns, system: AssistantInstructions.base + AssistantInstructions.aboutUser + " " + AssistantInstructions.now)
@@ -343,7 +344,8 @@ public final class CloudChatProvider: ChatProvider {
 
     /// The model ids the key can use, from the provider's live list.
     public static func availableModels(for service: CloudService, keychain: KeychainStore = KeychainStore(), session: URLSession = .shared) async throws -> [String] {
-        guard let key = keychain.read(service.rawValue) else { throw ProviderError.missingKey }
+        let account = service.rawValue
+        guard let key = try await Task.detached(operation: { try keychain.readChecked(account) }).value else { throw ProviderError.missingKey }
         let (data, response) = try await session.data(for: CloudRequests.modelList(service: service, key: key))
         guard let http = response as? HTTPURLResponse else { throw ProviderError.badResponse }
         guard http.statusCode == 200 else {
