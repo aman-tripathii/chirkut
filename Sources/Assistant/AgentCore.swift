@@ -146,6 +146,9 @@ public final class AgentRunner {
     let toolsByName: [String: AgentTool]
     let specs: [ToolSpec]
     public private(set) var messages: [AgentMessage] = []
+    /// Characters sent to the model over the last request, every turn counted (system, examples,
+    /// conversation, tool definitions): about four to a token. For the task suite.
+    public private(set) var sentCharacters = 0
     /// Asked before every action tool. With none set, actions are refused.
     public var approve: ActionApprover?
 
@@ -189,6 +192,7 @@ public final class AgentRunner {
         if let window { messages = Self.fitted(messages, to: window) }
         messages.append(.user(prompt))
         var answer = ""
+        sentCharacters = 0
         (backend as? ResilientBackend)?.onNotice = { onEvent(.notice($0)) }
         let cap = Self.outputCap(window: window)
         var guardrail = LoopGuard()
@@ -200,7 +204,10 @@ public final class AgentRunner {
             var sent = messages
             if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }) { sent[asked] = .user(prompt + "\n\n" + note) }
             sent = examples.flatMap { [AgentMessage.user($0.0), .assistant(text: $0.1, calls: [], rawAnthropic: nil)] } + sent
-            let turn = try await backend.turn(messages: sent, tools: lastWord ? [] : specs,
+            let offered = lastWord ? [] : specs
+            sentCharacters += system.count + sent.reduce(0) { $0 + Self.size($1) }
+                + offered.reduce(0) { $0 + $1.name.count + $1.description.count + $1.parameters.reduce(0) { $0 + $1.name.count + $1.description.count } }
+            let turn = try await backend.turn(messages: sent, tools: offered,
                                               system: lastWord ? system + "\n\n" + Self.finalWord : system) { onEvent(.text($0)) }
             // Claude's own blocks go back untouched; other models' text loses a "Chirkut:" label, so
             // the next turn has none to copy.
@@ -259,7 +266,7 @@ public final class AgentRunner {
     }
 
     /// The card's headline for an action tool, e.g. "create_note" -> "Create note".
-    static func title(for spec: ToolSpec) -> String {
+    public static func title(for spec: ToolSpec) -> String {
         let words = spec.name.replacingOccurrences(of: "_", with: " ")
         return words.prefix(1).uppercased() + words.dropFirst()
     }
@@ -279,14 +286,15 @@ public final class AgentRunner {
     /// "Not run (interrupted)" errors, merged into the results message that follows, if any.
     /// Earlier conversation cut to about `limit` characters for a small local model: old tool
     /// results shrink first (the newest stays, for "tell me more"), then the oldest turns go.
-    static func fitted(_ messages: [AgentMessage], to limit: Int) -> [AgentMessage] {
-        func size(_ message: AgentMessage) -> Int {
-            switch message {
-            case .user(let text): text.count
-            case .assistant(let text, let calls, _): text.count + calls.reduce(0) { $0 + $1.arguments.count }
-            case .results(let results): results.reduce(0) { $0 + $1.content.count }
-            }
+    static func size(_ message: AgentMessage) -> Int {
+        switch message {
+        case .user(let text): text.count
+        case .assistant(let text, let calls, _): text.count + calls.reduce(0) { $0 + $1.arguments.count }
+        case .results(let results): results.reduce(0) { $0 + $1.content.count }
         }
+    }
+
+    static func fitted(_ messages: [AgentMessage], to limit: Int) -> [AgentMessage] {
         var out = messages
         let newest = out.lastIndex { if case .results = $0 { true } else { false } }
         for index in out.indices {
@@ -294,7 +302,7 @@ public final class AgentRunner {
             let keep = index == newest ? limit / 2 : 300
             out[index] = .results(results.map { ToolResult(callID: $0.callID, name: $0.name, content: $0.content.count > keep ? $0.content.prefix(keep) + "… (cut)" : $0.content, isError: $0.isError) })
         }
-        while out.reduce(0, { $0 + size($1) }) > limit, let next = out.indices.dropFirst().first(where: { if case .user = out[$0] { true } else { false } }) { out.removeFirst(next) }
+        while out.reduce(0, { $0 + Self.size($1) }) > limit, let next = out.indices.dropFirst().first(where: { if case .user = out[$0] { true } else { false } }) { out.removeFirst(next) }
         return out
     }
 

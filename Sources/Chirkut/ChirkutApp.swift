@@ -437,6 +437,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                MusicTool(control: { [weak self] order, player, song in self?.controlMusic(order, player: player, song: song) ?? "" }), BatteryTool(), FeedbackTool(notes: feedback)] + MemoryTools.all(memory)
             + BrowserTools.all(call: { [browserLink] method, params in try await browserLink.request(method, params: params) },
                                log: undoLog)
+        // Development: CHIRKUT_TASK_SUITE=<report path> runs the Mac task suite (TaskSuiteRunner).
+        if let path = ProcessInfo.processInfo.environment["CHIRKUT_TASK_SUITE"] {
+            taskSuite = TaskSuiteRunner(app: self)
+            taskSuite?.start(reportPath: path)
+        }
         // Development: CHIRKUT_APPLE_BENCH=<file of prompts, one per line> asks Apple's model each one with the
         // picked tools, runs nothing, and writes the first call of each to <file>.out (scripts/brain-test.py --apple).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_APPLE_BENCH"], let prompts = try? String(contentsOfFile: path, encoding: .utf8) {
@@ -665,6 +670,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let assistantApprovals = AssistantApprovals()
     let undoLog = AssistantUndoLog()
+    private var taskSuite: TaskSuiteRunner?
 
     // MARK: Voice (push-to-talk)
 

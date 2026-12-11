@@ -200,9 +200,18 @@ final class SpotlightTool: AgentTool {
         let query = (arguments["query"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { throw ToolFailure("Give some words to search for.") }
         let limit = min(max((arguments["limit"] as? Int) ?? 15, 1), 40)
-        let predicate = NSPredicate(format: "(kMDItemDisplayName CONTAINS[cd] %@) OR (kMDItemTextContent CONTAINS[cd] %@)", query, query)
+        let predicate = Self.predicate(for: query)
         let paths = await MetadataSearch.run(predicate, limit: limit)
         return paths.isEmpty ? "Nothing found for \"\(query)\"." : paths.joined(separator: "\n")
+    }
+
+    /// Each word must appear in the name or the text, in any order and with anything between them:
+    /// "chirkut suite invoice" finds chirkut-suite-invoice-march.txt, which the whole phrase did
+    /// not (the task suite, 2026-12-11).
+    nonisolated static func predicate(for query: String) -> NSPredicate {
+        let words = query.split(whereSeparator: { $0.isWhitespace || $0 == "-" || $0 == "_" }).map(String.init).prefix(6)
+        let each = words.map { NSPredicate(format: "(kMDItemDisplayName CONTAINS[cd] %@) OR (kMDItemTextContent CONTAINS[cd] %@)", $0, $0) }
+        return each.count == 1 ? each[0] : NSCompoundPredicate(andPredicateWithSubpredicates: Array(each))
     }
 }
 
@@ -288,14 +297,28 @@ final class MetadataSearch {
 @MainActor
 final class CalculateTool: AgentTool {
     let spec = ToolSpec(name: "calculate", description: "Works out a sum exactly. Use it for every calculation.",
-                        parameters: [ToolParameter("expression", .string, "Only numbers and + - * / ( ), for example 4500 * 18 / 100")])
+                        parameters: [ToolParameter("expression", .string, "A sum with numbers and + - * / ( ) or %, for example 4500 * 18 / 100 or 18% of 4500")])
 
     func run(_ arguments: [String: Any]) async throws -> String {
-        let text = (arguments["expression"] as? String ?? "").replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "×", with: "*").replacingOccurrences(of: "÷", with: "/")
+        let text = Self.normalized(arguments["expression"] as? String ?? "")
         // Nothing but a sum ever reaches the script engine.
         guard text.count <= 200, text.range(of: #"^[0-9+\-*/(). ]+$"#, options: .regularExpression) != nil, !text.contains("//"), !text.contains("/*"), !text.contains("**"),
               let value = JSContext()?.evaluateScript(text), value.isNumber, value.toDouble().isFinite else { throw ToolFailure("Give only numbers and + - * / ( ). For 18 percent of 4500 write 4500 * 18 / 100.") }
         return "\(text) = " + value.toDouble().formatted(.number.precision(.fractionLength(0...4)))
+    }
+
+    /// Models write sums the way people say them: "17% of 2340", "17 percent of 2,340", "15%".
+    /// The task suite caught Apple's model sending "17% of 2340", getting an error and guessing
+    /// 408 (2026-12-11), so those forms become plain arithmetic first.
+    nonisolated static func normalized(_ expression: String) -> String {
+        var text = expression.lowercased().replacingOccurrences(of: ",", with: "")
+            .replacingOccurrences(of: "×", with: "*").replacingOccurrences(of: "÷", with: "/")
+            .replacingOccurrences(of: " percent", with: "%").replacingOccurrences(of: "x", with: "*")
+        // "A% of B" -> "(B * A / 100)".
+        text = text.replacingOccurrences(of: #"(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)"#, with: "($2 * $1 / 100)", options: .regularExpression)
+        // A bare "A%" -> "(A / 100)".
+        text = text.replacingOccurrences(of: #"(\d+(?:\.\d+)?)\s*%"#, with: "($1 / 100)", options: .regularExpression)
+        return text.trimmingCharacters(in: .whitespaces)
     }
 }
 

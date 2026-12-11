@@ -143,7 +143,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         switch event {
                         case .text(let turnText):
                             text = turnText
-                        case .toolStarted(let name, _):
+                        case .toolStarted(let name, let arguments):
+                            self.observeCall?(name, arguments)
                             text = ""
                             steps.append("› " + Self.label(name) + "…")
                         case .toolFinished(let name, let ok):
@@ -161,6 +162,11 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
             continuation.onTermination = { _ in task.cancel() }
         }
     }
+
+    /// Told of every tool call with its arguments (the task suite).
+    public var observeCall: ((_ name: String, _ arguments: String) -> Void)?
+    /// Characters the last request sent to the model (the task suite's cost measure).
+    public var lastSentCharacters: Int { runner?.sentCharacters ?? 0 }
 
     public var canJudge: Bool { mind != nil }
 

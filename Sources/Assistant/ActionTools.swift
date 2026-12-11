@@ -23,8 +23,22 @@ public final class AssistantUndoLog {
         if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
     }
 
+    /// Undoes every action recorded after the first `count` entries, newest first, and drops
+    /// them; older entries are left alone (the task suite cleans up only its own run). Returns
+    /// the titles that could not be undone.
+    @discardableResult
+    public func undoAll(after count: Int) async -> [String] {
+        var failed: [String] = []
+        while entries.count > count, let entry = entries.last {
+            entries.removeLast()
+            guard let undo = entry.undo else { continue }
+            do { try await undo() } catch { failed.append(entry.title) }
+        }
+        return failed
+    }
+
     /// Undoes the latest action that can be undone.
-    func undoLast() async throws -> String {
+    public func undoLast() async throws -> String {
         guard let index = entries.lastIndex(where: { $0.undo != nil }), let undo = entries[index].undo else {
             throw ToolFailure("Nothing the assistant did can be undone.")
         }
