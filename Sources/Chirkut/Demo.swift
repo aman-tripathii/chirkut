@@ -3,7 +3,7 @@ import Foundation
 import NotchShell
 
 /// Development: `CHIRKUT_DEMO=1` shows stand-in data for screenshots and recordings (the README),
-/// so no one's plan usage, city or coding sessions appear in them. Nothing is saved.
+/// so no one's plan usage, city, coding sessions or song lyrics appear in them. Nothing is saved.
 enum Demo {
     static let isOn = ProcessInfo.processInfo.environment["CHIRKUT_DEMO"] == "1"
 

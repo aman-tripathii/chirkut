@@ -431,43 +431,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor [weak self] in
                 // Demo: long enough for Home's graphs and the weather to fill in.
                 try? await Task.sleep(for: .seconds(Demo.isOn ? 20 : 2))
-                guard let self else { return }
-                let demo = IslandItem(id: "demo", title: "Claude", detail: "Battery live activity", status: .done,
-                                      since: Date(), iconBundleID: "com.apple.Terminal", canReply: true,
-                                      steps: ["Read LiveActivityView.swift", "Edit BatteryLiveActivityView.swift", "Run npm run build"],
-                                      answer: "Done. The battery activity now shows the charging ring and the percent in the compact wings.")
-                switch name {
-                case "sample": self.showOnboardingSample()
-                case "charging": self.notch.showActivity(.charging(percent: PowerMonitor.read().percent ?? 81), for: .seconds(8))
-                case "finished":
-                    if let banner = IslandBanner.finished([demo], until: Date().addingTimeInterval(20)) {
-                        self.notch.showBanner(banner, peek: .seconds(8))
-                    }
-                case "failed":
-                    let item = IslandItem(id: "demo", title: "Claude", detail: "Rate or usage limit reached", status: .failed, since: Date(),
-                                          iconBundleID: "com.apple.Terminal", canReply: true)
-                    self.notch.setItems([item])
-                    self.notch.showBanner(.failed(item, until: Date().addingTimeInterval(20)), peek: .seconds(6))
-                case "done": self.notch.setItems([demo]); self.notch.selectTab(.agents); self.notch.toggleOpen()
-                case "home-edit":
-                    self.notch.selectTab(.home); self.notch.toggleOpen()
-                    self.homeEditor.begin(with: self.appearance.value.homeWidgets); self.notch.setHomeEditing(true)
-                case "connected":
-                    Task { @MainActor [notch = self.notch] in
-                        let name = "realme Buds T310"
-                        let battery = await BluetoothBattery.level(named: name)
-                        notch.showBanner(.connected(name: name, symbol: BluetoothBattery.symbol(for: name), battery: battery,
-                                                    until: Date().addingTimeInterval(10)), peek: .seconds(8))
-                    }
-                case "prompter-run":
-                    self.notch.selectTab(.prompter); self.notch.toggleOpen()
-                    self.prompter.toggle(script: self.prompterStore.selected?.text ?? "")
-                case let name where name.hasPrefix("window-"):
-                    if name == "window-about" { self.diagnostics.preview(self) }
-                    self.openSettingsWindow(.init(rawValue: String(name.dropFirst(7))))
-                default:
-                    if let tab = IslandTab(rawValue: name) { self.notch.selectTab(tab); self.notch.toggleOpen() }
-                }
+                self?.showDevState(name)
             }
         }
         UserDefaults.standard.register(defaults: [WebTools.searchKey: true, WebTools.wikipediaKey: true])
@@ -1113,10 +1077,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Development: a tab or a sample state (CHIRKUT_OPEN_TAB, or chirkut://demo/<name> in demo mode),
+    /// for screenshots and recordings without driving the pointer.
+    func showDevState(_ name: String) {
+        let demo = IslandItem(id: "demo", title: "Claude", detail: "Battery live activity", status: .done,
+                              since: Date(), iconBundleID: "com.apple.Terminal", canReply: true,
+                              steps: ["Read LiveActivityView.swift", "Edit BatteryLiveActivityView.swift", "Run npm run build"],
+                              answer: "Done. The battery activity now shows the charging ring and the percent in the compact wings.")
+        switch name {
+        case "sample": self.showOnboardingSample()
+        case "charging": self.notch.showActivity(.charging(percent: PowerMonitor.read().percent ?? 81), for: .seconds(8))
+        case "finished":
+            if let banner = IslandBanner.finished([demo], until: Date().addingTimeInterval(20)) {
+                self.notch.showBanner(banner, peek: .seconds(8))
+            }
+        case "failed":
+            let item = IslandItem(id: "demo", title: "Claude", detail: "Rate or usage limit reached", status: .failed, since: Date(),
+                                  iconBundleID: "com.apple.Terminal", canReply: true)
+            self.notch.setItems([item])
+            self.notch.showBanner(.failed(item, until: Date().addingTimeInterval(20)), peek: .seconds(6))
+        case "done": self.notch.setItems([demo]); self.notch.selectTab(.agents); self.notch.toggleOpen()
+        case "home-edit":
+            self.notch.selectTab(.home); self.notch.toggleOpen()
+            self.homeEditor.begin(with: self.appearance.value.homeWidgets); self.notch.setHomeEditing(true)
+        case "connected":
+            Task { @MainActor [notch = self.notch] in
+                let name = "realme Buds T310"
+                let battery = await BluetoothBattery.level(named: name)
+                notch.showBanner(.connected(name: name, symbol: BluetoothBattery.symbol(for: name), battery: battery,
+                                            until: Date().addingTimeInterval(10)), peek: .seconds(8))
+            }
+        case "prompter-run":
+            self.notch.selectTab(.prompter); self.notch.toggleOpen()
+            self.prompter.toggle(script: self.prompterStore.selected?.text ?? "")
+        case let name where name.hasPrefix("window-"):
+            if name == "window-about" { self.diagnostics.preview(self) }
+            self.openSettingsWindow(.init(rawValue: String(name.dropFirst(7))))
+        default:
+            if let tab = IslandTab(rawValue: name) { self.notch.selectTab(tab); self.notch.toggleOpen() }
+        }
+    }
+
     /// chirkut://talk, from the user's own shortcut.
     func application(_ application: NSApplication, open urls: [URL]) {
         // Development: CHIRKUT_DEV_TALK=1 lets a test start a conversation without changing the setting.
         let allowed = UserDefaults.standard.bool(forKey: HeyChirkut.siriKey) || ProcessInfo.processInfo.environment["CHIRKUT_DEV_TALK"] == "1"
+        // Demo mode only: chirkut://demo/finished shows that state now, while a recording runs.
+        if Demo.isOn, let url = urls.first(where: { $0.scheme == "chirkut" && $0.host() == "demo" }) {
+            NotchController.ignoresHover = true
+            return showDevState(url.lastPathComponent)
+        }
         guard allowed, urls.contains(where: { $0.scheme == "chirkut" && $0.host() == "talk" }) else { return }
         heyChirkut.talk()
     }

@@ -13,7 +13,7 @@ final class AppearanceSettings {
     var value: IslandAppearance {
         didSet {
             guard value != oldValue else { return }
-            value.save()
+            if !Demo.isOn { value.save() }
             notch.setAppearance(value)
             onChange?(value)
         }
@@ -21,7 +21,10 @@ final class AppearanceSettings {
 
     init(notch: NotchController) {
         self.notch = notch
-        value = IslandAppearance.load()
+        var loaded = IslandAppearance.load()
+        // Demo: no lyric line under the closed notch, whatever song is playing (not saved).
+        if Demo.isOn { loaded.lyricsUnderNotch = false }
+        value = loaded
         notch.setAppearance(value)
     }
 
