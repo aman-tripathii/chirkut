@@ -552,10 +552,13 @@ final class HeyChirkut {
     /// that at launch can wait on a password dialog (2026-12-11).
     private(set) var voiceProfile: VoiceProfile?
     @ObservationIgnored private var voiceProfileLoaded = false
-    func loadVoiceProfile() {
+    /// Off the main thread: moving an older print out of the Keychain can wait on a password
+    /// dialog, which froze the app once (the second review, 2026-12-11).
+    func loadVoiceProfile() async {
         guard !voiceProfileLoaded else { return }
         voiceProfileLoaded = true
-        voiceProfile = VoiceProfile.load()
+        let loaded = await Task.detached(operation: { VoiceProfile.load() }).value
+        if voiceProfile == nil { voiceProfile = loaded }
     }
     /// Prints learned before sentences are judged by voice.
     static let printsWanted = 5, printsNeeded = 3
@@ -573,7 +576,7 @@ final class HeyChirkut {
     private func secondLook(_ order: String, audio: [Float], wasCalled: Bool, named: Bool, whole: Bool) async -> String? {
         let seconds = Double(audio.count) / 16000
         if onlyMine, SecondEar.hasVoicePrint, let print = await SecondEar.shared.voicePrint(audio) {
-            loadVoiceProfile()
+            await loadVoiceProfile()
             if named, seconds >= 2, (voiceProfile?.prints.count ?? 0) < Self.printsWanted {
                 var profile = voiceProfile ?? VoiceProfile(prints: [])
                 profile.prints.append(VoiceProfile.normalised(print))

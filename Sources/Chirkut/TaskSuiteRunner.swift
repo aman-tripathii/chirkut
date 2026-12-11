@@ -27,6 +27,7 @@ final class TaskSuiteRunner {
     /// The suite made ~/ChirkutTaskSuite (so it may remove it), and whether Calculator was open before.
     private var madeFolder = false
     private var calculatorWasOpen = false
+    private var runClipboard: [[NSPasteboard.PasteboardType: Data]] = []
 
     init(app: AppDelegate) { self.app = app }
 
@@ -59,7 +60,6 @@ final class TaskSuiteRunner {
             try? "Unknown brain ids: \(unknown.joined(separator: ", ")). Known: \(known.sorted().joined(separator: ", "))\nDONE\n".write(toFile: reportPath, atomically: true, encoding: .utf8)
             return
         }
-        let savedClipboard = Self.snapshotClipboard()
         await prepareFixtures(for: tasks)
 
         var scores: [TaskSuite.Score] = []
@@ -73,7 +73,8 @@ final class TaskSuiteRunner {
                     var observation = await runOnce(task, brain: brain)
                     // A window on another Space (a full-screen app in front) cannot be read through
                     // Accessibility: such a run says nothing either way.
-                    for case .windowText(let id, _) in task.checks where Self.windowCount(bundleID: id) == 0 {
+                    // Only when the app is running: an app that did not open is a failure, not a skip.
+                    for case .windowText(let id, _) in task.checks where Self.windowCount(bundleID: id) == 0 && isRunning(id) {
                         observation.skipped = "its window is on another Space (a full-screen app is in front)"
                     }
                     let failed = TaskSuite.failures(of: task, in: observation, probe: probe)
@@ -84,7 +85,7 @@ final class TaskSuiteRunner {
                     let windowDump = task.checks.compactMap { if case .windowText(let id, _) = $0 { Self.windowDump(bundleID: id) } else { nil } }.first ?? ""
                     log.append(Self.json(["brain": brain, "task": task.id, "window": windowDump, "answer": observation.answer, "calls": observation.calls.map { "\($0.name) \($0.arguments)" },
                                           "seconds": observation.seconds, "characters": observation.characters, "failed": failed, "notUndone": notUndone]))
-                    await cleanUp(after: task, clipboard: savedClipboard)
+                    await cleanUp(after: task, clipboard: runClipboard)
                     try? log.joined(separator: "\n").write(toFile: reportPath + ".jsonl", atomically: true, encoding: .utf8)
                 }
                 scores.append(TaskSuite.score(task: task.id, brain: brain, runs: observations, failures: failures))
@@ -97,6 +98,8 @@ final class TaskSuiteRunner {
 
     private func runOnce(_ task: SuiteTask, brain: String) async -> SuiteObservation {
         var observation = SuiteObservation()
+        // Saved before this run touches it: a newer copy of the user's must not be replaced by an older one.
+        runClipboard = Self.snapshotClipboard()
         for setup in task.setup {
             switch setup {
             case .clipboard(let text):
@@ -113,8 +116,13 @@ final class TaskSuiteRunner {
         }
         let clipboardBefore = NSPasteboard.general.changeCount
         defer {
-            // The assistant's own copy_to_clipboard is the suite's to undo too.
-            if task.allowed.contains("copy_to_clipboard"), NSPasteboard.general.changeCount == clipboardBefore + 1 { suiteClipboard = NSPasteboard.general.changeCount }
+            // The assistant's own copy_to_clipboard is the suite's to undo too: recognised by the text
+            // the task asked for, however many times it copied.
+            let wanted = task.checks.compactMap { if case .clipboardContains(let text) = $0 { text } else { nil } }
+            if NSPasteboard.general.changeCount != clipboardBefore,
+               let now = NSPasteboard.general.string(forType: .string), wanted.contains(where: { now.localizedCaseInsensitiveContains($0) }) {
+                suiteClipboard = NSPasteboard.general.changeCount
+            }
         }
         let provider = app.providers.makeProvider(brain)
         var calls: [(String, String)] = []

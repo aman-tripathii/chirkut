@@ -7,6 +7,7 @@ import Testing
 @Suite("No Keychain read at launch")
 @MainActor
 struct NoKeychainAtLaunchTests {
+    /// @unchecked: only touched from this main-actor test and the closure it hands over, never at once.
     final class Counter: @unchecked Sendable { var reads = 0 }
 
     @Test("Building the web tools offers search from the key's presence and reads the key only when a search runs")

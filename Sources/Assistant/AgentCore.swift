@@ -229,7 +229,9 @@ public final class AgentRunner {
             var results: [ToolResult] = []
             for call in turn.calls {
                 let result: ToolResult
-                if let refusal = guardrail.check(call, isAction: toolsByName[call.name]?.spec.effect == .action) {
+                // Anything that is not a pure reading may be repeated on purpose (scroll, next song):
+                // it gets the higher limit, with or without an approval card.
+                if let refusal = guardrail.check(call, isAction: !AppleIntelligenceProvider.pureReads.contains(call.name)) {
                     result = ToolResult(callID: call.id, name: call.name, content: refusal, isError: true)
                 } else {
                     onEvent(.toolStarted(name: call.name, arguments: call.arguments))

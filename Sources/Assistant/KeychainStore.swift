@@ -41,7 +41,8 @@ public struct KeychainStore: Sendable {
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
         if Self.deniedStatuses.contains(status) { throw KeychainError.denied }
-        guard status == errSecSuccess, let data = result as? Data else { throw KeychainError.status(status) }
+        guard status == errSecSuccess else { throw KeychainError.status(status) }
+        guard let data = result as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 

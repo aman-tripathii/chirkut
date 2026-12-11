@@ -334,7 +334,7 @@ struct ListeningPage: View {
                 }
             }
         }
-        .onAppear { voice.refresh(); hey.isWatched = true; hey.loadVoiceProfile(); Task { await hey.updateStandIn() } }
+        .onAppear { voice.refresh(); hey.isWatched = true; Task { await hey.loadVoiceProfile(); await hey.updateStandIn() } }
         .onDisappear { hey.isWatched = false; if hey.lesson != nil { hey.stopTeaching() } }
     }
 
@@ -625,11 +625,16 @@ private struct WebCard: View {
 
     /// One real search (about 2 credits), and context.dev's answer in plain words.
     private func check() {
-        guard let key = KeychainStore().read(WebTools.keychainAccount) else { return }
+        // Read in the task below, off the main thread: a Keychain dialog must not freeze Settings.
         checking = true
         checked = nil
         Task {
-            checked = await WebTools.check(key: key, withoutRetention: withoutRetention).text
+            let key = try? await Task.detached(operation: { try KeychainStore().readChecked(WebTools.keychainAccount) }).value
+            if let key {
+                checked = await WebTools.check(key: key, withoutRetention: withoutRetention).text
+            } else {
+                checked = "Chirkut could not read the saved key. Save it again, or choose Always Allow when macOS asks."
+            }
             checking = false
         }
     }

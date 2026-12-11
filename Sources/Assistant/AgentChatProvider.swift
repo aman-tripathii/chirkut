@@ -143,6 +143,12 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         only = names
                         if names.isEmpty { system = AssistantInstructions.base }
                     }
+                    // Hidden tools stay hidden for every brain, cloud included (only the local paths used
+                    // to apply them, so a cloud brain was offered the browser's tools with no browser).
+                    if only == nil {
+                        let hidden = self.hidden()
+                        if !hidden.isEmpty { only = self.tools.map(\.spec.name).filter { !hidden.contains($0) } }
+                    }
                     // With nothing to offer, the prompt must not describe tools, or the model makes calls up.
                     _ = try await runner.send(prompt, system: system + about, only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: examples) { event in
                         switch event {
