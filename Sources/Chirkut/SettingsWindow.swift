@@ -405,6 +405,7 @@ private struct ShortcutsPage: View {
                     }
                 }
             }
+            QuickPhrasesCard()
         }
         .onAppear { if enabled { takenElsewhere = app.applyShortcuts() } }
         .onDisappear { if recording != nil { stopRecording() } }

@@ -7,6 +7,11 @@ import NotchShell
 extension AppDelegate {
     /// True when the words were dealt with here; false leaves them to the Chat tab.
     func runSpoken(_ heard: String) async -> Bool {
+        // The person's own phrases come first, character out or not.
+        if let phrase = QuickPhrases.match(heard, in: QuickPhrases.load()) {
+            await run(phrase)
+            return true
+        }
         let command = SpokenCommand.parse(heard)
         guard withCharacter else {
             // It is inside the notch, or off: only an order to come out makes sense.
@@ -75,7 +80,7 @@ extension AppDelegate {
         return { [browserLink] method, params in try await browserLink.request(method, params: params) }
     }
 
-    private func open(_ name: String) async throws -> Bool {
+    func open(_ name: String) async throws -> Bool {
         let sites = ["youtube": "youtube.com", "gmail": "mail.google.com", "google": "google.com", "github": "github.com", "linkedin": "linkedin.com", "instagram": "instagram.com", "twitter": "x.com", "reddit": "reddit.com", "chatgpt": "chatgpt.com", "claude": "claude.ai", "amazon": "amazon.in", "netflix": "netflix.com", "google maps": "maps.google.com", "google drive": "drive.google.com", "google calendar": "calendar.google.com", "whatsapp web": "web.whatsapp.com"]
         let apps = ["settings": "System Settings", "chrome": "Google Chrome", "brave": "Brave Browser", "vs code": "Visual Studio Code"]
         // An installed app first, so "open Claude" opens the app.
@@ -154,7 +159,7 @@ extension AppDelegate {
         talkKey.refresh()
     }
 
-    private func ask(_ question: String) {
+    func ask(_ question: String) {
         // A new question replaces the one still being answered.
         hushAnswer()
         if case .unavailable(let reason) = chatStore.status { return notch.characterSay(reason, doing: .think, seconds: 8) { [weak self] in self?.notch.open(tab: .chat) } }
