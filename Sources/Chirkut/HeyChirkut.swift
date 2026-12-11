@@ -3,6 +3,7 @@ import Assistant
 import AVFoundation
 import NotchShell
 import Observation
+import os
 
 /// "Hey Chirkut" without a key. Off until the user turns it on; never while the screen is locked,
 /// and paused while the voice key is held.
@@ -284,6 +285,7 @@ final class HeyChirkut {
     }
 
     static let micAskedKey = "voice.microphoneAsked"
+    @ObservationIgnored nonisolated static let os = Logger(subsystem: "app.chirkut", category: "listening")
 
     /// macOS has a yes or no for the microphone, or setup has asked, or setup is done (FirstRun).
     var mayStartMicrophone: Bool {
@@ -362,13 +364,37 @@ final class HeyChirkut {
     }
 
     /// Only from the Download button.
-    func download() {
+    /// The last download's failure, in words. Kept apart from `problem`, which the next start
+    /// rewrites: a failed download used to vanish behind "not on this Mac yet" (2026-12-11).
+    private(set) var downloadProblem: String?
+    /// "English (US)" while it stands in for the Mac's language, whose model is not installed.
+    private(set) var standIn: (using: String, for: String)?
+
+    /// Both of Apple's speech models for the person's language. Async so Settings can refresh after.
+    func download() async {
         isDownloading = true
-        Task {
-            do { try await WakeListener.downloadModel(); problem = nil; needsModel = false } catch { problem = error.localizedDescription }
-            isDownloading = false
-            refresh()
+        downloadProblem = nil
+        Self.os.info("speech model download: started for \(VoiceInput.preferredLocale.identifier, privacy: .public)")
+        do {
+            try await WakeListener.downloadModel()
+            problem = nil
+            needsModel = false
+            Self.os.info("speech model download: installed")
+        } catch {
+            downloadProblem = error.localizedDescription
+            Self.os.info("speech model download: failed: \(error.localizedDescription, privacy: .public)")
         }
+        isDownloading = false
+        refresh()
+        await updateStandIn()
+    }
+
+    func download() { Task { await download() } }
+
+    /// Whether another model of the same language is standing in, for Settings to say so.
+    func updateStandIn() async {
+        let choice = await SpeechLanguage.forDictation()
+        standIn = choice.standsInFor.map { (VoiceInput.displayName(choice.use), VoiceInput.displayName($0)) }
     }
 
     // MARK: Teaching

@@ -44,7 +44,7 @@ public enum VoiceError: LocalizedError, Equatable {
         case .unsupportedLanguage(let name):
             "On-device speech does not support \(name) yet."
         case .needsModel(let name):
-            "Apple's on-device speech model for \(name) is not on this Mac yet. Download it in Settings, Assistant."
+            "Apple's on-device speech model for \(name) is not on this Mac yet. Download it in Settings, Listening, Language."
         case .noMicrophone:
             "No microphone is available."
         }
@@ -79,7 +79,7 @@ public final class VoiceInput {
         UserDefaults.standard.string(forKey: languageKey).map(Locale.init(identifier:)) ?? .current
     }
 
-    static func displayName(_ locale: Locale) -> String {
+    public static func displayName(_ locale: Locale) -> String {
         Locale.current.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
     }
 
@@ -87,10 +87,12 @@ public final class VoiceInput {
     static func transcriber() async throws -> (SpeechTranscriber, Locale) {
         let wanted = preferredLocale
         guard SpeechTranscriber.isAvailable,
-              let locale = await SpeechTranscriber.supportedLocale(equivalentTo: wanted) else {
+              await SpeechTranscriber.supportedLocale(equivalentTo: wanted) != nil else {
             throw VoiceError.unsupportedLanguage(displayName(wanted))
         }
-        return (SpeechTranscriber(locale: locale, preset: .progressiveTranscription), locale)
+        // An installed model of the same language stands in until the right one is downloaded.
+        let choice = await SpeechLanguage.forTranscription()
+        return (SpeechTranscriber(locale: choice.use, preset: .progressiveTranscription), choice.use)
     }
 
     /// Whether the language's model is on the Mac (nil: the language is not supported).
@@ -101,10 +103,7 @@ public final class VoiceInput {
 
     /// Downloads Apple's speech model for the preferred language through the system. Only ever
     /// called from a button the user pressed.
-    public static func downloadModel() async throws {
-        let (transcriber, _) = try await transcriber()
-        try await AssetInventory.assetInstallationRequest(supporting: [transcriber])?.downloadAndInstall()
-    }
+    public static func downloadModel() async throws { try await SpeechLanguage.download() }
 
     public static func requestMicrophone() async throws {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
