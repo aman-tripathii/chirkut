@@ -120,10 +120,10 @@ extension AssistantInstructions {
     /// The answer being given is about something hard, so the voice slows down.
     @MainActor static var isSerious = false
     /// Added to the instructions of every brain without `Mind`.
-    @MainActor static var aboutUser: String { (Personality.current == .og ? Personality.ogBrief : "") + UserProfile.load().prompt + facts + spoken }
+    @MainActor static var aboutUser: String { Personality.brief + UserProfile.load().prompt + facts + spoken }
     @MainActor static var spoken: String {
         guard isSpoken else { return "" }
-        if Personality.current == .og { return "\n\nThis question was spoken and your answer is read aloud: one to three short sentences, more only for a story or an explanation. No lists, headings, emoji or symbols. The words may be slightly misheard: go by what was likely meant." }
+        if Personality.current.isHinglish { return "\n\nThis question was spoken and your answer is read aloud: one to three short sentences, more only for a story or an explanation. No lists, headings, emoji or symbols. The words may be slightly misheard: go by what was likely meant." }
         return "\n\nThis question was spoken and your answer is read aloud. Start with the answer itself, in one or two short spoken sentences, more only when asked to explain, summarise or tell a story. No greeting, no filler, no closing question, and do not mention the date unless asked. No lists, headings, symbols, links or email addresses. The words may be slightly misheard: go by what was likely meant."
     }
 }

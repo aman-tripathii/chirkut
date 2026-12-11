@@ -48,9 +48,10 @@ extension AppDelegate {
             attention.soundsEnabled = on
             return "Sounds are \(on ? "on" : "off")."
         case "personality":
-            let wanted: Personality = word.contains("og") || word.contains("o.g") ? .og : .chirkut
+            let wanted: Personality = ["og", "o.g", "bhidu", "mumbai", "street"].contains(where: word.contains) ? .og
+                : ["chill", "calm", "relax", "shaant", "aaram"].contains(where: word.contains) ? .chill : .chirkut
             UserDefaults.standard.set(wanted.rawValue, forKey: Personality.key)
-            return "The personality is now \(wanted.name)."
+            return "The mood is now \(wanted.mood)."
         case "hey_chirkut", "wake_word":
             // It may stop listening when told; turning the microphone on stays a switch the user presses.
             guard off else { throw ToolFailure("Only the user can turn on listening: Settings, Assistant, Voice.") }
@@ -79,7 +80,7 @@ final class OwnStatusTool: AgentTool {
 final class OwnSettingTool: AgentTool {
     let spec = ToolSpec(name: "chirkut_setting", description: "Changes one of Chirkut's own settings (this app only, not macOS). Settings: "
                             + IslandAppearance.spokenSettings.map { "\($0.name) (\($0.values))" }.joined(separator: "; ")
-                            + "; quiet (on or off: no banners or sounds for an hour); read_aloud (on or off); sounds (on or off); hey_chirkut (off only); personality (chirkut or og).",
+                            + "; quiet (on or off: no banners or sounds for an hour); read_aloud (on or off); sounds (on or off); hey_chirkut (off only); personality (classic, bhidu or chill).",
                         parameters: [ToolParameter("setting", .string, "The setting's name"), ToolParameter("value", .string, "The new value")])
     private let set: (String, String) throws -> String
     init(set: @escaping (String, String) throws -> String) { self.set = set }

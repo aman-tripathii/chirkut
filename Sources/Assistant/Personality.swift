@@ -1,32 +1,93 @@
 import Foundation
 
-/// Who Chirkut is when he talks. Tools, memory and the judge stay the same; only the voice of his
-/// answers changes.
+/// Who Chirkut is when he talks, the companion's mood (Settings › Chirkut › Mood). Tools, memory
+/// and the judge stay the same; only the voice of his answers changes. Raw values are stored:
+/// `chirkut` is Classic and `og` is Bhidu, kept from before the moods had those names.
 public enum Personality: String, CaseIterable, Sendable {
-    case chirkut, og
+    case chirkut, og, chill
 
     public static let key = "assistant.personality"
     public static var current: Personality { UserDefaults.standard.string(forKey: key).flatMap(Personality.init) ?? .chirkut }
-    public var name: String { self == .og ? "Chirkut OG" : "Chirkut" }
+    public var name: String {
+        switch self {
+        case .chirkut: "Chirkut"
+        case .og: "Chirkut OG"
+        case .chill: "Chirkut Chill"
+        }
+    }
+    /// The mood's own name in Settings.
+    public var mood: String {
+        switch self {
+        case .chirkut: "Classic"
+        case .og: "Bhidu"
+        case .chill: "Chill"
+        }
+    }
+    /// Talks Hinglish written in Devanagari (for the voice), whatever language the user speaks.
+    public var isHinglish: Bool { self != .chirkut }
 
     // MARK: His own short lines
 
-    public var greets: String { self == .og ? "Bol bhidu?" : "Yes?" }
-    public var thinks: String { self == .og ? "Ruk, sochta hai…" : "Hmm…" }
-    public var obeys: [String] { self == .og ? ["Haan bhidu!", "Abhi jaata hai!", "Jhakaas!", "Chal!"] : ["Okay!", "On it!", "Sure!"] }
+    public var greets: String {
+        switch self {
+        case .chirkut: "Yes?"
+        case .og: "Bol bhidu?"
+        case .chill: "Haan, bolo?"
+        }
+    }
+    public var thinks: String {
+        switch self {
+        case .chirkut: "Hmm…"
+        case .og: "Ruk, sochta hai…"
+        case .chill: "Soch raha hoon…"
+        }
+    }
+    public var obeys: [String] {
+        switch self {
+        case .chirkut: ["Okay!", "On it!", "Sure!"]
+        case .og: ["Haan bhidu!", "Abhi jaata hai!", "Jhakaas!", "Chal!"]
+        case .chill: ["Ho jaayega.", "Theek hai.", "Aaram se, kar diya."]
+        }
+    }
+
+    /// Jokes it is handed to tell (small models cannot write one); none for Classic.
+    var jokes: [String] {
+        switch self {
+        case .chirkut: []
+        case .og: OGScript.jokes
+        case .chill: ChillScript.jokes
+        }
+    }
+
+    /// Its short self-description for brains without `Mind`; empty for Classic.
+    static var brief: String {
+        switch current {
+        case .chirkut: ""
+        case .og: ogBrief
+        case .chill: ChillScript.brief
+        }
+    }
 
     // MARK: Instructions for a brain with `Mind` in front of it
 
     func companion(isSerious: Bool, isHindi: Bool, hasTools: Bool) -> String {
         let hands = hasTools ? AssistantInstructions.companionActs : AssistantInstructions.companionTalks
-        guard self == .og else {
+        switch self {
+        case .chirkut:
             return AssistantInstructions.companion + hands + (isSerious ? Self.gentle : "") + (isHindi ? AssistantInstructions.hindi : "\n- Answer in English.")
+        case .og: return OGScript.who + hands
+        case .chill: return ChillScript.who + hands
         }
-        return OGScript.who + hands
     }
 
     /// Exchanges put before the conversation, for the model to copy the feel from.
-    func examples(isSerious: Bool) -> [(String, String)] { self == .og ? (isSerious ? OGScript.serious : OGScript.light) : [] }
+    func examples(isSerious: Bool) -> [(String, String)] {
+        switch self {
+        case .chirkut: []
+        case .og: isSerious ? OGScript.serious : OGScript.light
+        case .chill: isSerious ? ChillScript.serious : ChillScript.light
+        }
+    }
 
     private static let gentle = """
 
