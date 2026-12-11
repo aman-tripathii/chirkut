@@ -18,7 +18,7 @@ struct CreatureFrame: Sendable {
 /// and travels to the bottom of the screen and back on a balloon. Its body can go from any pose to
 /// any other, so a session that needs you interrupts whatever it was doing.
 struct CreatureBrain: Sendable {
-    enum Mood: Equatable, Sendable { case asleep, needsYou, failed, working, music, idle }
+    enum Mood: Equatable, Sendable { case asleep, needsYou, failed, working, music, watching, podcast, idle }
     enum Level: Equatable, Sendable { case home, upper, ground }
 
     struct World: Equatable, Sendable {
@@ -324,6 +324,12 @@ struct CreatureBrain: Sendable {
             if !stays, dice.chance(0.5), stroll() { return }
             play(pick([.think, .scratch, .stretch, .rest]))
         // A song on: dancing, or headphones on, sometimes sunk into the bean bag.
+        // A film, a show or a video: popcorn in its lap, for as long as it plays.
+        case .watching:
+            if act == .movie { resume() } else { play(.movie) }
+        // A podcast: it listens, with a coffee, in the bean bag or with its pillow.
+        case .podcast:
+            play(act == .coffee || act == .lounge || act == .cozy ? (dice.chance(0.6) ? act : .listen) : pick([.coffee, .lounge, .cozy, .listen]))
         case .music: play(act == .dance && dice.chance(0.4) ? pick([.music, .lounge, .rest]) : act == .music || act == .lounge ? (dice.chance(0.6) ? act : .dance) : .dance)
         case .idle:
             if greet { greet = false; return play(.hello) }

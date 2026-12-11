@@ -225,6 +225,18 @@ final class ReadWebPageTool: AgentTool {
     func summary(_ arguments: [String: Any]) -> String { "Read \(arguments["url"] as? String ?? "a web page")" }
 }
 
+extension WebTools {
+    /// The opening of the best-matching Wikipedia article, or nil. Used to tell a film from a song
+    /// by its title when the app and length do not say (only with the Wikipedia switch on).
+    @MainActor public static func wikipediaOpening(_ topic: String, send: WebSender = WebTools.send) async -> String? {
+        guard let request = WikipediaTool.request(topic: String(topic.prefix(200)), language: "en"),
+              let (data, response) = try? await send(request), (response as? HTTPURLResponse)?.statusCode == 200,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let pages = ((object["query"] as? [String: Any])?["pages"] as? [String: Any])?.values.compactMap { $0 as? [String: Any] } ?? []
+        return (pages.first?["extract"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(600)) }
+    }
+}
+
 /// Wikipedia's public search, returning the opening of the best-matching article. No key.
 @MainActor
 final class WikipediaTool: AgentTool {
