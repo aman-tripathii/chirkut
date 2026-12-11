@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/home.png" width="820" alt="The notch open on Home: the song playing, CPU, temperature and memory, and the weather">
+  <img src="docs/images/home.gif" width="820" alt="The notch opening on Home: the song playing, CPU, temperature and memory, and the weather">
 </p>
 
 <p align="center">
@@ -26,8 +26,8 @@ what comes next.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/permission.png" alt="A permission prompt from a coding agent, with Deny and Allow"></td>
-    <td width="50%"><img src="docs/images/finished.png" alt="A banner saying Claude finished, with its last message"></td>
+    <td width="50%"><img src="docs/images/permission.gif" alt="A permission prompt from a coding agent sliding out of the notch, with Deny and Allow"></td>
+    <td width="50%"><img src="docs/images/finished.gif" alt="A banner sliding out of the notch: Claude finished, with its last message"></td>
   </tr>
   <tr>
     <td>Allow or deny a coding agent's request without leaving what you are doing.</td>
@@ -48,6 +48,10 @@ what comes next.
   <img src="docs/images/chirkut-guarding.jpg" width="120" alt="Chirkut guarding a lock">
   <img src="docs/images/chirkut-shocked.jpg" width="120" alt="Chirkut shocked">
   <img src="docs/images/chirkut-sleeping.jpg" width="120" alt="Chirkut sleeping">
+</p>
+
+<p align="center">
+  <img src="docs/images/chirkut-dancing.gif" width="420" alt="Chirkut under the notch, moving to the music">
 </p>
 
 <p align="center">

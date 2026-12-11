@@ -73,7 +73,9 @@ The README's "Local signing" section sets up a certificate that keeps them.
 5. Check that nothing private is in your screenshot (other windows, file names, messages).
    Add `--env CHIRKUT_DEMO=1` for pictures you will share: it shows stand-in plan usage and
    weather city, hides your real coding sessions, saves nothing, and waits 20 seconds before
-   opening the tab so Home's graphs and weather can fill in.
+   opening the tab so Home's graphs and weather can fill in. It also hides the lyric line under
+   the closed notch. For a recording, start Chirkut in demo mode without a tab, start recording,
+   then show a state at once with `open -g chirkut://demo/finished` (any name above works).
 
 ## Open a pull request
 
