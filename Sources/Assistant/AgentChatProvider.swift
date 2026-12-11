@@ -45,6 +45,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     private var gentle = 0
     /// Not told yet.
     private var jokes: [String] = []
+    /// The mood the jokes above were dealt for: a new mood gets its own deck.
+    private var jokesFor: Personality?
     private var judged: (heard: String, decision: Mind.Decision)?
     /// Tools not to offer now (the browser's, while no browser is connected).
     public var hidden: () -> Set<String> = { [] }
@@ -118,14 +120,14 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         AssistantInstructions.isSerious = isSerious
                         system = Personality.current.companion(isSerious: isSerious, isHindi: decision.isHindi, hasTools: !names.isEmpty) + (self.isOnDevice ? Personality.aboutSelf : "")
                         var extra = ""
-                        if decision.need == .joke, Personality.current == .og {
-                            if self.jokes.isEmpty { self.jokes = OGScript.jokes.shuffled() }
+                        if decision.need == .joke, !Personality.current.jokes.isEmpty {
+                            if self.jokes.isEmpty || self.jokesFor != Personality.current { self.jokes = Personality.current.jokes.shuffled(); self.jokesFor = Personality.current }
                             extra = " Tell this joke, word for word, with at most one short line of your own: " + self.jokes.removeLast()
                         }
-                        if isSerious, Personality.current == .og { extra = " They are hurting. No jokes, no scolding, no slang. Softly: first one kind line about what they feel, then one small question or step. Short." }
+                        if isSerious, Personality.current.isHinglish { extra = " They are hurting. No jokes, no scolding, no slang. Softly: first one kind line about what they feel, then one small question or step. Short." }
                         note = "(Not said by the user: " + AssistantInstructions.now + extra + ")"
                         examples = Personality.current.examples(isSerious: isSerious)
-                        about = AssistantInstructions.facts + (Personality.current == .og ? "" : AssistantInstructions.spoken)
+                        about = AssistantInstructions.facts + (Personality.current.isHinglish ? "" : AssistantInstructions.spoken)
                     } else if self.isOnDevice {
                         let hidden = self.hidden()
                         let names = ToolPicker.pick(for: prompt, from: self.tools.map(\.spec.name).filter { !hidden.contains($0) }, earlier: self.offered)

@@ -132,6 +132,14 @@ struct NotchPage: View {
 // MARK: - Chirkut
 
 struct ChirkutPage: View {
+    static func describe(_ mood: Personality) -> String {
+        switch mood {
+        case .chirkut: "Warm and witty. Answers in the language you speak."
+        case .og: "Your street-smart Mumbai friend. Always talks Hinglish, teases you back, and turns gentle when things are serious. Best with Gemma 4 E4B or a cloud model."
+        case .chill: "Your calm old friend. Always talks easy Hinglish, unhurried and kind, with a soft sense of humour. Best with Gemma 4 E4B or a cloud model."
+        }
+    }
+
     let app: AppDelegate
     @AppStorage(Personality.key) private var personality = Personality.chirkut
     @AppStorage(Hinglish.key) private var hinglish = true
@@ -140,15 +148,16 @@ struct ChirkutPage: View {
 
     var body: some View {
         SKPage(title: "Chirkut", subtitle: "Who Chirkut is, how it sounds and where it goes.",
-               pill: SKPill(text: personality.name, kind: .ok),
+               pill: SKPill(text: personality.mood, kind: .ok),
                tip: "Double-click Chirkut to talk, or pick it up and drop it anywhere.") {
-            SKCard(title: "Personality") {
+            SKCard(title: "Mood") {
                 SKChoices(selection: $personality, choices: [
-                    .init(value: .chirkut, name: "Chirkut", sub: "Warm and witty", art: "Character/saluting.jpg"),
-                    .init(value: .og, name: "Chirkut OG", sub: "Street-smart, Hinglish", art: "Character/waving.jpg"),
+                    .init(value: .chirkut, name: "Classic", sub: "Warm and witty", art: "Character/saluting.jpg"),
+                    .init(value: .og, name: "Bhidu", sub: "Street-smart, Hinglish", art: "Character/waving.jpg"),
+                    .init(value: .chill, name: "Chill", sub: "Calm and easy, Hinglish", art: "Character/sleeping.jpg"),
                 ])
                 .accessibilityIdentifier("settings-personality")
-                Text(personality == .og ? "Your street-smart Mumbai friend. Always talks Hinglish, and turns gentle when things are serious. Best with Gemma 4 E4B or a cloud model." : "Warm and witty. Answers in the language you speak.")
+                Text(Self.describe(personality))
                     .font(.system(size: 11.5)).foregroundStyle(SK.ink3).padding(.bottom, 4)
             }
             SKCard(title: "On screen") {
