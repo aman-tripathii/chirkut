@@ -1129,6 +1129,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "prompter-run":
             self.notch.selectTab(.prompter); self.notch.toggleOpen()
             self.prompter.toggle(script: self.prompterStore.selected?.text ?? "")
+        // chirkut://demo/act-movie: the character does that activity now (for recordings).
+        case let name where name.hasPrefix("act-"):
+            if let act = CreatureAct(rawValue: String(name.dropFirst(4))) { self.notch.characterObey(CreatureOrder(places: [.notch], act: act)) }
         case let name where name.hasPrefix("window-"):
             if name == "window-about" { self.diagnostics.preview(self) }
             self.openSettingsWindow(.init(rawValue: String(name.dropFirst(7))))

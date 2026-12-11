@@ -32,6 +32,15 @@ final class CreaturePuppet: SKNode {
     @MainActor static var voiceLevel: () -> Float? = { nil }
 
     private let trunk: SKSpriteNode, head = SKNode(), fur: SKSpriteNode, tuft: SKSpriteNode, mouth: SKSpriteNode, prop = SKSpriteNode()
+    private let wear = SKSpriteNode(), mark = SKSpriteNode(), seat = SKSpriteNode(), bite = SKSpriteNode()
+    /// Where the hands are now (left, right), for what they hold.
+    private var wrists = [CGPoint.zero, CGPoint.zero]
+    /// How wide each added drawing is on the character, in pixels of the artwork.
+    private static let widths: [String: CGFloat] = [
+        "prop_mug": 150, "prop_popcorn": 200, "prop_pillow": 310, "prop_heart": 240, "prop_kernel": 44,
+        "wear_headphones": 850, "wear_sunglasses": 690, "wear_crown": 200, "seat_beanbag": 720,
+        "mark_notes": 170, "mark_question": 110, "mark_exclaim": 130, "mark_scribble": 160, "mark_sparkle": 150, "mark_hearts": 150, "mark_bulb": 150,
+    ]
     private let arms: [Limb], legs: [Limb]
     private var eyes: [Eye] = []
 
@@ -39,6 +48,7 @@ final class CreaturePuppet: SKNode {
     init?(folder: URL) {
         var names = ["body", "head", "tuft", "fur", "limb", "shoe", "eye0", "eye1", "pupil", "eyes_happy0", "eyes_happy1", "eyes_squint0", "eyes_squint1"]
         names += CreatureHand.allCases.map { "hand_\($0.rawValue)" } + CreatureMouth.allCases.map { "mouth_\($0.rawValue)" } + CreatureProp.allCases.map { "prop_\($0.rawValue)" }
+        names += CreatureWear.allCases.map { "wear_\($0.rawValue)" } + CreatureMark.allCases.map { "mark_\($0.rawValue)" } + ["seat_beanbag", "prop_kernel"]
         var parts: [String: SKTexture] = [:]
         for name in names {
             guard let image = NSImage(contentsOf: folder.appendingPathComponent("\(name).png")) else { return nil }
@@ -90,6 +100,27 @@ final class CreaturePuppet: SKNode {
         head.addChild(mouth)
         prop.isHidden = true
         addChild(prop)
+        wear.isHidden = true
+        head.addChild(wear)
+        mark.isHidden = true
+        mark.zPosition = 40
+        addChild(mark)
+        seat.isHidden = true
+        seat.anchorPoint = CGPoint(x: 0.5, y: 0)
+        seat.zPosition = -2
+        addChild(seat)
+        bite.isHidden = true
+        bite.zPosition = 0.6
+        arms[1].side.addChild(bite)
+    }
+
+    /// Gives `sprite` this drawing at its width on the character.
+    private func show(_ name: String, on sprite: SKSpriteNode) -> Bool {
+        guard let picture = parts[name], let width = Self.widths[name] else { return false }
+        sprite.texture = picture
+        sprite.setScale(1)
+        sprite.size = CGSize(width: width, height: width * picture.size().height / max(picture.size().width, 1))
+        return true
     }
 
     required init?(coder: NSCoder) { nil }
@@ -130,6 +161,41 @@ final class CreaturePuppet: SKNode {
         drawLegs(body, hip, turn, stride, gait, way)
         drawArms(body, hip, turn, stride, gait, way)
         drawProp(body, hip)
+        drawExtras(body, hip)
+    }
+
+    /// What it wears, the mark over its head, its bean bag and the popcorn in its hand.
+    private func drawExtras(_ body: CreatureBody, _ hip: CGPoint) {
+        let worn = body[.wear]
+        wear.isHidden = body.wear == nil || worn < 0.03
+        if let kind = body.wear, !wear.isHidden, show("wear_\(kind.rawValue)", on: wear) {
+            switch kind {
+            case .headphones:
+                wear.anchorPoint = CGPoint(x: 0.5, y: 0.5); wear.position = CGPoint(x: 0, y: 232 + 60 * (1 - worn)); wear.zRotation = radians(2); wear.zPosition = 6
+            case .sunglasses:
+                wear.anchorPoint = CGPoint(x: 0.5, y: 0.5); wear.position = CGPoint(x: 44, y: 222 + 90 * (1 - worn)); wear.zRotation = radians(10); wear.zPosition = 6
+            case .crown:
+                wear.anchorPoint = CGPoint(x: 0.5, y: 0); wear.position = CGPoint(x: -150, y: 410 + 90 * (1 - worn)); wear.zRotation = radians(16); wear.zPosition = 2
+            }
+            wear.alpha = clamp(worn * 2)
+        }
+        let shown = body[.mark]
+        mark.isHidden = body.mark == nil || shown < 0.03
+        if let kind = body.mark, !mark.isHidden, show("mark_\(kind.rawValue)", on: mark) {
+            mark.position = CGPoint(x: head.position.x + 265, y: head.position.y + 430 + 10 * sin(body.time * 2.2) + 30 * shown)
+            mark.zRotation = radians(6 * CreatureBody.wobble(body.time * 1.1, 9))
+            mark.setScale(0.4 + 0.6 * clamp(shown))
+            mark.alpha = clamp(shown * 1.6)
+        }
+        let sunk = body[.seat]
+        seat.isHidden = sunk < 0.03
+        if !seat.isHidden, show("seat_beanbag", on: seat) {
+            seat.position = CGPoint(x: hip.x - 10, y: -34)
+            seat.setScale(0.6 + 0.4 * clamp(sunk))
+            seat.alpha = clamp(sunk * 2)
+        }
+        bite.isHidden = !(body.beat.bite && body.prop == .popcorn && body[.hold] > 0.5)
+        if !bite.isHidden, show("prop_kernel", on: bite) { bite.position = CGPoint(x: wrists[1].x + 8, y: wrists[1].y + 26) }
     }
 
     /// The head's outline stays, as in the owner's side view; the fur inside slides round with the
@@ -220,6 +286,7 @@ final class CreaturePuppet: SKNode {
             arm.tip.size = CGSize(width: picture.size().width * size, height: picture.size().height * size)
             arm.tip.anchorPoint = grip.wrist
             arm.tip.position = wrist
+            wrists[i] = wrist
             arm.tip.zRotation = radians(angle - grip.angle)
         }
     }
@@ -228,11 +295,15 @@ final class CreaturePuppet: SKNode {
         let hold = body[.hold]
         prop.isHidden = body.prop == nil || hold < 0.03
         guard let kind = body.prop, !prop.isHidden, let picture = parts["prop_\(kind.rawValue)"] else { return }
-        prop.texture = picture
-        prop.setScale(1)
-        prop.size = CGSize(width: picture.size().width * Self.keyScale, height: picture.size().height * Self.keyScale)
+        if !show("prop_\(kind.rawValue)", on: prop) {
+            prop.texture = picture
+            prop.setScale(1)
+            prop.size = CGSize(width: picture.size().width * Self.keyScale, height: picture.size().height * Self.keyScale)
+        }
         prop.setScale(max(0.05, hold))
         prop.alpha = clamp(hold * 2)
+        // Between the two hands, in the puppet's own space (the left arm is mirrored).
+        let hands = CGPoint(x: (wrists[1].x - wrists[0].x) / 2, y: (wrists[0].y + wrists[1].y) / 2)
         switch kind {
         case .book, .laptop:
             prop.anchorPoint = CGPoint(x: 0.5, y: 0.5)
@@ -245,6 +316,18 @@ final class CreaturePuppet: SKNode {
             prop.position = CGPoint(x: hip.x + 84 + body[.rightX] + 22, y: hip.y + 134 + body[.rightY] + 62)
             prop.zRotation = radians(5 * CreatureBody.wobble(body.time * 0.9, 3) - body[.lean])
             prop.zPosition = 3
+        case .mug, .pillow, .heart:
+            // Held in both hands, which are drawn over its edges.
+            prop.anchorPoint = CGPoint(x: 0.5, y: kind == .mug ? 0.45 : 0.5)
+            prop.position = CGPoint(x: hands.x, y: hands.y + (kind == .mug ? 6 : 0))
+            prop.zRotation = radians((kind == .mug ? 1 : 3) * CreatureBody.wobble(body.time * 1.2, 3))
+            prop.zPosition = 28
+        case .popcorn:
+            // In its lap; the left hand keeps it there, the right one eats.
+            prop.anchorPoint = CGPoint(x: 0.5, y: 0)
+            prop.position = CGPoint(x: hip.x - 62, y: hip.y - 20 - 60 * (1 - hold))
+            prop.zRotation = radians(-5 + 1.5 * CreatureBody.wobble(body.time * 1.2, 3))
+            prop.zPosition = 28
         }
     }
 
