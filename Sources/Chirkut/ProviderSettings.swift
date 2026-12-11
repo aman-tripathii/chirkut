@@ -40,6 +40,7 @@ final class ProviderSettings {
         if let service = cloudService(for: selectedID), services[service]?.hasKey != true {
             selectedID = Self.appleID
         }
+        findModels()
     }
 
     func state(_ service: CloudService) -> ServiceState { services[service] ?? ServiceState() }
@@ -48,10 +49,37 @@ final class ProviderSettings {
     var choices: [(id: String, name: String)] {
         [(Self.appleID, "Apple Intelligence (on this Mac)")]
             + installedModels.map { (LocalModelProvider.id(for: $0), "\($0.name) (on this Mac)") }
+            + foundChoices.map { ($0.id, "\($0.name) (\($0.origin), on this Mac)") }
             + CloudService.allCases.filter { state($0).hasKey }.map { ("cloud-\($0.rawValue)", $0.displayName) }
     }
 
     private let store = ModelStore()
+
+    // MARK: Models already on this Mac
+
+    /// Models other tools put on this Mac (Ollama, LM Studio, the terminal), found by `findModels`.
+    private(set) var found: [FoundModel] = []
+    private(set) var isFinding = false
+    private static let foundKey = "assistant.foundModel"
+    /// The found model in use, kept so it answers at launch before the next search finishes.
+    private var chosenFound: FoundModel? {
+        get { UserDefaults.standard.data(forKey: Self.foundKey).flatMap { try? JSONDecoder().decode(FoundModel.self, from: $0) } }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: Self.foundKey) }
+    }
+    /// The found models, plus the one in use even when this search missed it (its app is closed).
+    private var foundChoices: [FoundModel] {
+        guard let chosen = chosenFound, selectedID == chosen.id, !found.contains(where: { $0.id == chosen.id }) else { return found }
+        return found + [chosen]
+    }
+
+    func findModels() {
+        guard !isFinding else { return }
+        isFinding = true
+        Task {
+            found = await FoundModels.find()
+            isFinding = false
+        }
+    }
     var installedModels: [CatalogModel] { catalogue.filter(store.isInstalled) }
 
     /// The built-in models and the ones the user added by link.
@@ -157,6 +185,18 @@ final class ProviderSettings {
             provider.hidden = hiddenTools
             return provider
         }
+        if let model = foundChoices.first(where: { $0.id == id }) {
+            let plain = FoundModelProvider(found: model)
+            guard toolsEnabled, !tools.isEmpty else { return plain }
+            let provider = AgentChatProvider(id: plain.id, displayName: plain.displayName, isOnDevice: true, tools: tools,
+                                             status: { plain.status() }) {
+                let endpoint = try await FoundModelProvider.endpoint(model)
+                return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: endpoint.model)
+            }
+            provider.approve = approve
+            provider.hidden = hiddenTools
+            return provider
+        }
         let provider = AppleIntelligenceProvider(tools: toolsEnabled ? tools : [])
         provider.approve = approve
         provider.hidden = hiddenTools
@@ -166,7 +206,8 @@ final class ProviderSettings {
     func select(_ id: String) {
         guard id != selectedID else { return }
         // Leaving a downloaded model: give its memory back now, not after the idle timeout.
-        if selectedID.hasPrefix("local-") { LlamaServer.shared.stop() }
+        if selectedID.hasPrefix("local-") || selectedID.hasPrefix("found-file:") { LlamaServer.shared.stop() }
+        if let model = foundChoices.first(where: { $0.id == id }) { chosenFound = model }
         selectedID = id
         UserDefaults.standard.set(id, forKey: Self.selectedKey)
         onProviderChange?(makeProvider(id))

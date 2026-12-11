@@ -52,6 +52,8 @@ public enum ProviderError: Error, Equatable, LocalizedError {
     case http(status: Int, message: String)
     case refused(String)
     case badResponse
+    /// A model server on this Mac is not running.
+    case notRunning(String)
 
     public var errorDescription: String? {
         switch self {
@@ -62,6 +64,7 @@ public enum ProviderError: Error, Equatable, LocalizedError {
         case .http(let status, let message): "The provider returned \(status): \(message)"
         case .refused(let reason): "The model declined this request. \(reason)"
         case .badResponse: "The provider sent a response Chirkut could not read."
+        case .notRunning(let app): "\(app) is not running. Open it, then ask again."
         }
     }
 }
