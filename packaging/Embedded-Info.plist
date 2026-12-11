@@ -21,7 +21,7 @@
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Chirkut turns what you say into text on this Mac, using Apple's on-device speech model.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Chirkut shows what is playing in Music or Spotify and lets you play, pause and skip from the notch.</string>
+    <string>Chirkut asks this app to do what you asked for: play or pause music, add a note or a reminder you approved, check unread mail, or bring a coding session to the front. It never acts in an app without your request.</string>
     <!-- Plain HTTP to this Mac only: the on-device model server (llama-server on 127.0.0.1).
          Everything else keeps App Transport Security's HTTPS rule (Max 8e884b9 hit this). -->
     <key>NSAppTransportSecurity</key>
