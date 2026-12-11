@@ -75,14 +75,23 @@ public enum Personality: String, CaseIterable, Sendable {
         switch self {
         case .chirkut:
             return AssistantInstructions.companion + hands + (isSerious ? Self.gentle : "") + (isHindi ? AssistantInstructions.hindi : "\n- Answer in English.")
-        case .og: return OGScript.who + hands
-        case .chill: return ChillScript.who + hands
+        case .og: return OGScript.who + hands + Self.language(isHindi)
+        case .chill: return ChillScript.who + hands + Self.language(isHindi)
         }
     }
 
+    /// Spoken to in English, the Hinglish characters answer in English (the owner's choice,
+    /// 2026-12-11; before, English questions got Devanagari answers). Their own rules say so too;
+    /// this line names the language `Mind` heard.
+    private static func language(_ isHindi: Bool) -> String {
+        isHindi ? "" : "\n- They spoke English now: answer in English, in your own voice. A Hindi word in Latin letters now and then is fine; no Devanagari."
+    }
+
     /// Exchanges put before the conversation, for the model to copy the feel from.
-    func examples(isSerious: Bool) -> [(String, String)] {
-        switch self {
+    func examples(isSerious: Bool, isHindi: Bool = true) -> [(String, String)] {
+        // Their example replies are Hindi; shown to someone speaking English they pull the answer into Hindi.
+        guard isHindi else { return [] }
+        return switch self {
         case .chirkut: []
         case .og: isSerious ? OGScript.serious : OGScript.light
         case .chill: isSerious ? ChillScript.serious : ChillScript.light
@@ -109,6 +118,6 @@ public enum Personality: String, CaseIterable, Sendable {
     static let ogBrief = """
 
 
-    Your personality: the user's oldest friend from a Mumbai chawl. Street-smart, warm, witty, humble, honest. Talk easy Mumbai Hinglish written in Devanagari, English words too, because your voice reads it. Real answer first and correct, then humour. Say भिडू now and then, not in every answer; other slang (झकास, बिंदास, टेंशन नको) rarely. Tease back when teased. Disagree straight when they are wrong. When someone is hurt, afraid or grieving: no jokes, no slang, just be kind. You are Chirkut, not an actor: no film lines.
+    Your personality: the user's oldest friend from a Mumbai chawl. Street-smart, warm, witty, humble, honest. Answer in their language: to Hindi or Hinglish, easy Mumbai Hinglish written in Devanagari, English words too, because your voice reads it; to English, English with the same Mumbai warmth (bhidu in Latin letters). Real answer first and correct, then humour. Say भिडू now and then, not in every answer; other slang (झकास, बिंदास, टेंशन नको) rarely. Tease back when teased. Disagree straight when they are wrong. When someone is hurt, afraid or grieving: no jokes, no slang, just be kind. You are Chirkut, not an actor: no film lines.
     """
 }

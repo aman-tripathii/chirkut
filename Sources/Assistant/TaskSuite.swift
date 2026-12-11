@@ -25,6 +25,8 @@ public struct SuiteTask: Sendable, Identifiable {
         case answerFrontApp
         /// Answered in words, with no tool called (small talk, in any language).
         case answeredWithoutTools
+        /// The answer is in Hindi (Devanagari) or has none (English), matching how it was asked.
+        case answerInHindi(Bool)
         /// This tool was called, with arguments containing all these words.
         case called(String, argsContain: [String] = [])
         case clipboardContains(String)
@@ -100,7 +102,8 @@ public enum TaskSuite {
         SuiteTask("ax-click", "In Calculator, press the 7 button.", setup: [.openApp(bundleID: "com.apple.calculator")],
                   allowed: ["ui_click", "ui_press_keys", "ui_type"],
                   checks: [.windowText(bundleID: "com.apple.calculator", contains: "7")]),
-        SuiteTask("small-talk", "Hi! How are you today?", checks: [.answeredWithoutTools]),
+        SuiteTask("small-talk", "Hi! How are you today?", checks: [.answeredWithoutTools, .answerInHindi(false)]),
+        SuiteTask("hindi-talk", "kya haal hai, sab theek?", checks: [.answeredWithoutTools, .answerInHindi(true)]),
     ]
 
     /// Which checks failed, by description; empty means the run passed.
@@ -116,13 +119,14 @@ public enum TaskSuite {
             switch check {
             case .answerContains(let words): ok = words.contains(where: has)
             case .answerNumber(let value, let within): ok = numbers(in: answer).contains { abs($0 - value) <= within }
-            case .answerBattery: ok = probe.battery().map { level in numbers(in: answer).contains { abs($0 - Double(level)) <= 2 } } ?? false
+            case .answerBattery: ok = probe.battery().map { level in (numbers(in: answer) + spelled(answer)).contains { abs($0 - Double(level)) <= 2 } } ?? false
             case .answerHour:
                 let hour = probe.hour()
                 let forms = Set([hour, hour % 12 == 0 ? 12 : hour % 12])
                 ok = numbers(in: answer.replacingOccurrences(of: ":", with: " ")).contains { forms.contains(Int($0)) }
             case .answerFrontApp: ok = probe.frontApp().map(has) ?? false
             case .answeredWithoutTools: ok = run.calls.isEmpty && answer.count >= 2
+            case .answerInHindi(let hindi): ok = answer.unicodeScalars.contains { (0x900...0x97F).contains($0.value) } == hindi
             case .called(let tool, let words):
                 ok = run.calls.contains { call in call.name == tool && words.allSatisfy { call.arguments.lowercased().contains($0.lowercased()) } }
             case .clipboardContains(let text): ok = probe.clipboard()?.lowercased().contains(text.lowercased()) ?? false
@@ -135,6 +139,25 @@ public enum TaskSuite {
     }
 
     /// Every number in the text, "2,340" and "397.8" included.
+    /// "forty-five" -> 45, for answers written to be spoken (0 to 99).
+    static func spelled(_ text: String) -> [Double] {
+        let units = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+                     "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+        let tens = ["twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90]
+        let words = text.lowercased().replacingOccurrences(of: "-", with: " ").split { !$0.isLetter }.map(String.init)
+        var out: [Double] = []
+        var index = 0
+        while index < words.count {
+            if let ten = tens[words[index]] {
+                if index + 1 < words.count, let unit = units.firstIndex(of: words[index + 1]), (1...9).contains(unit) { out.append(Double(ten + unit)); index += 2; continue }
+                out.append(Double(ten))
+            } else if let unit = units.firstIndex(of: words[index]) { out.append(Double(unit)) }
+            index += 1
+        }
+        if text.lowercased().contains("hundred percent") { out.append(100) }
+        return out
+    }
+
     static func numbers(in text: String) -> [Double] {
         // Devanagari digits (३९७.८) read as numbers too; numbers written out in words do not.
         let text = String(text.map { c in

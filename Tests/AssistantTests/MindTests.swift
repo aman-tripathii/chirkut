@@ -57,4 +57,14 @@ struct MindTests {
         #expect(Mind.Need.screen.tools.contains("front_app") && Mind.Need.open.tools.contains("list_shortcuts"))
     }
 
+
+    @Test("Spoken to in English, Chill and OG answer in English: no Hindi examples, and the rule says so")
+    func englishForEnglish() {
+        for personality in [Personality.chill, .og] {
+            #expect(personality.examples(isSerious: false, isHindi: false).isEmpty)
+            #expect(!personality.examples(isSerious: false, isHindi: true).isEmpty)
+            #expect(personality.companion(isSerious: false, isHindi: false, hasTools: true).contains("answer in English"))
+            #expect(!personality.companion(isSerious: false, isHindi: true, hasTools: true).contains("answer in English"))
+        }
+    }
 }
