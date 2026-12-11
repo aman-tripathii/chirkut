@@ -127,6 +127,18 @@ public final class AgentRunner {
     public static let maxSteps = 25
     public static let maxToolOutput = 20_000
     public static let toolTimeout: Duration = .seconds(20)
+    /// The same call (tool and arguments) this many times in one request is refused (OpenJarvis
+    /// LoopGuard, docs/research/mac-assistant-harness-and-control.md).
+    nonisolated static let repeatLimit = 3
+    /// This many failed or declined calls in a row end the tool use: the model answers with what it has.
+    nonisolated static let failureLimit = 3
+
+    /// Tool output allowed into the conversation: about a quarter of a small model's window,
+    /// so one page cannot crowd out the question (Codex caps each result; Chirkut's 20,000 was
+    /// more than Apple's whole window).
+    static func outputCap(window: Int?) -> Int {
+        window.map { max(2_000, $0 / 4) } ?? maxToolOutput
+    }
 
     private let backend: AgentBackend
     let toolsByName: [String: AgentTool]
@@ -175,12 +187,18 @@ public final class AgentRunner {
         if let window { messages = Self.fitted(messages, to: window) }
         messages.append(.user(prompt))
         var answer = ""
-        for _ in 0..<Self.maxSteps {
+        let cap = Self.outputCap(window: window)
+        var guardrail = LoopGuard()
+        for step in 0..<Self.maxSteps {
             try Task.checkCancellation()
+            // The last step, or tools that keep failing: no tools are offered, so the model has to
+            // answer in words with what it has (AnythingLLM's final turn) instead of stopping silently.
+            let lastWord = step == Self.maxSteps - 1 || guardrail.failures >= Self.failureLimit
             var sent = messages
             if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }) { sent[asked] = .user(prompt + "\n\n" + note) }
             sent = examples.flatMap { [AgentMessage.user($0.0), .assistant(text: $0.1, calls: [], rawAnthropic: nil)] } + sent
-            let turn = try await backend.turn(messages: sent, tools: specs, system: system) { onEvent(.text($0)) }
+            let turn = try await backend.turn(messages: sent, tools: lastWord ? [] : specs,
+                                              system: lastWord ? system + "\n\n" + Self.finalWord : system) { onEvent(.text($0)) }
             // Claude's own blocks go back untouched; other models' text loses a "Chirkut:" label, so
             // the next turn has none to copy.
             messages.append(.assistant(text: turn.rawAnthropic == nil ? SpeakerLabel.removed(turn.text) : turn.text,
@@ -189,19 +207,29 @@ public final class AgentRunner {
             guard !turn.calls.isEmpty else { return answer }
             var results: [ToolResult] = []
             for call in turn.calls {
-                onEvent(.toolStarted(name: call.name, arguments: call.arguments))
-                let result = await execute(call)
-                onEvent(.toolFinished(name: call.name, ok: !result.isError))
+                let result: ToolResult
+                if let refusal = guardrail.check(call) {
+                    result = ToolResult(callID: call.id, name: call.name, content: refusal, isError: true)
+                } else {
+                    onEvent(.toolStarted(name: call.name, arguments: call.arguments))
+                    result = await execute(call, cap: cap)
+                    onEvent(.toolFinished(name: call.name, ok: !result.isError))
+                }
+                guardrail.record(result)
                 results.append(result)
                 if Task.isCancelled { break }
             }
             messages.append(.results(results))
             messages = Self.repaired(messages)
+            if lastWord { break }
         }
-        return answer.isEmpty ? "I stopped after \(Self.maxSteps) steps without finishing." : answer
+        return answer.isEmpty ? "I could not finish that. Tell me what to try differently." : answer
     }
 
-    func execute(_ call: ToolCall) async -> ToolResult {
+    /// Added to the system prompt when no tools are offered any more.
+    static let finalWord = "You cannot use tools now. Answer the user in plain words with what you found so far, and say what is still missing."
+
+    func execute(_ call: ToolCall, cap: Int = maxToolOutput) async -> ToolResult {
         func failure(_ text: String) -> ToolResult { ToolResult(callID: call.id, name: call.name, content: text, isError: true) }
         guard let tool = toolsByName[call.name] else { return failure("Unknown tool \(call.name).") }
         let text = call.arguments.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -219,7 +247,7 @@ public final class AgentRunner {
         }
         do {
             let output = try await Self.withTimeout(Self.toolTimeout) { try await tool.run(arguments) }
-            return ToolResult(callID: call.id, name: call.name, content: Self.truncate(output), isError: false)
+            return ToolResult(callID: call.id, name: call.name, content: Self.truncate(output, to: cap), isError: false)
         } catch is TimeoutError {
             return failure("The tool took too long and was stopped.")
         } catch {
@@ -233,10 +261,14 @@ public final class AgentRunner {
         return words.prefix(1).uppercased() + words.dropFirst()
     }
 
-    static func truncate(_ text: String) -> String {
-        guard text.utf8.count > maxToolOutput else { return text }
-        let cut = String(decoding: Data(text.utf8.prefix(maxToolOutput)), as: UTF8.self)
-        return cut + "\n[cut: \(text.utf8.count - maxToolOutput) more bytes]"
+    /// Long output keeps its start and its end (where totals and errors usually are), with a line
+    /// saying how much was left out (Codex keeps head and tail with the original size).
+    static func truncate(_ text: String, to limit: Int = maxToolOutput) -> String {
+        guard text.count > limit else { return text }
+        let head = text.prefix(limit * 3 / 5), tail = text.suffix(limit * 2 / 5)
+        let lines = text.reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+        return "[\(text.count) characters, \(lines) lines; the middle \(text.count - head.count - tail.count) characters are left out]\n"
+            + head + "\n…\n" + tail
     }
 
     /// Every tool call gets a result before the next send (Max f462ec3: an orphaned tool call
@@ -263,16 +295,20 @@ public final class AgentRunner {
         return out
     }
 
+    /// Both directions (Codex's normalize): a call with no result gets "Not run (interrupted)",
+    /// and a result with no call (left behind when history was cut) is dropped.
     static func repaired(_ messages: [AgentMessage]) -> [AgentMessage] {
         var out: [AgentMessage] = []
         var index = 0
         while index < messages.count {
             let message = messages[index]
+            if case .results = message { index += 1; continue }   // no call before it
             out.append(message)
             if case .assistant(_, let calls, _) = message, !calls.isEmpty {
                 var results: [ToolResult] = []
                 if index + 1 < messages.count, case .results(let existing) = messages[index + 1] {
-                    results = existing
+                    let asked = Set(calls.map(\.id))
+                    results = existing.filter { asked.contains($0.callID) }
                     index += 1
                 }
                 let answered = Set(results.map(\.callID))
@@ -307,5 +343,43 @@ public final class AgentRunner {
             if fired.raised { throw TimeoutError() }
             throw error
         }
+    }
+}
+
+/// Stops a request from going round in circles (OpenJarvis LoopGuard, reimplemented): the same
+/// call a third time, or two calls taking turns (A B A B A B), is refused with a reason the model
+/// can act on. Also counts failed or declined calls in a row.
+struct LoopGuard {
+    private var seen: [String: Int] = [:]
+    private var recent: [String] = []
+    private(set) var failures = 0
+
+    /// A refusal for this call, or nil to run it.
+    mutating func check(_ call: ToolCall) -> String? {
+        let key = call.name + "|" + Self.normalized(call.arguments)
+        seen[key, default: 0] += 1
+        recent.append(key)
+        if recent.count > 6 { recent.removeFirst() }
+        if seen[key]! >= AgentRunner.repeatLimit {
+            return "You already made this exact call \(seen[key]! - 1) times in this request. Do not repeat it: use what it returned, try something different, or answer the user."
+        }
+        if recent.count == 6, recent[0] == recent[2], recent[2] == recent[4], recent[1] == recent[3], recent[3] == recent[5], recent[0] != recent[1] {
+            return "You are alternating between the same two calls. Stop and answer the user with what you have."
+        }
+        return nil
+    }
+
+    mutating func record(_ result: ToolResult) {
+        let declined = result.content.hasPrefix("The user declined")
+        failures = result.isError || declined ? failures + 1 : 0
+    }
+
+    /// Arguments with keys sorted, so {"a":1,"b":2} and {"b":2,"a":1} count as the same call.
+    static func normalized(_ arguments: String) -> String {
+        guard let object = try? JSONSerialization.jsonObject(with: Data(arguments.utf8)),
+              let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else {
+            return arguments.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return String(decoding: data, as: UTF8.self)
     }
 }
