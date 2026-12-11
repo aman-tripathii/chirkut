@@ -30,8 +30,10 @@ public final class AppleIntelligenceProvider: ChatProvider {
     private var offered: [String] = []
     /// Tools not to offer now (the browser's, while no browser is connected).
     public var hidden: () -> Set<String> = { [] }
-    /// A tool's result may fill the small window by itself; this much of it is passed on.
+    /// A tool's result may fill the small window by itself; this much of it is passed on, and
+    /// less on the second try after the window overflowed.
     static let maxToolOutput = 5000
+    static let tightToolOutput = 1500
 
     public init(tools: [AgentTool] = []) {
         self.tools = tools
@@ -70,52 +72,97 @@ public final class AppleIntelligenceProvider: ChatProvider {
                 let runner = AgentRunner(backend: NoBackend(), tools: self.tools)
                 runner.approve = self.approve
                 let record = self.record
+                var cap = Self.maxToolOutput
+                // An action that ran (a note made, a click) must not run twice on a retry.
+                var acted = false
                 let offered = names.compactMap { name in self.tools.first { $0.spec.name == name }?.spec }.compactMap { spec in
                     AppleTool(spec: spec) { arguments in
                         steps.append("› " + AgentChatProvider.label(spec.name) + "…")
                         text = ""
                         show()
                         if let record { record(spec.name, arguments); steps[steps.count - 1] = "✓ " + AgentChatProvider.label(spec.name); return "Done." }
-                        let result = await runner.execute(ToolCall(id: UUID().uuidString, name: spec.name, arguments: arguments))
+                        let result = await runner.execute(ToolCall(id: UUID().uuidString, name: spec.name, arguments: arguments), cap: cap)
                         steps[steps.count - 1] = (result.isError ? "✗ " : "✓ ") + AgentChatProvider.label(spec.name)
                         show()
                         failed = failed || result.isError
+                        if spec.effect == .action, !result.isError { acted = true }
                         if !result.isError, result.content.count > 80 { self.lastRead = (spec.name, String(result.content.prefix(3000))) }
-                        return result.content.count > Self.maxToolOutput ? String(result.content.prefix(Self.maxToolOutput)) + "\n(The rest was cut: it is too long.)" : result.content
+                        return result.content
                     }
                 }
-                let session = LanguageModelSession(tools: offered, transcript: self.transcript(with: offered, for: prompt))
-                do {
-                    for try await snapshot in session.streamResponse(to: "(\(AssistantInstructions.now) \(names.isEmpty ? "No tool is offered for this request; if it is small talk or a question, just answer." : "Your tools for this request: \(names.joined(separator: ", ")). If the request is about one of them, call it now; do not answer that you cannot."))\n" + prompt) {
-                        text = snapshot.content
-                        show()
-                    }
-                    // The model sometimes ends without a word after a tool: never leave the user with nothing.
-                    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !steps.isEmpty {
-                        text = failed ? "That did not work." : "I did that, but I have nothing to add. Ask me again in other words if you wanted more."
-                        show()
-                    }
-                    if self.record == nil { self.turns = Array((self.turns + [Turn(user: prompt, answer: text)]).suffix(Self.maxTurns)) }
-                    continuation.finish()
-                } catch let error as LanguageModelSession.GenerationError {
-                    if case .exceededContextWindowSize = error {
-                        text = "That was too much for me to take in at once. Ask about a smaller part, or pick a larger model in Settings, Assistant."
+                let ask = "(\(AssistantInstructions.now) \(names.isEmpty ? "No tool is offered for this request; if it is small talk or a question, just answer." : "Your tools for this request: \(names.joined(separator: ", ")). If the request is about one of them, call it now; do not answer that you cannot."))\n" + prompt
+                // Two tries: when the small window overflows and nothing has been done yet, again with
+                // the earlier talk and the last reading dropped and tool output cut shorter
+                // (OpenJarvis treats the overflow as routine; docs/research/mac-assistant-harness-and-control.md).
+                for round in 0..<2 {
+                    let session = LanguageModelSession(tools: offered, transcript: self.transcript(with: offered, for: prompt))
+                    do {
+                        for try await snapshot in session.streamResponse(to: ask) {
+                            text = snapshot.content
+                            show()
+                        }
+                        // The model sometimes ends without a word after a tool: never leave the user with nothing.
+                        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !steps.isEmpty {
+                            text = failed ? "That did not work." : "I did that, but I have nothing to add. Ask me again in other words if you wanted more."
+                            show()
+                        }
+                        if self.record == nil { self.turns = Array((self.turns + [Turn(user: prompt, answer: text)]).suffix(Self.maxTurns)) }
+                        continuation.finish()
+                        return
+                    } catch {
+                        switch Self.failure(error) {
+                        case .tooLong:
+                            // Keep the thread, drop the weight.
+                            self.lastRead = nil
+                            self.turns = self.turns.suffix(round == 0 ? 1 : 0)
+                            if round == 0, !acted, !Task.isCancelled {
+                                cap = Self.tightToolOutput
+                                text = ""
+                                steps.append("› Too much to take in; trying it shorter…")
+                                show()
+                                continue
+                            }
+                            text = "That was too much for me to take in at once. Ask about a smaller part, or pick a larger model in Settings, Assistant."
+                        case .declined:
+                            text = "Apple's model would not answer that one. Say it in other words, or pick another model in Settings, Assistant."
+                        case .busy:
+                            text = "Apple's model is busy right now. Ask again in a moment."
+                        case nil:
+                            continuation.finish(throwing: error)
+                            return
+                        }
                         show()
                         continuation.finish()
-                        // Keep the thread, drop the weight.
-                        self.lastRead = nil
-                        self.turns = self.turns.suffix(2)
-                    } else if case .guardrailViolation = error {
-                        text = "Apple's model would not answer that one. Say it in other words, or pick another model in Settings, Assistant."
-                        show()
-                        continuation.finish()
-                    } else { continuation.finish(throwing: error) }
-                } catch {
-                    continuation.finish(throwing: error)
+                        return
+                    }
                 }
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    enum Failure: Equatable { case tooLong, declined, busy }
+
+    /// What went wrong, for both error types: macOS 26 throws `GenerationError`, macOS 27 throws
+    /// `LanguageModelError` (seen on 27.3: an overflow came through as raw text, 2026-12-11).
+    nonisolated static func failure(_ error: Error) -> Failure? {
+        if #available(macOS 27, *), let error = error as? LanguageModelError {
+            switch error {
+            case .contextSizeExceeded: return .tooLong
+            case .guardrailViolation, .refusal: return .declined
+            case .rateLimited, .timeout: return .busy
+            default: return nil
+            }
+        }
+        if let error = error as? LanguageModelSession.GenerationError {
+            switch error {
+            case .exceededContextWindowSize: return .tooLong
+            case .guardrailViolation, .refusal: return .declined
+            case .rateLimited, .concurrentRequests: return .busy
+            default: return nil
+            }
+        }
+        return nil
     }
 
     private func transcript(with tools: [AppleTool], for prompt: String) -> Transcript {
