@@ -2,7 +2,8 @@ import Foundation
 
 /// Settings › General › "Calmer on battery": on battery or in Low Power Mode, Chirkut does less.
 /// Listening stops sooner after a quiet while, Move with the music pauses (no system audio
-/// capture), the level meter stands still, and the character moves at half its frame rate.
+/// capture; the album-coloured rhythm bars keep moving, as Core Animation draws them for almost
+/// nothing), and the character moves at half its frame rate.
 /// Plugged in, everything is as chosen again.
 public enum BatteryCalm {
     public static let key = "power.calmOnBattery"
