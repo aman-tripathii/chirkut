@@ -1,11 +1,59 @@
-# Chirkut
+<p align="center">
+  <img src="docs/images/icon.png" width="112" alt="Chirkut app icon">
+</p>
 
-A notch companion for macOS. The notch becomes an island: hover over it and it opens into tabs,
-and while it is closed it shows what needs you, what is playing and the current lyric line.
+<h1 align="center">Chirkut</h1>
 
-Status: **beta, in testing with friends.** Everything below works on macOS 27 today unless it says otherwise. Builds for
-testers are signed with a free Apple Development certificate, so they are not notarized yet
-(macOS asks once to Open Anyway). See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
+<p align="center">
+  A notch companion for macOS. Your MacBook's notch becomes an island that shows what your coding<br>
+  agents need, what is playing, and a little character who lives there.
+</p>
+
+<p align="center">
+  <img src="docs/images/home.png" width="820" alt="The notch open on Home: the song playing, CPU, temperature and memory, and the weather">
+</p>
+
+<p align="center">
+  Free and open source (AGPL-3.0) · macOS 26 or later on Apple silicon · runs on your Mac, no account
+</p>
+
+Status: **beta, in testing with friends.** Everything below works on macOS 27 today unless it
+says otherwise. Builds for testers are signed with a free Apple Development certificate, so they
+are not notarized yet (macOS asks once to Open Anyway). See [docs/ROADMAP.md](docs/ROADMAP.md) for
+what comes next.
+
+## See it
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/permission.png" alt="A permission prompt from a coding agent, with Deny and Allow"></td>
+    <td width="50%"><img src="docs/images/finished.png" alt="A banner saying Claude finished, with its last message"></td>
+  </tr>
+  <tr>
+    <td>Allow or deny a coding agent's request without leaving what you are doing.</td>
+    <td>A banner when an agent finishes, with what it said.</td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/images/agents.png" width="700" alt="The Agents tab: a Claude session's steps, its answer, a Reply box, and plan usage meters">
+  <br><sub>The Agents tab: each session's steps and answer, Reply, and your plan usage.</sub>
+</p>
+
+### Meet Chirkut
+
+<p align="center">
+  <img src="docs/images/chirkut-waving.jpg" width="120" alt="Chirkut waving">
+  <img src="docs/images/chirkut-saluting.jpg" width="120" alt="Chirkut saluting">
+  <img src="docs/images/chirkut-guarding.jpg" width="120" alt="Chirkut guarding a lock">
+  <img src="docs/images/chirkut-shocked.jpg" width="120" alt="Chirkut shocked">
+  <img src="docs/images/chirkut-sleeping.jpg" width="120" alt="Chirkut sleeping">
+</p>
+
+<p align="center">
+  Let Chirkut out of the notch and it waves when an agent needs you, cheers when one finishes,<br>
+  dances to your music, and naps when you go quiet. Say "Hey Chirkut" to talk to it.
+</p>
 
 ## What it does
 
@@ -36,9 +84,9 @@ testers are signed with a free Apple Development certificate, so they are not no
 **More tabs**
 - Calendar (read only): today, the week ahead, Join for video calls, and a heads-up banner
   before each meeting.
-- Chat: an assistant on Apple Intelligence, your own API key, or a model you download that runs
-  on your Mac (no Homebrew needed). ⌃⌥C opens it ready to type; hold ⌃⌥V to talk, and it can read
-  the answer aloud. It can read your Mac and take actions you approve one by one on a card.
+- Chat: an assistant on Apple Intelligence, your own API key, or a model that runs on your Mac:
+  one you download in Chirkut, or one you already have from Ollama, LM Studio or the terminal.
+  ⌃⌥C opens it ready to type; hold ⌃⌥V to talk, and it can read the answer aloud. It can read your Mac and take actions you approve one by one on a card.
 - Prompter: a teleprompter that scrolls at your speed or follows your voice.
 
 **The character** (off by default: Settings › Appearance › Let Chirkut out)
@@ -47,8 +95,10 @@ testers are signed with a free Apple Development certificate, so they are not no
 - Hold ⌃⌥V and tell it: "go sit on the left", "come here", "scroll down", "what's the weather",
   "find the file invoice", "open YouTube", "click on Pull requests", "check my email". Anything else
   it asks the assistant.
-- Optional: say "Hey Chirkut" and no key is needed (off by default; keeps the Mac's microphone on,
-  heard on your Mac only, nothing saved).
+- Optional: say "Hey Chirkut" and no key is needed (keeps the Mac's microphone on, heard on your
+  Mac only, nothing saved).
+- Quick phrases: your own commands. "Hey Chirkut, focus" can turn on Quiet for an hour and pause
+  the music; "Hey Chirkut, standup" can open your notes or run a shortcut.
 
 **Notifications**
 - Message banners (off by default): WhatsApp, Messages and other notifications shown in the

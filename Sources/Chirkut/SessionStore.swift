@@ -29,6 +29,7 @@ final class SessionStore {
 
     /// Publishes the restored meters once the island is listening.
     func publishGauges() {
+        if Demo.isOn { return onGaugesChange?(Self.gauges(fiveHour: Demo.fiveHour, sevenDay: Demo.sevenDay, updatedAt: .now)) ?? () }
         onGaugesChange?(Self.gauges(fiveHour: tracker.fiveHour, sevenDay: tracker.sevenDay, updatedAt: tracker.ratesUpdatedAt))
     }
 
@@ -146,6 +147,8 @@ final class SessionStore {
     }
 
     private func publish() {
+        // Demo: the real sessions stay off screen; the demo hooks set their own.
+        if Demo.isOn { return publishGauges() }
         onChange?(tracker.ordered.map(Self.item))
         publishGauges()
         saveRates()

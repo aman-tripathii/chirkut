@@ -298,7 +298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usageTask = Task { [sessions, claudeCode] in
             try? await Task.sleep(for: .seconds(3))
             while !Task.isCancelled {
-                if claudeCode.isConnected, sessions.usageIsStale(olderThan: 240), let claude = ClaudeUsage.findExecutable() {
+                if !Demo.isOn, claudeCode.isConnected, sessions.usageIsStale(olderThan: 240), let claude = ClaudeUsage.findExecutable() {
                     let reading = await Task.detached(priority: .utility) { ClaudeUsage.fetch(executable: claude) }.value
                     if let reading { sessions.applyUsage(reading) }
                 }
@@ -429,7 +429,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NotchController.ignoresHover = ProcessInfo.processInfo.environment["CHIRKUT_NO_HOVER"] == "1"
             NotchController.forceFloating = ProcessInfo.processInfo.environment["CHIRKUT_FLOATING"] == "1"
             Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(2))
+                // Demo: long enough for Home's graphs and the weather to fill in.
+                try? await Task.sleep(for: .seconds(Demo.isOn ? 20 : 2))
                 guard let self else { return }
                 let demo = IslandItem(id: "demo", title: "Claude", detail: "Battery live activity", status: .done,
                                       since: Date(), iconBundleID: "com.apple.Terminal", canReply: true,
