@@ -63,20 +63,40 @@ func appleScriptString(_ text: String) -> String {
     "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
 }
 
-/// Runs AppleScript; the first use per app makes macOS ask for Automation permission.
-@MainActor
-func runAppleScript(_ source: String, app: String) throws -> String {
-    var error: NSDictionary?
-    guard let script = NSAppleScript(source: source) else { throw ToolFailure("Could not prepare the script.") }
-    let result = script.executeAndReturnError(&error)
-    if let error {
-        let code = error[NSAppleScript.errorNumber] as? Int
-        if code == -1743 {
-            throw ToolFailure("Chirkut is not allowed to control \(app) yet. Allow it in the prompt macOS showed, or in System Settings, Privacy & Security, Automation, then ask again.")
-        }
-        throw ToolFailure("\(app) refused: \(error[NSAppleScript.errorMessage] as? String ?? "unknown error").")
+/// Runs AppleScript off the main thread (`osascript`, as the mail check does); the first use per
+/// app makes macOS ask for Automation permission. In-process on the main thread, that dialog froze
+/// the notch for as long as it stayed up (12 s seen with Reminders, 2026-12-11). Cancelling the
+/// task (the tool's time limit) stops the script.
+func runAppleScript(_ source: String, app: String) async throws -> String {
+    let process = Process(), out = Pipe(), err = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+    process.arguments = ["-e", source]
+    process.standardOutput = out
+    process.standardError = err
+    let (status, output, problem): (Int32, String, String) = try await withTaskCancellationHandler {
+        try await Task.detached {
+            do { try process.run() } catch { throw ToolFailure("Could not run the script.") }
+            let output = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            let problem = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            process.waitUntilExit()
+            return (process.terminationStatus, output, problem)
+        }.value
+    } onCancel: {
+        if process.isRunning { process.terminate() }
     }
-    return result.stringValue ?? ""
+    try Task.checkCancellation()
+    guard status == 0 else { throw appleScriptFailure(problem, app: app) }
+    return output.trimmingCharacters(in: .newlines)
+}
+
+/// What `osascript` printed on failure, in words: "... execution error: Not authorised ... (-1743)".
+func appleScriptFailure(_ problem: String, app: String) -> ToolFailure {
+    if problem.contains("(-1743)") {
+        return ToolFailure("Chirkut is not allowed to control \(app) yet. Allow it in the prompt macOS showed, or in System Settings, Privacy & Security, Automation, then ask again.")
+    }
+    var message = problem.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let range = message.range(of: "execution error: ") { message = String(message[range.upperBound...]) }
+    return ToolFailure("\(app) refused: \(message.isEmpty ? "unknown error" : message)")
 }
 
 @MainActor
@@ -205,9 +225,9 @@ final class NoteTool: AgentTool {
         let title = arguments["title"] as? String ?? "Note"
         let body = Self.escapeHTML(arguments["body"] as? String ?? "").replacingOccurrences(of: "\n", with: "<br>")
         let html = "<h1>\(Self.escapeHTML(title))</h1>" + (body.isEmpty ? "" : "<div>\(body)</div>")
-        let id = try runAppleScript("tell application \"Notes\" to return id of (make new note with properties {body:\(appleScriptString(html))})", app: "Notes")
+        let id = try await runAppleScript("tell application \"Notes\" to return id of (make new note with properties {body:\(appleScriptString(html))})", app: "Notes")
         log.record("created note \u{201C}\(title)\u{201D}") {
-            _ = try runAppleScript("tell application \"Notes\" to delete note id \(appleScriptString(id))", app: "Notes")
+            _ = try await runAppleScript("tell application \"Notes\" to delete note id \(appleScriptString(id))", app: "Notes")
         }
         return "Created the note \u{201C}\(title)\u{201D}."
     }
@@ -232,9 +252,9 @@ final class ReminderTool: AgentTool {
         let title = arguments["title"] as? String ?? "Reminder"
         var properties = "name:\(appleScriptString(title))"
         if let notes = arguments["notes"] as? String, !notes.isEmpty { properties += ", body:\(appleScriptString(notes))" }
-        let id = try runAppleScript("tell application \"Reminders\" to return id of (make new reminder with properties {\(properties)})", app: "Reminders")
+        let id = try await runAppleScript("tell application \"Reminders\" to return id of (make new reminder with properties {\(properties)})", app: "Reminders")
         log.record("added reminder \u{201C}\(title)\u{201D}") {
-            _ = try runAppleScript("tell application \"Reminders\" to delete reminder id \(appleScriptString(id))", app: "Reminders")
+            _ = try await runAppleScript("tell application \"Reminders\" to delete reminder id \(appleScriptString(id))", app: "Reminders")
         }
         return "Added the reminder \u{201C}\(title)\u{201D}."
     }
