@@ -398,11 +398,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyCalm()
         audioDevices.onConnected = { [weak self] name in
             guard let self, self.appearance.value.deviceBanners else { return }
-            Task { @MainActor [notch] in
-                let battery = await BluetoothBattery.level(named: name)
-                notch.showBanner(.connected(name: name, symbol: BluetoothBattery.symbol(for: name), battery: battery,
-                                            until: Date().addingTimeInterval(6)), peek: .seconds(4))
-            }
+            self.showConnected(name, for: 6, peek: .seconds(4))
         }
         audioDevices.start()
         if appearance.value.downloads { downloads.start() }
@@ -1077,6 +1073,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// The "Connected" banner for an audio device. Earbuds report their battery a moment after
+    /// they connect, so a reading taken at once often had none and the ring was missing
+    /// (2026-12-11): the banner shows straight away and the ring fills in when the level comes.
+    func showConnected(_ name: String, for seconds: TimeInterval, peek: Duration) {
+        let until = Date().addingTimeInterval(seconds)
+        let symbol = BluetoothBattery.symbol(for: name)
+        Task { @MainActor [notch] in
+            var battery = await BluetoothBattery.level(named: name)
+            notch.showBanner(.connected(name: name, symbol: symbol, battery: battery, until: until), peek: peek)
+            var tries = 0
+            while battery == nil, tries < 4, until.timeIntervalSinceNow > 1.5 {
+                tries += 1
+                try? await Task.sleep(for: .seconds(1.2))
+                battery = await BluetoothBattery.level(named: name)
+            }
+            if let battery { notch.updateBanner(.connected(name: name, symbol: symbol, battery: battery, until: until)) }
+        }
+    }
+
     /// Development: a tab or a sample state (CHIRKUT_OPEN_TAB, or chirkut://demo/<name> in demo mode),
     /// for screenshots and recordings without driving the pointer.
     func showDevState(_ name: String) {
@@ -1101,12 +1116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.notch.selectTab(.home); self.notch.toggleOpen()
             self.homeEditor.begin(with: self.appearance.value.homeWidgets); self.notch.setHomeEditing(true)
         case "connected":
-            Task { @MainActor [notch = self.notch] in
-                let name = "realme Buds T310"
-                let battery = await BluetoothBattery.level(named: name)
-                notch.showBanner(.connected(name: name, symbol: BluetoothBattery.symbol(for: name), battery: battery,
-                                            until: Date().addingTimeInterval(10)), peek: .seconds(8))
-            }
+            self.showConnected("realme Buds T310", for: 10, peek: .seconds(8))
         case "prompter-run":
             self.notch.selectTab(.prompter); self.notch.toggleOpen()
             self.prompter.toggle(script: self.prompterStore.selected?.text ?? "")

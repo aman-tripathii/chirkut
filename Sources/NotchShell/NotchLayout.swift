@@ -150,6 +150,8 @@ enum NotchLayout {
 
     /// Each side of a sideways live activity (the Charging image).
     static let activityWing: CGFloat = 150
+    /// Each side of a compact activity (charging): just room for a battery or a percent.
+    static let compactActivityWing: CGFloat = 58
 
     /// The finished card: up to three lines of the answer, then the reply row.
     static func doneCardHeight(answerLines: Int) -> CGFloat {
@@ -273,8 +275,9 @@ extension NotchState {
             return NotchLayout.openSize(openContent, restingHeight: resting.height, screenWidth: screenWidth)
         case .resting:
             if fullscreen { return resting }
-            if activity != nil {
-                return CGSize(width: resting.width + 2 * NotchLayout.activityWing + 2 * NotchLayout.restingShoulder,
+            if let activity {
+                let wing = activity.isCompact ? NotchLayout.compactActivityWing : NotchLayout.activityWing
+                return CGSize(width: resting.width + 2 * wing + 2 * NotchLayout.restingShoulder,
                               height: resting.height)
             }
             if showsLyricStrip && restingContent == .music {

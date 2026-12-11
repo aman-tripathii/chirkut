@@ -42,6 +42,19 @@ struct IslandBannerTests {
         #expect(controller.state.banner == nil)
     }
 
+    @Test("The earbuds' battery fills in on the banner already showing, and not on a newer one")
+    func updatesBattery() {
+        let controller = NotchController()
+        let until = Date().addingTimeInterval(6)
+        controller.showBanner(.connected(name: "Buds", symbol: "earbuds", battery: nil, until: until))
+        #expect(controller.state.banner?.ring == nil)
+        controller.updateBanner(.connected(name: "Buds", symbol: "earbuds", battery: 80, until: until))
+        #expect(controller.state.banner?.ring == 0.8)
+        controller.showBanner(banner("meeting-1"))
+        controller.updateBanner(.connected(name: "Buds", symbol: "earbuds", battery: 90, until: until))
+        #expect(controller.state.banner?.id == "meeting-1")
+    }
+
     private func done(_ id: String, canReply: Bool = true, answer: String? = "Fixed the redirect loop.") -> IslandItem {
         IslandItem(id: id, title: id, detail: nil, status: .done, since: Date(), canReply: canReply, answer: answer)
     }

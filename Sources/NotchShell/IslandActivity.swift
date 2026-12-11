@@ -12,6 +12,11 @@ public struct IslandActivity: Identifiable, Equatable, Sendable {
     public let trailingText: String?
     public let trailingSymbol: String?
     public let tint: Tint
+    /// A battery drawn on the left, filled to this fraction (0...1), instead of a symbol and text.
+    /// Such an activity is compact: short wings that hug the cutout.
+    public var level: Double? = nil
+
+    public var isCompact: Bool { level != nil }
 
     public init(id: String, leadingSymbol: String? = nil, leadingText: String? = nil,
                 trailingText: String? = nil, trailingSymbol: String? = nil, tint: Tint = .neutral) {
@@ -23,17 +28,12 @@ public struct IslandActivity: Identifiable, Equatable, Sendable {
         self.tint = tint
     }
 
-    /// The charging activity: "Charging" on the left, the level and a battery on the right.
+    /// The charging activity (2026-12-11, the wide "Charging ... 34%" read as empty and plain):
+    /// a battery filling to the level, with a bolt, on the left; the percent on the right.
     public static func charging(percent: Int) -> IslandActivity {
         let clamped = min(max(percent, 0), 100)
-        let battery = switch clamped {
-        case ..<13: "battery.0percent"
-        case ..<38: "battery.25percent"
-        case ..<63: "battery.50percent"
-        case ..<88: "battery.75percent"
-        default: "battery.100percent"
-        }
-        return IslandActivity(id: "charging", leadingSymbol: "bolt.fill", leadingText: "Charging",
-                              trailingText: "\(clamped)%", trailingSymbol: battery, tint: .green)
+        var activity = IslandActivity(id: "charging", trailingText: "\(clamped)%", tint: .green)
+        activity.level = Double(clamped) / 100
+        return activity
     }
 }

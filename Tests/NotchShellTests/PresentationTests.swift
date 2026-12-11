@@ -71,19 +71,19 @@ struct PresentationTests {
         let controller = NotchController()
         let before = controller.state.islandSize
         controller.showActivity(.charging(percent: 81), for: .milliseconds(60))
-        #expect(controller.state.islandSize.width == before.width + 2 * NotchLayout.activityWing + 2 * NotchLayout.restingShoulder)
+        #expect(controller.state.islandSize.width == before.width + 2 * NotchLayout.compactActivityWing + 2 * NotchLayout.restingShoulder)
         try? await Task.sleep(for: .milliseconds(150))
         #expect(controller.state.activity == nil)
         #expect(controller.state.islandSize == before)
     }
 
-    @Test("Charging shows the level and a battery that matches it")
+    @Test("Charging is compact: a battery filled to the level, and the percent")
     func charging() {
         let activity = IslandActivity.charging(percent: 81)
-        #expect(activity.leadingText == "Charging")
-        #expect(activity.trailingText == "81%")
-        #expect(activity.trailingSymbol == "battery.75percent")
+        #expect(activity.isCompact && activity.level == 0.81)
+        #expect(activity.leadingText == nil && activity.trailingText == "81%")
         #expect(IslandActivity.charging(percent: 140).trailingText == "100%")
+        #expect(IslandActivity.charging(percent: -5).level == 0)
     }
 
     /// 2026-12-09: the user found the 540-point banner large; it is about a sixth narrower.
