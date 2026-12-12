@@ -21,7 +21,7 @@ enum CreatureEyes: String, Sendable { case open, happy, squint }
 enum CreatureMouth: String, CaseIterable, Sendable { case smile, grin, open, yawn }
 enum CreatureProp: String, CaseIterable, Sendable { case book, laptop, balloon, mug, popcorn, pillow, heart }
 /// On its head or face.
-enum CreatureWear: String, CaseIterable, Sendable { case headphones, sunglasses, crown }
+enum CreatureWear: String, CaseIterable, Sendable { case sunglasses, crown }
 /// The small drawn mark over its head, as on the owner's sticker boards.
 enum CreatureMark: String, CaseIterable, Sendable { case notes, question, exclaim, scribble, sparkle, hearts, bulb }
 

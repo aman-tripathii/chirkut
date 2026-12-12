@@ -65,6 +65,12 @@ struct CreatureBrain: Sendable {
     private var staysUntil: CGFloat = 0, habitUntil: CGFloat = 0, hidden = false
     /// Listening, thinking or talking, while the user talks with it.
     private var attention: CreatureAct?
+    /// On its bean bag: everything it does there, it does sitting in it (the owner's idea,
+    /// 2026-12-11: the seat and the activity are two things, popcorn with or without the bag).
+    private(set) var seated = false
+    /// It was sitting when the conversation began (and what was in its lap): it talks sitting.
+    private var sittingWith: CreatureProp??
+    static let sittingActs: Set<CreatureAct> = [.sit, .read, .work, .sleep, .movie, .coffee, .music, .lounge, .cool, .cozy, .love]
     private var dice: CreatureDice
 
     init(seed: UInt64 = 1) {
@@ -105,12 +111,21 @@ struct CreatureBrain: Sendable {
     /// In a conversation it stands still and does this; nil ends it.
     mutating func attend(_ act: CreatureAct?) {
         guard act != attention else { return }
+        if attention == nil, act != nil { sittingWith = seated || Self.sittingActs.contains(self.act) ? .some(body.prop) : nil }
+        if act == nil { sittingWith = nil }
         attention = act
         interrupt()
     }
 
     /// Does as it is told, and stays there for ten minutes or until it is told something else.
     mutating func obey(_ order: CreatureOrder, _ world: World) {
+        if let seat = order.seat {
+            seated = seat
+            // Only the seat: it goes on with what it was doing, now in (or out of) the bag.
+            if order.act == nil, order.places.isEmpty, !order.free, order.hide == nil { attention = nil; sittingWith = nil; interrupt(); return }
+        }
+        if order.act == .lounge { seated = true }
+        if order.free || !order.places.isEmpty || order.hide != nil { seated = order.seat ?? false }
         attention = nil
         destination = nil; once = nil; habit = nil; staysUntil = 0
         interrupt()
@@ -224,8 +239,24 @@ struct CreatureBrain: Sendable {
 
     private mutating func play(_ next: CreatureAct) {
         act = next
-        beats = next.beats(&dice)
+        beats = adjusted(next.beats(&dice), next)
         left = 0
+    }
+
+    /// In the bean bag everything is done sitting in it; a conversation begun while sitting goes on
+    /// sitting, with the popcorn, book or laptop still in its lap.
+    private func adjusted(_ beats: [Beat], _ next: CreatureAct) -> [Beat] {
+        guard ![.walk, .fly, .hang, .drop, .climb, .held, .land].contains(next) else { return beats }
+        let talking = [CreatureAct.talk, .listen, .think].contains(next), sitting = talking && sittingWith != nil
+        guard seated || sitting else { return beats }
+        let lap = sittingWith.flatMap { $0 }.flatMap { [.popcorn, .book, .laptop].contains($0) ? $0 : nil }
+        return beats.map { beat in
+            var beat = beat
+            beat.pose = beat.pose.with(seated ? CreatureAct.inBag : [.cross: 1, .hip: 62, .stride: 0])
+            if seated { beat.beanbag = true }
+            if talking, beat.prop == nil, let lap { beat.prop = lap }
+            return beat
+        }
     }
 
     private mutating func goInside() {
@@ -278,14 +309,16 @@ struct CreatureBrain: Sendable {
         beats = [Beat(pose: [.stride: 1, .turn: side, .lookX: 0.45 * side, .lean: -3 * side], seconds: 0.1)]
     }
 
-    private mutating func walk(to target: CGFloat, pace: CGFloat? = nil) { walkTo = target; self.pace = pace ?? dice.roll(0.85...1.25); stride() }
-    private mutating func fly(to target: CGPoint) { flyTo = target; play(.fly) }
+    private mutating func walk(to target: CGFloat, pace: CGFloat? = nil) { seated = false; walkTo = target; self.pace = pace ?? dice.roll(0.85...1.25); stride() }
+    private mutating func fly(to target: CGPoint) { seated = false; flyTo = target; play(.fly) }
 
     /// Standing with nothing to do.
     private mutating func choose(_ world: World) {
         let range = level == .ground ? world.minX...max(world.minX, world.maxX)
             : max(world.minX, world.door.x - world.houseHalf - 260)...min(world.maxX, world.door.x + world.houseHalf + 260)
         func stroll() -> Bool {
+            // Comfortable in the bean bag: it stays.
+            guard !seated else { return false }
             let target = dice.roll(range)
             guard abs(target - feet.x) > 500 * world.scale else { return false }
             walk(to: target)
