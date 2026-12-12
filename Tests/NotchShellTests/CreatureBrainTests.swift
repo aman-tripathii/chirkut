@@ -164,6 +164,15 @@ struct CreatureBrainTests {
         #expect(Set(run(&brain, .idle, 120).map(\.act)).count > 4)
     }
 
+    @Test("A film playing brings out the popcorn; a podcast, a coffee or a seat to listen")
+    func watchesAndListens() {
+        var brain = CreatureBrain(seed: 6)
+        _ = run(&brain, .idle, 8)
+        #expect(run(&brain, .watching, 60).suffix(40).allSatisfy { $0.act == .movie })
+        let podcast = Set(run(&brain, .podcast, 90).suffix(60).map(\.act))
+        #expect(!podcast.isDisjoint(with: [.coffee, .lounge, .cozy, .listen]) && !podcast.contains(.dance))
+    }
+
     /// The owner's own words (2026-12-11): a film together, with popcorn.
     @Test("Asked to watch a movie it sits with its popcorn and keeps watching", arguments: [
         "let's watch a movie", "Hey Chirkut, watch a movie with me", "get your popcorn", "Let's watch a movie, get your popcorn", "movie time", "chalo movie dekhte hain",

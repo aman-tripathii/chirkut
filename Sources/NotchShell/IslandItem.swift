@@ -118,9 +118,14 @@ public struct IslandMedia: Equatable, Sendable {
     public let capturedAt: Date
     /// Whether shuffle is on; nil when the player does not say.
     public let shuffle: Bool?
+    /// A song, a film, a podcast...: the character reacts to it.
+    public var kind: MediaKind = .unknown
 
     /// What gives this song its own rhythm on the level meters: title, artist and length.
     public var rhythmSeed: String { "\(title)|\(subtitle)|\(Int(duration ?? 0))" }
+
+    /// The same, with its kind set.
+    public func with(kind: MediaKind) -> IslandMedia { var copy = self; copy.kind = kind; return copy }
 
     /// The position now: the reading plus the time since, while playing; never past the end.
     public func position(at now: Date) -> Double? {

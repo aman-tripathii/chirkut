@@ -143,7 +143,9 @@ final class CreatureController {
         case .needsYou: return .needsYou
         case .failed: return .failed
         case .working: return .working
-        default: return state.media?.isPlaying == true ? .music : .idle
+        default:
+            guard let media = state.media, media.isPlaying else { return .idle }
+            return media.kind.isWatched ? .watching : media.kind == .podcast ? .podcast : .music
         }
     }
 
