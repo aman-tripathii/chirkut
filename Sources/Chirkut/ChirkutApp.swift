@@ -1130,6 +1130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.notch.selectTab(.prompter); self.notch.toggleOpen()
             self.prompter.toggle(script: self.prompterStore.selected?.text ?? "")
         // chirkut://demo/act-movie: the character does that activity now (for recordings).
+        case "seat-on", "seat-off": self.notch.characterObey(CreatureOrder(seat: name == "seat-on"))
         case let name where name.hasPrefix("act-"):
             if let act = CreatureAct(rawValue: String(name.dropFirst(4))) { self.notch.characterObey(CreatureOrder(places: [.notch], act: act)) }
         case let name where name.hasPrefix("window-"):
