@@ -182,11 +182,53 @@ struct CreatureBrainTests {
 
     /// The owner's own sentences from his chat log (2026-12-11), which went to the model instead.
     @Test("Said the way people say it, with the speech engine's mistakes", arguments: [
-        ("Go get popcorn. We are going to watch a movie.", CreatureAct.movie), ("Go grab your bin bag.", .lounge), ("grab your bean bag", .lounge),
+        ("Go get popcorn. We are going to watch a movie.", CreatureAct.movie), ("relax on your beanbag", .lounge),
     ] as [(String, CreatureAct)])
     func natural(heard: String, act: CreatureAct) {
         guard case .character(let order)? = SpokenCommand.parse(heard) else { Issue.record("not an order: \(heard)"); return }
         #expect(order.act == act)
+    }
+
+    @Test("The bean bag is a seat, not an activity", arguments: [
+        ("grab your beanbag", true), ("Go grab your bin bag.", true), ("sit on your bean bag", true), ("get off the beanbag", false), ("leave your beanbag", false),
+    ] as [(String, Bool)])
+    func seat(heard: String, on: Bool) {
+        guard case .character(let order)? = SpokenCommand.parse(heard) else { Issue.record("not an order: \(heard)"); return }
+        #expect(order.seat == on && (order.act == nil || order.act == .sit))
+    }
+
+    /// The owner's scenario (2026-12-11): watching, then "grab your beanbag", then talking to it.
+    @Test("Popcorn, then the bean bag under it, then a chat without getting up")
+    func movieInBag() {
+        var brain = CreatureBrain(seed: 8)
+        _ = run(&brain, .idle, 8)
+        brain.obey(CreatureOrder(act: .movie), world(.idle))
+        let floor = run(&brain, .idle, 20)
+        #expect(floor.suffix(10).allSatisfy { $0.act == .movie && $0.body.beat.beanbag == false })
+        brain.obey(CreatureOrder(seat: true), world(.idle))
+        let bag = run(&brain, .idle, 20)
+        #expect(bag.suffix(10).allSatisfy { $0.act == .movie && $0.body.beat.beanbag && $0.body.prop == .popcorn })
+        brain.attend(.talk)
+        let talk = run(&brain, .idle, 6)
+        #expect(talk.suffix(4).allSatisfy { $0.act == .talk && $0.body.beat.beanbag && $0.body.prop == .popcorn })
+        brain.attend(nil)
+        brain.obey(CreatureOrder(seat: false), world(.idle))
+        #expect(run(&brain, .idle, 20).suffix(10).allSatisfy { $0.act == .movie && !$0.body.beat.beanbag })
+    }
+
+    @Test("Sitting with a book, it talks sitting; standing, it talks standing; told to go somewhere, it leaves the bag")
+    func sitsToTalk() {
+        var brain = CreatureBrain(seed: 9)
+        _ = run(&brain, .idle, 8)
+        brain.obey(CreatureOrder(act: .read), world(.idle))
+        _ = run(&brain, .idle, 10)
+        brain.attend(.talk)
+        #expect(run(&brain, .idle, 5).suffix(3).allSatisfy { $0.act == .talk && $0.body[.cross] > 0.5 && $0.body.prop == .book })
+        brain.attend(nil)
+        brain.obey(CreatureOrder(seat: true), world(.idle))
+        _ = run(&brain, .idle, 5)
+        brain.obey(CreatureOrder(places: [.left]), world(.idle))
+        #expect(!brain.seated)
     }
 
     @Test("Taking things off frees it", arguments: ["remove your sunglasses", "take off your headphones", "take your crown off", "Hey Chirkut, remove your sunglasses"])
@@ -205,7 +247,7 @@ struct CreatureBrainTests {
     }
 
     @Test("Each new activity shows its own things", arguments: [
-        (CreatureAct.music, "headphones"), (.lounge, "beanbag"), (.coffee, "mug"), (.cool, "sunglasses"), (.proud, "crown"), (.grumpy, "scribble"), (.love, "heart"), (.cozy, "pillow"), (.movie, "popcorn"),
+        (CreatureAct.music, "notes"), (.lounge, "beanbag"), (.coffee, "mug"), (.cool, "sunglasses"), (.proud, "crown"), (.grumpy, "scribble"), (.love, "heart"), (.cozy, "pillow"), (.movie, "popcorn"),
     ] as [(CreatureAct, String)])
     func things(act: CreatureAct, thing: String) {
         var dice = CreatureDice(seed: 7)

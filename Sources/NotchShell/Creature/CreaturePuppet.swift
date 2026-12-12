@@ -38,7 +38,7 @@ final class CreaturePuppet: SKNode {
     /// How wide each added drawing is on the character, in pixels of the artwork.
     private static let widths: [String: CGFloat] = [
         "prop_mug": 150, "prop_popcorn": 200, "prop_pillow": 310, "prop_heart": 240, "prop_kernel": 44,
-        "wear_headphones": 650, "wear_sunglasses": 690, "wear_crown": 200, "seat_beanbag": 720,
+        "wear_sunglasses": 690, "wear_crown": 200, "seat_beanbag": 720,
         "mark_notes": 170, "mark_question": 110, "mark_exclaim": 130, "mark_scribble": 160, "mark_sparkle": 150, "mark_hearts": 150, "mark_bulb": 150,
     ]
     private let arms: [Limb], legs: [Limb]
@@ -170,10 +170,6 @@ final class CreaturePuppet: SKNode {
         wear.isHidden = body.wear == nil || worn < 0.03
         if let kind = body.wear, !wear.isHidden, show("wear_\(kind.rawValue)", on: wear) {
             switch kind {
-            case .headphones:
-                // The band on the crown of the head, the cups over where ears would be: the picture's top
-                // edge sits just above the head's top, and it never reaches past the window's edge.
-                wear.anchorPoint = CGPoint(x: 0.5, y: 1); wear.position = CGPoint(x: -14, y: 470 + 60 * (1 - worn)); wear.zRotation = radians(2); wear.zPosition = 6
             case .sunglasses:
                 wear.anchorPoint = CGPoint(x: 0.5, y: 0.5); wear.position = CGPoint(x: 44, y: 222 + 90 * (1 - worn)); wear.zRotation = radians(10); wear.zPosition = 6
             case .crown:

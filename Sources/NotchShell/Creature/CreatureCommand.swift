@@ -10,8 +10,10 @@ public struct CreatureOrder: Equatable, Sendable {
     public var free = false
     /// Into the notch (true) or out of it (false).
     public var hide: Bool?
-    public init(places: [Place] = [], act: CreatureAct? = nil, free: Bool = false, hide: Bool? = nil) {
-        self.places = places; self.act = act; self.free = free; self.hide = hide
+    /// Onto its bean bag (true) or off it (false), whatever it is doing.
+    public var seat: Bool?
+    public init(places: [Place] = [], act: CreatureAct? = nil, free: Bool = false, hide: Bool? = nil, seat: Bool? = nil) {
+        self.places = places; self.act = act; self.free = free; self.hide = hide; self.seat = seat
     }
 }
 
@@ -144,13 +146,13 @@ public enum SpokenCommand: Equatable, Sendable {
         .cheer: "jump cheer celebrate kudo कूदो", .hello: "wave hello hi namaste नमस्ते", .stretch: "yawn stretch", .giggle: "laugh giggle hasso हंसो हँसो",
         .work: "laptop", .think: "think", .rest: "stop stay wait stand ruko रुको",
         .movie: "movie movies film picture popcorn cinema netflix फ़िल्म फिल्म पिक्चर पॉपकॉर्न", .music: "headphones headphone",
-        .lounge: "beanbag bag relax", .coffee: "coffee chai tea कॉफ़ी चाय", .cool: "cool sunglasses shades", .proud: "king crown proud raja राजा",
+        .lounge: "relax lounge chill", .coffee: "coffee chai tea कॉफ़ी चाय", .cool: "cool sunglasses shades", .proud: "king crown proud raja राजा",
         .grumpy: "grumpy sulk angry naraz नाराज़", .love: "love heart hug pyaar प्यार", .cozy: "pillow cozy cold thand ठंड",
     ])
     private static let fillers = Set("""
     the a an on to at of side over and then please your my screen in into for little bit just can you there corner get take do some go walk run move come stay now yourself \
     lets let's let us with watch watching have drink sip put wear grab bring time together enjoy wanna want be king's \
-    we are we're going gonna will i i'm im bean bin some fetch \
+    we are we're going gonna will i i'm im bean bin some fetch only also too while sitting sit-on \
     chalo dekhte dekho dekhenge saath sath pi piyo lo le lao pehno pehen banao baith ke \
     jao jaa ja chalo aao ao jaake jakar kar karo ki ke ka taraf pe par mein me aur wahan hi जाओ जा चलो आओ जाकर की के का तरफ पर में और वहाँ वहां कर करो
     """.split(whereSeparator: \.isWhitespace).map(String.init))
@@ -175,9 +177,16 @@ public enum SpokenCommand: Equatable, Sendable {
             || match(#"(?:take )?(?:your |the )?(?:sunglasses|glasses|shades|headphones|crown) off"#, text) != nil {
             return CreatureOrder(free: true)
         }
-        let list = text.split(separator: " ").map(String.init)
+        var list = text.split(separator: " ").map(String.init)
         guard list.count <= 14 else { return nil }
         var order = CreatureOrder()
+        // The bean bag is a seat, not an activity: "grab your beanbag" keeps what it is doing.
+        let bag = ["beanbag", "bag", "beanbags"]
+        if list.contains(where: bag.contains) {
+            order.seat = !list.contains { ["without", "no", "off", "leave", "away", "remove"].contains($0) }
+            list.removeAll { bag.contains($0) || ["without", "no", "off", "leave", "away", "remove", "from", "out"].contains($0) }
+            if list.isEmpty { return order }
+        }
         for word in list {
             if let place = places[word], !(word == "me" && !list.contains("to")) { if !order.places.contains(place) { order.places.append(place) } }
             else if let act = acts[word], !(act == .rest && order.act != nil) { order.act = act }
@@ -186,7 +195,7 @@ public enum SpokenCommand: Equatable, Sendable {
         // "Sit down on the left": down belongs to sit.
         if order.act == .sit, text.contains("sit down") { order.places.removeAll { $0 == .bottom } }
         // A lone direction is more likely half a sentence.
-        guard order.act != nil || (!order.places.isEmpty && list.count > 1) else { return nil }
+        guard order.act != nil || order.seat != nil || (!order.places.isEmpty && list.count > 1) else { return nil }
         return order
     }
 }
