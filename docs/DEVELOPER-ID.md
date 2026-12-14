@@ -75,8 +75,13 @@ reads as "not set", so nothing runs. To turn it on for a real release:
 - [ ] **Generate the signing key once.** Run `.build/artifacts/sparkle/Sparkle/bin/generate_keys`.
   It stores the private key in the login Keychain (never in the repo) and prints the public key.
   Keep a backup of the private key somewhere safe: losing it means no Mac can ever update again.
-- [ ] **Decide the host.** The appcast XML and the DMGs need an https home (the early-access site, an
-  S3/R2 bucket, or GitHub Releases). The feed URL is what goes in `CHIRKUT_APPCAST_URL`.
+- [x] **Host: Cloudflare R2** (decided 2026-12-14). Create a bucket, turn on public access (an
+  `https://pub-<hash>.r2.dev` URL, or a custom domain), and host `appcast.xml` and the DMGs there.
+  `CHIRKUT_APPCAST_URL` is `<public base>/appcast.xml`; the DMGs sit beside it. The feed is public to
+  anyone with the URL, but the DMGs can move behind the early-access gate later by splitting
+  `CHIRKUT_DOWNLOAD_PREFIX` off to a gated path. Upload with wrangler
+  (`wrangler r2 object put <bucket>/appcast.xml --file …`) or any S3 client pointed at the R2
+  endpoint. The signing key (above) is already generated.
 - [ ] **Build and publish in one step.** `scripts/release.sh` wraps it: set `CHIRKUT_APPCAST_URL`,
   `CHIRKUT_SPARKLE_ED_KEY` (the public key), `CHIRKUT_SIGN_IDENTITY` (a Developer ID, required
   because Sparkle refuses an update whose signature does not match the running app), and optionally

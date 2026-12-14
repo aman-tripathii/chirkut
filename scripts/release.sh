@@ -32,7 +32,12 @@ case "$CHIRKUT_APPCAST_URL" in
 esac
 
 VERSION=$(cat VERSION)
-RELEASES=${CHIRKUT_RELEASES_DIR:-$HOME/Documents/chirkut-releases}
+# The appcast directory holds ONLY updater-era DMGs, all built with this same feed URL. It is not
+# the historical ~/Documents/chirkut-releases folder: mixing in pre-updater DMGs (no feed URL, or a
+# different one) makes generate_appcast fail with "multiple appcasts found". Each release drops its
+# DMG here and the whole set is re-indexed, so Sparkle can still offer the right update to an older
+# version a tester runs.
+APPCAST_DIR=${CHIRKUT_APPCAST_DIR:-$HOME/Documents/chirkut-releases/appcast}
 # Where the DMGs are downloaded from. Defaults to the appcast's own directory, i.e. the DMGs sit
 # beside appcast.xml on the host. Override if downloads live on a different path or CDN.
 DOWNLOAD_PREFIX=${CHIRKUT_DOWNLOAD_PREFIX:-$(dirname "$CHIRKUT_APPCAST_URL")/}
@@ -40,8 +45,8 @@ DOWNLOAD_PREFIX=${CHIRKUT_DOWNLOAD_PREFIX:-$(dirname "$CHIRKUT_APPCAST_URL")/}
 echo "==> Building and signing the release DMG (version $VERSION)"
 scripts/package.sh
 
-mkdir -p "$RELEASES"
-cp "dist/Chirkut-$VERSION.dmg" "$RELEASES/"
+mkdir -p "$APPCAST_DIR"
+cp "dist/Chirkut-$VERSION.dmg" "$APPCAST_DIR/"
 
 GENERATE_APPCAST=$(find .build/artifacts -name generate_appcast -path "*Sparkle*" | head -1)
 [ -n "$GENERATE_APPCAST" ] || { echo "error: generate_appcast not found (run: swift package resolve)" >&2; exit 1; }
@@ -49,11 +54,11 @@ GENERATE_APPCAST=$(find .build/artifacts -name generate_appcast -path "*Sparkle*
 echo "==> Signing archives and writing the appcast"
 "$GENERATE_APPCAST" \
     --download-url-prefix "$DOWNLOAD_PREFIX" \
-    -o "$RELEASES/appcast.xml" \
-    "$RELEASES"
+    -o "$APPCAST_DIR/appcast.xml" \
+    "$APPCAST_DIR"
 
 echo "==> Done"
 echo "    Upload to the host serving $CHIRKUT_APPCAST_URL:"
-echo "      - $RELEASES/appcast.xml"
-echo "      - every Chirkut-*.dmg in $RELEASES"
+echo "      - $APPCAST_DIR/appcast.xml"
+echo "      - every Chirkut-*.dmg in $APPCAST_DIR"
 echo "    Verify the live feed: curl -s $CHIRKUT_APPCAST_URL | head"
