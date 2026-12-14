@@ -12,15 +12,22 @@ let package = Package(
         .executable(name: "chirkut-cli", targets: ["chirkut-cli"]),
         .executable(name: "chirkut-browser-host", targets: ["chirkut-browser-host"]),
     ],
+    dependencies: [
+        // Signed auto-updates (MIT). Embedded and signed in scripts/package.sh.
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.0"),
+    ],
     targets: [
         // The menu-bar app. Composition root only: wires modules together, holds no feature logic.
         .executableTarget(
             name: "Chirkut",
-            dependencies: ["NotchShell", "AgentBridge", "MediaKit", "Assistant", "CalendarKit", "BrowserBridge"],
+            dependencies: ["NotchShell", "AgentBridge", "MediaKit", "Assistant", "CalendarKit", "BrowserBridge",
+                           .product(name: "Sparkle", package: "Sparkle")],
             // Privacy usage strings for the bare debug binary; see packaging/Embedded-Info.plist.
             linkerSettings: [.unsafeFlags([
                 "-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
                 "-Xlinker", Context.packageDirectory + "/packaging/Embedded-Info.plist",
+                // Find the embedded Sparkle.framework in the packaged .app bundle.
+                "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
             ])]
         ),
 

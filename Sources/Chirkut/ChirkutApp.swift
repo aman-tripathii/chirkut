@@ -165,6 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyDockPresence()
         // A model server left behind by a crash is stopped before anything else.
         LlamaServer.stopOrphans()
+        // Start Sparkle's background update schedule. Dormant until a release build has a real feed.
+        _ = ChirkutUpdater.shared
         notch.isQuiet = { [quiet] in quiet.isQuiet }
         focusTimer.isQuiet = { [quiet] in quiet.isQuiet }
         notch.start()

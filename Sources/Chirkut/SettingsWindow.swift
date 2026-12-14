@@ -680,6 +680,14 @@ private struct AboutPage: View {
         SKPage(title: "About", subtitle: "Chirkut \(version)\(build.map { ", build \($0)" } ?? "").",
                pill: SKPill(text: "Local & private", kind: .lock),
                tip: "Problem reports hold no names, files, songs, messages or keys.") {
+            if ChirkutUpdater.shared.isConfigured {
+                SKCard(title: "Updates") {
+                    SKLine(label: "Check for updates", info: "Chirkut updates are signed. Chirkut checks the signature and the download before it installs anything.") {
+                        Button("Check now") { ChirkutUpdater.shared.checkForUpdates() }
+                            .buttonStyle(.skOutline).accessibilityIdentifier("about-check-updates")
+                    }
+                }
+            }
             SKCard(title: "Help") {
                 SKLine(label: "Copy a problem report", info: "Your Mac's model, screen sizes and Chirkut's settings. Send it with a screenshot to the person who shared Chirkut with you.") {
                     Button(app.diagnostics.label) { app.diagnostics.copy(app) }.buttonStyle(.skOutline).accessibilityIdentifier("about-copy-report")
