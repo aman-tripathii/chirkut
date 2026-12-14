@@ -54,7 +54,12 @@ echo "==> Assembling $APP"
 rm -rf "$DIST"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Chirkut" "$BIN/chirkut-hook" "$BIN/chirkut-cli" "$BIN/chirkut-browser-host" "$APP/Contents/MacOS/"
+# The Sparkle feed and public key default to their placeholders when unset, which keeps the updater
+# dormant (Updater.swift). Set both only for a real release. | is the delimiter: the URL and the
+# base64 key hold slashes but never a pipe.
 sed -e "s/__BUNDLE_ID__/$BUNDLE_ID/" -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" \
+    -e "s|__APPCAST_URL__|${CHIRKUT_APPCAST_URL:-__APPCAST_URL__}|" \
+    -e "s|__SPARKLE_ED_KEY__|${CHIRKUT_SPARKLE_ED_KEY:-__SPARKLE_ED_KEY__}|" \
     packaging/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$APP/Contents/PkgInfo"
@@ -95,6 +100,12 @@ cp design/fonts/*.ttf design/fonts/OFL.txt "$APP/Contents/Resources/Fonts/"
 cp design/logos/*.svg "$APP/Contents/Resources/Logos/"
 cp design/icons/*.svg "$APP/Contents/Resources/Icons/"
 
+echo "==> Auto-updater (Sparkle, MIT)"
+SPARKLE_FW=$(find .build/artifacts -path "*Sparkle.xcframework/macos-arm64*/Sparkle.framework" | head -1)
+[ -n "$SPARKLE_FW" ] || { echo "error: Sparkle.framework not found (swift build did not resolve it)" >&2; exit 1; }
+mkdir -p "$APP/Contents/Frameworks"
+cp -R "$SPARKLE_FW" "$APP/Contents/Frameworks/"
+
 echo "==> Icon"
 swift scripts/make-icon.swift "$DIST/AppIcon.iconset"
 iconutil -c icns "$DIST/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
@@ -122,6 +133,18 @@ done
 for helper in chirkut-hook chirkut-cli chirkut-browser-host; do
     codesign --force --options runtime $TIMESTAMP --sign "$IDENTITY" "$APP/Contents/MacOS/$helper"
 done
+# Sparkle, signed inside out so the app's seal covers it. A non-sandboxed app does not use the XPC
+# services, but they are signed anyway so the bundle validates. Hardened runtime where there is a
+# team (Developer ID); ad-hoc and self-signed builds have none, as with the engine above.
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+SPARKLE_RUNTIME="--options runtime"
+[ "$IDENTITY" = "-" ] || [ "$IDENTITY" = "$LOCAL_IDENTITY" ] && SPARKLE_RUNTIME=""
+codesign --force $SPARKLE_RUNTIME $TIMESTAMP --sign "$IDENTITY" "$SPARKLE/Versions/B/XPCServices/Downloader.xpc"
+codesign --force $SPARKLE_RUNTIME $TIMESTAMP --sign "$IDENTITY" "$SPARKLE/Versions/B/XPCServices/Installer.xpc"
+codesign --force $SPARKLE_RUNTIME $TIMESTAMP --sign "$IDENTITY" "$SPARKLE/Versions/B/Autoupdate"
+codesign --force $SPARKLE_RUNTIME $TIMESTAMP --sign "$IDENTITY" "$SPARKLE/Versions/B/Updater.app"
+codesign --force $SPARKLE_RUNTIME $TIMESTAMP --sign "$IDENTITY" "$SPARKLE"
+
 # The second ear's libraries load into the app. With a Developer ID they share its team and load as
 # they are; ad-hoc and self-signed builds have no team, so only those may load libraries they signed.
 ENTITLEMENTS=packaging/Chirkut.entitlements

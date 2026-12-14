@@ -65,8 +65,28 @@ no Apple team.
 - [ ] LFM model licence, Gemini terms (character art was made with it), Open-Meteo commercial plan.
 - [ ] A licence file for Chirkut itself.
 
+## Auto-updates (Sparkle, wired but dormant)
+
+Sparkle is embedded and signed (`scripts/package.sh`), the app starts its schedule and shows a
+Check for updates button (`Sources/Chirkut/Updater.swift`), but every build so far ships the
+Info.plist placeholders `__APPCAST_URL__` and `__SPARKLE_ED_KEY__`, which `ChirkutUpdater.usable`
+reads as "not set", so nothing runs. To turn it on for a real release:
+
+- [ ] **Generate the signing key once.** Run `.build/artifacts/sparkle/Sparkle/bin/generate_keys`.
+  It stores the private key in the login Keychain (never in the repo) and prints the public key.
+  Keep a backup of the private key somewhere safe: losing it means no Mac can ever update again.
+- [ ] **Decide the host.** The appcast XML and the DMGs need an https home (the early-access site, an
+  S3/R2 bucket, or GitHub Releases). The feed URL is what goes in `CHIRKUT_APPCAST_URL`.
+- [ ] **Build with both set:** `CHIRKUT_APPCAST_URL=https://…/appcast.xml CHIRKUT_SPARKLE_ED_KEY=<public key> CHIRKUT_SIGN_IDENTITY="Developer ID Application: …" CHIRKUT_NOTARY_PROFILE=… scripts/package.sh`.
+  The Developer ID is required: Sparkle refuses to install an update whose code signature does not
+  match the running app.
+- [ ] **Publish each release.** Run `.build/artifacts/sparkle/Sparkle/bin/generate_appcast <dir of DMGs>`
+  to sign the archives and write `appcast.xml`, then upload the DMGs and the appcast to the host.
+- [ ] Confirm `SUFeedURL` and `SUPublicEDKey` in the built `Contents/Info.plist` hold real values,
+  not the `__…__` placeholders, and that About shows the Check for updates button.
+
 ## Distribution
 
-- [ ] Early-access website with codes (no public DMG host, no in-app updates for now).
+- [ ] Early-access website with codes (host the Sparkle appcast and DMGs here; see Auto-updates above).
 - [ ] Remove or hide development switches in release builds if wanted: `CHIRKUT_TALK_LOG`, `CHIRKUT_DEV_TALK`,
   `CHIRKUT_OPEN_TAB`, `CHIRKUT_EAR_LIBS`. They are harmless (environment only) but should be listed for review.

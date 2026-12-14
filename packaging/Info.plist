@@ -50,6 +50,17 @@
     <string>Chirkut shows your upcoming events and meeting links in the notch. It only reads your calendar and never changes it.</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 Aman Tripathi</string>
+    <!-- Sparkle auto-updates. Both values are placeholders in dev and ad-hoc builds, which keeps
+         the updater dormant (Updater.swift). scripts/package.sh fills them from CHIRKUT_APPCAST_URL
+         and CHIRKUT_SPARKLE_ED_KEY at release time; see docs/DEVELOPER-ID.md. -->
+    <key>SUFeedURL</key>
+    <string>__APPCAST_URL__</string>
+    <key>SUPublicEDKey</key>
+    <string>__SPARKLE_ED_KEY__</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+    <key>SUScheduledCheckInterval</key>
+    <integer>86400</integer>
     <!-- Plain HTTP to this Mac only: the on-device model server (llama-server on 127.0.0.1).
          Everything else keeps App Transport Security's HTTPS rule (Max 8e884b9 hit this). -->
     <key>NSAppTransportSecurity</key>
