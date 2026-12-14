@@ -49,6 +49,10 @@ no Apple team.
   with a pinned sha256 and a Download button with progress, like the voice packs.
 - [ ] **CAM++ voice print model** (28 MB), sha256 `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b`,
   same treatment.
+- [ ] **IndicConformer 600M** (the Hindi recogniser, 0.9 GB after conversion) cannot be a plain Download yet: the
+  weights are MIT but gated on Hugging Face (accept terms, log in). Today `scripts/make-indic-ear.py` converts the
+  user's own download into `Ear/indic-conformer-hi`. Before hosting the converted file ourselves, read the gate's
+  terms; if they allow it, host it with a pinned sha256 like the others.
 - [ ] Settings shows these features only once the download is there (it already hides them when the files are missing).
 - [ ] Then put the second ear back into the DMG: since 2026-12-10 `package.sh` leaves `Frameworks/Ear` and
   `EarLicences` out of the shared copy (they did nothing on a friend's Mac). `dist/Chirkut.app` still has them.
@@ -59,6 +63,8 @@ no Apple team.
   the app (transcribe.cpp's are in `Contents/Resources/EarLicences`; sherpa-onnx's are not yet).
 - [ ] CAM++ voice model: training data undisclosed, may include VoxCeleb (CC BY-SA). Legal read on whether
   share-alike reaches trained weights.
+- [ ] IndicConformer (AI4Bharat, MIT): ship its licence notice with the converted model, and keep the Apache-2.0
+  notice for the vendored `Sources/CEar/vendor/sherpa-onnx-c-api.h`.
 - [ ] "Bhidu": trademark check (Jackie Shroff, classes 25 and 41, May 2024 order).
 - [ ] espeak-ng (GPL-3.0) under the Mithi voices: have the arrangement checked or replace it.
 - [ ] Supertonic voices (OpenRAIL-M): pass its use restrictions on to users (Settings does at Download).
