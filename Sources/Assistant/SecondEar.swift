@@ -18,6 +18,33 @@ public final class SecondEar: @unchecked Sendable {
     }
     public static let recogniserFile = "Qwen3-ASR-0.6B-Q4_K_M.gguf"
     public static let voicePrintFile = "campplus_sv_zh_en_16k-common_advanced.onnx"
+    /// IndicConformer 600M (AI4Bharat, MIT) for Hindi, made from the user's own download by
+    /// scripts/make-indic-ear.py: a 0.9 GB model and its tokens, in this folder.
+    public static let indicFolder = "indic-conformer-hi"
+
+    /// Which recogniser listens again. Measured 2026-12-14 on 25 FLEURS Hindi and 25 MUCS Hinglish
+    /// clips: IndicConformer got 10.7% of Hindi words wrong where Qwen3-ASR (full precision) got
+    /// 18.2%, did better on Hinglish too, and took about a tenth of the time. But it writes
+    /// everything in Hindi letters and takes no hint for the name, so Qwen3-ASR stays the default
+    /// until IndicConformer is chosen.
+    public enum Recogniser: String, CaseIterable, Sendable {
+        case qwen, indic
+        public var name: String { self == .qwen ? "Qwen3-ASR" : "IndicConformer" }
+        var files: [String] {
+            self == .qwen ? [SecondEar.recogniserFile] : ["\(SecondEar.indicFolder)/model.int8.onnx", "\(SecondEar.indicFolder)/tokens.txt"]
+        }
+        var isInstalled: Bool { files.allSatisfy { FileManager.default.fileExists(atPath: SecondEar.folder.appendingPathComponent($0).path) } }
+    }
+    public static let recogniserKey = "voice.recogniser"
+    /// The chosen recogniser when it is installed, else the first installed one (Qwen3-ASR first).
+    public static func choose(_ chosen: Recogniser?, installed: [Recogniser]) -> Recogniser? {
+        if let chosen, installed.contains(chosen) { return chosen }
+        return Recogniser.allCases.first(where: installed.contains)
+    }
+    public static var installedRecognisers: [Recogniser] { libraries == nil ? [] : Recogniser.allCases.filter(\.isInstalled) }
+    public static var recogniser: Recogniser? {
+        choose(UserDefaults.standard.string(forKey: recogniserKey).flatMap(Recogniser.init(rawValue:)), installed: installedRecognisers)
+    }
 
     /// The libraries, in the app (Contents/Frameworks/Ear), or CHIRKUT_EAR_LIBS in development.
     static var libraries: URL? {
@@ -26,12 +53,14 @@ public final class SecondEar: @unchecked Sendable {
         return FileManager.default.fileExists(atPath: frameworks.path) ? frameworks : nil
     }
 
-    public static var hasRecogniser: Bool { libraries != nil && FileManager.default.fileExists(atPath: folder.appendingPathComponent(recogniserFile).path) }
+    public static var hasRecogniser: Bool { recogniser != nil }
     public static var hasVoicePrint: Bool { libraries != nil && FileManager.default.fileExists(atPath: folder.appendingPathComponent(voicePrintFile).path) }
 
     /// One call at a time: neither engine computes two things at once.
     private let queue = DispatchQueue(label: "app.chirkut.second-ear", qos: .userInitiated)
-    private var recogniserLoaded = false, printLoaded = false
+    /// The recogniser in memory, if any: only one at a time, each holds several hundred MB.
+    private var loaded: Recogniser?
+    private var printLoaded = false
     /// Why an engine would not load, for the log and Settings; nil once it works.
     public private(set) var problem: String?
     private var idle: DispatchWorkItem?
@@ -39,12 +68,13 @@ public final class SecondEar: @unchecked Sendable {
     static let idleSeconds = 300.0
 
     /// What was said, in the recogniser's own script (Devanagari for Hindi); nil when it is not
-    /// installed or fails.
-    public func transcribe(_ samples: [Float], words: [String] = ["Chirkut"]) async -> String? {
-        guard Self.hasRecogniser, samples.count > 8000, let libraries = Self.libraries else { return nil }
+    /// installed or fails. `using` names a recogniser instead of the chosen one (tests).
+    public func transcribe(_ samples: [Float], words: [String] = ["Chirkut"], using: Recogniser? = nil) async -> String? {
+        guard let wanted = using ?? Self.recogniser, Self.installedRecognisers.contains(wanted),
+              samples.count > 8000, let libraries = Self.libraries else { return nil }
         return await withCheckedContinuation { done in
             queue.async {
-                done.resume(returning: self.run(samples, words: words, libraries: libraries))
+                done.resume(returning: self.run(samples, words: words, wanted: wanted, libraries: libraries))
             }
         }
     }
@@ -65,17 +95,32 @@ public final class SecondEar: @unchecked Sendable {
         return !letters.isEmpty && letters.allSatisfy { $0.isASCII || (0x00C0...0x024F).contains($0.value) || (0x0900...0x097F).contains($0.value) }
     }
 
-    private func run(_ samples: [Float], words: [String], libraries: URL) -> String? {
+    private func run(_ samples: [Float], words: [String], wanted: Recogniser, libraries: URL) -> String? {
         idle?.cancel()
-        if !recogniserLoaded {
+        if loaded != wanted {
+            unloadRecogniser()
             var error = [CChar](repeating: 0, count: 512)
-            let lib = libraries.appendingPathComponent("transcribe").path, model = Self.folder.appendingPathComponent(Self.recogniserFile).path
-            guard ear_asr_load(lib, model, &error, Int32(error.count)) == 0 else { problem = String(cString: error); return nil }
-            recogniserLoaded = true
+            let status: Int32
+            switch wanted {
+            case .qwen:
+                status = ear_asr_load(libraries.appendingPathComponent("transcribe").path, Self.folder.appendingPathComponent(Self.recogniserFile).path, &error, Int32(error.count))
+            case .indic:
+                let dir = Self.folder.appendingPathComponent(Self.indicFolder)
+                status = ear_ctc_load(libraries.appendingPathComponent("sherpa").path, dir.appendingPathComponent("model.int8.onnx").path, dir.appendingPathComponent("tokens.txt").path, &error, Int32(error.count))
+            }
+            guard status == 0 else { problem = "\(wanted.name): " + String(cString: error); return nil }
+            loaded = wanted
             problem = nil
         }
         defer { scheduleUnload() }
         var out = [CChar](repeating: 0, count: 4096)
+        if wanted == .indic {
+            // One pass: it writes Hindi letters only and takes no hint for the name.
+            let written = samples.withUnsafeBufferPointer { ear_ctc_run($0.baseAddress, Int32($0.count), &out, Int32(out.count)) }
+            guard written >= 0 else { return nil }
+            let text = String(cString: out).trimmingCharacters(in: .whitespacesAndNewlines)
+            return Self.isUsable(text) ? text : nil
+        }
         let pointers = words.map { strdup($0) }
         defer { pointers.forEach { free($0) } }
         // No language first: with a Hindi hint, English came out in Hindi letters. The hint only
@@ -93,12 +138,18 @@ public final class SecondEar: @unchecked Sendable {
         return nil
     }
 
-    private func scheduleUnload() {
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, self.recogniserLoaded else { return }
-            ear_asr_unload()
-            self.recogniserLoaded = false
+    /// On the queue.
+    private func unloadRecogniser() {
+        switch loaded {
+        case .qwen: ear_asr_unload()
+        case .indic: ear_ctc_unload()
+        case nil: break
         }
+        loaded = nil
+    }
+
+    private func scheduleUnload() {
+        let work = DispatchWorkItem { [weak self] in self?.unloadRecogniser() }
         idle = work
         queue.asyncAfter(deadline: .now() + Self.idleSeconds, execute: work)
     }
@@ -111,7 +162,7 @@ public final class SecondEar: @unchecked Sendable {
     public func shutdown() {
         queue.sync {
             idle?.cancel()
-            if recogniserLoaded { ear_asr_unload(); recogniserLoaded = false }
+            unloadRecogniser()
             if printLoaded { ear_print_unload(); printLoaded = false }
         }
     }

@@ -267,6 +267,7 @@ struct ListeningPage: View {
     let app: AppDelegate
     @AppStorage(DuplexAudio.dimKey) private var dimOthers = "mid"
     @AppStorage(HeyChirkut.siriKey) private var siri = false
+    @AppStorage(SecondEar.recogniserKey) private var recogniserChoice = ""
     private var hey: HeyChirkut { app.heyChirkut }
     private var voice: VoiceSettings { app.voiceSettings }
 
@@ -304,10 +305,20 @@ struct ListeningPage: View {
             if SecondEar.hasRecogniser || SecondEar.hasVoicePrint {
                 SKCard(title: "Hearing") {
                     if SecondEar.hasRecogniser {
-                        SKLine(label: "Hear Hinglish and its name better", info: "A second recogniser on this Mac (Qwen3-ASR) listens to each sentence again. It writes \u{201C}Chirkut\u{201D} where dictation writes \u{201C}Chiku\u{201D}. Adds about a quarter of a second.") {
+                        SKLine(label: "Hear Hinglish and its name better", info: "A second recogniser on this Mac listens to each sentence again. It writes \u{201C}Chirkut\u{201D} where dictation writes \u{201C}Chiku\u{201D}. Adds about a quarter of a second.") {
                             SKSwitch(isOn: Binding(
                                 get: { UserDefaults.standard.object(forKey: HeyChirkut.hearsBetterKey) as? Bool ?? true },
                                 set: { UserDefaults.standard.set($0, forKey: HeyChirkut.hearsBetterKey) }), id: "settings-hey-hears-better")
+                        }
+                    }
+                    let installed = SecondEar.installedRecognisers
+                    if installed.count > 1 {
+                        SKLine(label: "Recogniser", info: "Qwen3-ASR keeps English in English letters and listens for the name. IndicConformer gets about half as many Hindi words wrong and is faster, but writes everything in Hindi letters, so Chirkut keeps dictation\u{2019}s words when you speak English.") {
+                            SKSegmented(selection: Binding(
+                                get: { SecondEar.choose(SecondEar.Recogniser(rawValue: recogniserChoice), installed: installed)?.rawValue ?? "" },
+                                set: { recogniserChoice = $0 }),
+                                options: installed.map { ($0.rawValue, $0.name) })
+                                .accessibilityIdentifier("settings-hey-recogniser")
                         }
                     }
                     if SecondEar.hasVoicePrint {

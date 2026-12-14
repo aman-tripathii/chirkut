@@ -35,6 +35,22 @@ struct VoiceProfileTests {
     ])
     func dictationKept(dictation: String, second: String, kept: Bool) { #expect(SecondEar.prefersDictation(dictation, over: second) == kept) }
 
+    @Test("The chosen recogniser is used when installed; otherwise Qwen3-ASR first, then IndicConformer")
+    func recogniserChoice() {
+        #expect(SecondEar.choose(nil, installed: [.qwen, .indic]) == .qwen)
+        #expect(SecondEar.choose(.indic, installed: [.qwen, .indic]) == .indic)
+        #expect(SecondEar.choose(.indic, installed: [.qwen]) == .qwen)
+        #expect(SecondEar.choose(.qwen, installed: [.indic]) == .indic)
+        #expect(SecondEar.choose(.qwen, installed: []) == nil)
+    }
+
+    /// IndicConformer has no English and writes everything in Hindi letters: for an English
+    /// sentence the existing guard must keep dictation's words.
+    @Test("English in IndicConformer's Hindi letters keeps dictation's words")
+    func indicEnglishKept() {
+        #expect(SecondEar.prefersDictation("also I think you have heard of it", over: "ऑलसो आई थिंक यू हैव हर्ड ऑफ इट"))
+    }
+
     @Test("Loudness does not change a print")
     func scale() {
         let profile = VoiceProfile(prints: [[3, 4]])
@@ -79,5 +95,39 @@ struct SecondEarEngineTests {
         SecondEar.shared.shutdown()
         Swift.print("same:", profile.score(same), "other:", profile.score(other))
         #expect(profile.score(same) > profile.score(other) + 0.2)
+    }
+}
+
+/// Development: CHIRKUT_EAR_LIBS set and IndicConformer installed (scripts/make-indic-ear.py)
+/// checks it through the bundled sherpa-onnx on computer voices.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["CHIRKUT_EAR_LIBS"] != nil
+                && SecondEar.installedRecognisers.contains(.indic)), .serialized) @MainActor
+struct IndicConformerEngineTests {
+    private func say(_ line: String, _ voice: String) async throws -> [Float] {
+        let pack = VoicePack.supertonic
+        let sound = try await pack.engine.speech(line, voice: voice)
+        let step = pack.rate / 16000
+        return stride(from: 0.0, to: Double(sound.count), by: step).map { sound[Int($0)] }
+    }
+
+    @Test func recognisesHinglishInHindiLetters() async throws {
+        let audio = try await say("Hey Chirkoot, aaj Mumbai mein weather kaisa hai?", "M2")
+        _ = await SecondEar.shared.transcribe(audio, using: .indic)   // load once, off the clock
+        let started = Date()
+        let text = await SecondEar.shared.transcribe(audio, using: .indic)
+        SecondEar.shared.shutdown()
+        Swift.print("indic heard:", text ?? "nil", String(format: "(%.2f s for %.1f s of speech)", Date().timeIntervalSince(started), Double(audio.count) / 16000))
+        let heard = try #require(text)
+        #expect(heard.unicodeScalars.contains { (0x0900...0x097F).contains($0.value) })
+        #expect(heard.contains("मुंबई") || heard.contains("मुम्बई"))
+    }
+
+    @Test func englishGoesBackToDictation() async throws {
+        let line = "Also, I think you have heard of the popular line, winter is coming."
+        let audio = try await say(line, "M2")
+        let text = try #require(await SecondEar.shared.transcribe(audio, using: .indic))
+        SecondEar.shared.shutdown()
+        Swift.print("indic english:", text)
+        #expect(SecondEar.prefersDictation(line, over: text))
     }
 }
