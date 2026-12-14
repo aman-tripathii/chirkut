@@ -126,19 +126,22 @@ extension CreatureAct {
                 }
             }
         case .music:
-            // Eyes shut, head going with the song, notes over it (the owner found headphones did not suit him).
+            // Eyes shut in bliss, head going with the song, notes over it (the owner found headphones did not suit him).
             let base = Self.crossed.with([.leftX: 36, .leftY: -98, .rightX: 36, .rightY: -98])
             return [Beat(pose: [.hip: 118, .lookY: -0.8], seconds: 0.3)] + (0..<Int(pause(14...24))).map { i in
                 let side: CGFloat = i % 2 == 0 ? 1 : -1, peek = dice.chance(0.08)
-                return Beat(pose: base.with([.upper: peek ? 0.3 : 0.88, .lower: peek ? 0 : 0.25, .roll: 7 * side, .nod: i % 2 == 0 ? 5 : -1, .lean: 1.5 * side]),
-                            seconds: pause(0.42...0.5), mouth: .smile, mark: .notes)
+                // Closed happy arcs, not a lowered lid: a lid over open eyes read as a glare.
+                return Beat(pose: base.with([.roll: 7 * side, .nod: i % 2 == 0 ? 5 : -1, .lean: 1.5 * side]),
+                            seconds: pause(0.42...0.5), mouth: .smile, eyes: peek ? .open : .happy, mark: .notes)
             }
         case .lounge:
-            // Sunk into the bean bag, doing nothing at all: slow breaths, a look round, eyes half shut.
+            // Sunk into the bean bag, doing nothing at all: slow breaths, a look round, eyes shut now and then.
             let sunk = Self.inBag.with([.leftX: 96, .leftY: -96, .rightX: 96, .rightY: -96, .roll: -5])
             return [Beat(pose: [.hip: 118, .lookY: -0.8], seconds: 0.3, beanbag: true)] + (0..<Int(pause(5...9))).map { _ in
-                Beat(pose: sunk.with([.upper: dice.chance(0.5) ? 0.55 : 0.15, .lookX: pause(-0.7...0.7), .lookY: pause(-0.1...0.5), .roll: -pause(2...8), .squash: pause(0...0.03)]),
-                     seconds: pause(1.4...3), beanbag: true, watches: true)
+                // Content shut-eyed arcs some of the time; a half-lowered lid read as annoyed.
+                let content = dice.chance(0.4)
+                return Beat(pose: sunk.with([.upper: content ? 0 : 0.1, .lookX: pause(-0.7...0.7), .lookY: pause(-0.1...0.5), .roll: -pause(2...8), .squash: pause(0...0.03)]),
+                            seconds: pause(1.4...3), eyes: content ? .happy : .open, beanbag: true, watches: true)
             }
         case .coffee:
             let hold = Self.crossed.with([.leftX: -6, .leftY: -52, .rightX: -6, .rightY: -52])
