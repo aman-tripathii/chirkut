@@ -77,11 +77,12 @@ reads as "not set", so nothing runs. To turn it on for a real release:
   Keep a backup of the private key somewhere safe: losing it means no Mac can ever update again.
 - [ ] **Decide the host.** The appcast XML and the DMGs need an https home (the early-access site, an
   S3/R2 bucket, or GitHub Releases). The feed URL is what goes in `CHIRKUT_APPCAST_URL`.
-- [ ] **Build with both set:** `CHIRKUT_APPCAST_URL=https://…/appcast.xml CHIRKUT_SPARKLE_ED_KEY=<public key> CHIRKUT_SIGN_IDENTITY="Developer ID Application: …" CHIRKUT_NOTARY_PROFILE=… scripts/package.sh`.
-  The Developer ID is required: Sparkle refuses to install an update whose code signature does not
-  match the running app.
-- [ ] **Publish each release.** Run `.build/artifacts/sparkle/Sparkle/bin/generate_appcast <dir of DMGs>`
-  to sign the archives and write `appcast.xml`, then upload the DMGs and the appcast to the host.
+- [ ] **Build and publish in one step.** `scripts/release.sh` wraps it: set `CHIRKUT_APPCAST_URL`,
+  `CHIRKUT_SPARKLE_ED_KEY` (the public key), `CHIRKUT_SIGN_IDENTITY` (a Developer ID, required
+  because Sparkle refuses an update whose signature does not match the running app), and optionally
+  `CHIRKUT_NOTARY_PROFILE`. It builds the signed DMG, copies it into the releases directory, and runs
+  `generate_appcast` there to sign every DMG and write `appcast.xml`. Then upload the DMGs and the
+  appcast to the host.
 - [ ] Confirm `SUFeedURL` and `SUPublicEDKey` in the built `Contents/Info.plist` hold real values,
   not the `__…__` placeholders, and that About shows the Check for updates button.
 
