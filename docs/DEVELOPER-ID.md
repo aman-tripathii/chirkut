@@ -75,13 +75,14 @@ reads as "not set", so nothing runs. To turn it on for a real release:
 - [ ] **Generate the signing key once.** Run `.build/artifacts/sparkle/Sparkle/bin/generate_keys`.
   It stores the private key in the login Keychain (never in the repo) and prints the public key.
   Keep a backup of the private key somewhere safe: losing it means no Mac can ever update again.
-- [x] **Host: Cloudflare R2** (decided 2026-12-14). Create a bucket, turn on public access (an
-  `https://pub-<hash>.r2.dev` URL, or a custom domain), and host `appcast.xml` and the DMGs there.
-  `CHIRKUT_APPCAST_URL` is `<public base>/appcast.xml`; the DMGs sit beside it. The feed is public to
-  anyone with the URL, but the DMGs can move behind the early-access gate later by splitting
-  `CHIRKUT_DOWNLOAD_PREFIX` off to a gated path. Upload with wrangler
-  (`wrangler r2 object put <bucket>/appcast.xml --file …`) or any S3 client pointed at the R2
-  endpoint. The signing key (above) is already generated.
+- [x] **Host: Cloudflare R2** (set up 2026-12-14). Bucket `chirkut-updates`, public access on.
+  Feed URL `https://pub-6789b41960544c7eb85802daba63ca87.r2.dev/appcast.xml` is `CHIRKUT_APPCAST_URL`;
+  the DMGs sit beside it. The bucket is empty until the first Developer ID release. The feed is public
+  to anyone with the URL; the DMGs can move behind the early-access gate later by pointing
+  `CHIRKUT_DOWNLOAD_PREFIX` at a gated path. Upload with wrangler, which needs `--remote` or it writes
+  to the local simulator: `wrangler r2 object put chirkut-updates/appcast.xml --file … --remote`. The
+  signing key (above) is already generated. R2 free tier (10 GB, 1M Class A, 10M Class B per month)
+  covers this at $0.
 - [ ] **Build and publish in one step.** `scripts/release.sh` wraps it: set `CHIRKUT_APPCAST_URL`,
   `CHIRKUT_SPARKLE_ED_KEY` (the public key), `CHIRKUT_SIGN_IDENTITY` (a Developer ID, required
   because Sparkle refuses an update whose signature does not match the running app), and optionally
