@@ -467,6 +467,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             pointerCheck = PointerCheckRun()
             pointerCheck?.start(reportPath: path)
         }
+        // Development: CHIRKUT_TYPE_CHECK=<report path> checks typing into a field that refuses Accessibility (TypeCheckRun).
+        if let path = ProcessInfo.processInfo.environment["CHIRKUT_TYPE_CHECK"] {
+            typeCheck = TypeCheckRun()
+            typeCheck?.start(reportPath: path)
+        }
         // Development: CHIRKUT_REHEARSE=<report path> clicks Suite Desk's canvas with tagged events and times it (ClickRehearsal).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_REHEARSE"] {
             clickRehearsal = ClickRehearsal()
@@ -707,6 +712,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var streamBench: StreamBench?
     private var yieldBench: YieldBench?
     private var pointerCheck: PointerCheckRun?
+    private var typeCheck: TypeCheckRun?
 
     // MARK: Voice (push-to-talk)
 

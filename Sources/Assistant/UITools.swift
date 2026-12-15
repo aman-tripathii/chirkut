@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 import Foundation
 
 // Accessibility actions (docs/ASSISTANT-PLAN.md step D), after vercel-labs/agent-desktop's model
@@ -427,7 +428,8 @@ final class UITypeTool: AgentTool {
                         effect: .action)
     let store: UISnapshotStore
     let log: AssistantUndoLog
-    init(store: UISnapshotStore, log: AssistantUndoLog) { self.store = store; self.log = log }
+    let poster: InputPoster
+    init(store: UISnapshotStore, log: AssistantUndoLog, poster: InputPoster = ArbitratedPoster()) { self.store = store; self.log = log; self.poster = poster }
 
     func precheck(_ arguments: [String: Any]) -> String? {
         switch store.entry(arguments["ref"] as? String) {
@@ -456,16 +458,33 @@ final class UITypeTool: AgentTool {
         guard UIRoles.textRoles.contains(role) else { throw ToolFailure("That is not a text field.") }
 
         let before = AX.string(element, kAXValueAttribute)
+        let result: AXError
         if replace {
-            let result = AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, text as CFString)
-            guard result == .success else { throw AX.failure(result, doing: "type into it") }
+            result = AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, text as CFString)
         } else {
             AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-            let result = AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString)
-            guard result == .success else { throw AX.failure(result, doing: "type into it (try replace=true)") }
+            result = AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString)
         }
-        let after = AX.string(element, kAXValueAttribute)
-        let landed = after.map { replace ? $0 == text : $0.contains(text) } ?? false
+        func confirmed() -> Bool { AX.string(element, kAXValueAttribute).map { replace ? $0 == text : $0.contains(text) } ?? false }
+        var landed = result == .success && confirmed()
+        var how = "set through Accessibility"
+        // Web views and custom fields refuse the value or ignore it: then real typing, tagged as Chirkut's.
+        if !landed, result != .invalidUIElement, result != .cannotComplete {
+            AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            if replace { try poster.post(.key(CGKeyCode(kVK_ANSI_A), flags: .maskCommand), to: .process(snapshot.pid)) }
+            how = try await Typing.type(text, into: snapshot.pid, poster: poster)
+            try await Task.sleep(for: .milliseconds(150))
+            landed = confirmed()
+            // An app without a working ⌘V (no Edit menu, a field that ignores paste): the slow way, as keys.
+            if !landed, how == "pasted" {
+                try poster.post(.text(text), to: .process(snapshot.pid))
+                try await Task.sleep(for: .milliseconds(300))
+                how = "typed as keys after the paste did not land"
+                landed = confirmed()
+            }
+        } else if result != .success {
+            throw AX.failure(result, doing: "type into it")
+        }
 
         if let before {
             log.record("typed into \(store.describe(ref))") { [store] in
@@ -477,7 +496,7 @@ final class UITypeTool: AgentTool {
             log.record("typed into \(store.describe(ref))", undo: nil)
         }
         let label = entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}"
-        return "Typed \(text.count) characters into the \(entry.kind)\(label) in \(snapshot.appName)"
+        return "Typed \(text.count) characters into the \(entry.kind)\(label) in \(snapshot.appName) (\(how))"
             + (landed ? "." : "; the field did not confirm the text, check with a new ui_snapshot.")
     }
 }
