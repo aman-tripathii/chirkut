@@ -449,6 +449,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             eyesBench = EyesBench()
             eyesBench?.start(reportPath: path)
         }
+        // Development: CHIRKUT_STREAM_BENCH=<report path> measures the live screen stream (StreamBench).
+        if let path = ProcessInfo.processInfo.environment["CHIRKUT_STREAM_BENCH"] {
+            streamBench = StreamBench()
+            streamBench?.start(reportPath: path)
+        }
         // Development: CHIRKUT_REHEARSE=<report path> clicks Suite Desk's canvas with tagged events and times it (ClickRehearsal).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_REHEARSE"] {
             clickRehearsal = ClickRehearsal()
@@ -686,6 +691,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var taskSuite: TaskSuiteRunner?
     private var clickRehearsal: ClickRehearsal?
     private var eyesBench: EyesBench?
+    private var streamBench: StreamBench?
 
     // MARK: Voice (push-to-talk)
 

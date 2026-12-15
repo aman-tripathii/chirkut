@@ -31,3 +31,33 @@ struct ScreenFeedTests {
         #expect(Date().timeIntervalSince(began) < 1)
     }
 }
+
+@Suite("Has the screen settled")
+struct SettleDetectorTests {
+    @Test("Settled after the quiet time with no real change; small changes are noise")
+    func settles() {
+        var detector = SettleDetector(quiet: 0.3, noise: 3)
+        #expect(detector.isSettled(at: 0))
+        detector.feed(at: 1.0, changedCells: 40)
+        #expect(!detector.isSettled(at: 1.2) && detector.isSettled(at: 1.3))
+        detector.feed(at: 1.4, changedCells: 3)   // a caret's worth: noise
+        #expect(detector.isSettled(at: 1.4))
+        detector.feed(at: 1.5, changedCells: 4)   // a checkbox's worth: a change
+        #expect(!detector.isSettled(at: 1.6))
+    }
+
+    @Test("Changed cells are counted once, inside the watched area only, without Chirkut's windows or slivers")
+    func change() {
+        let area = CGRect(x: 0, y: 0, width: 80, height: 80)   // 10 x 10 cells
+        #expect(SettleDetector.change(of: [CGRect(x: 0, y: 0, width: 16, height: 16), CGRect(x: 8, y: 8, width: 16, height: 16)], in: area).cells == 7)
+        #expect(SettleDetector.change(of: [CGRect(x: 200, y: 200, width: 50, height: 50)], in: area).cells == 0)
+        // A blinking caret, 5x16 pt across grid lines, is not a change.
+        #expect(SettleDetector.change(of: [CGRect(x: 6, y: 4, width: 5, height: 16)], in: area).cells == 0)
+        // Under Chirkut's own window, edges included: nothing counts, and its cells leave the total.
+        let own = CGRect(x: 0, y: 0, width: 20, height: 20)   // touches 3 x 3 cells
+        let result = SettleDetector.change(of: [CGRect(x: 0, y: 0, width: 24, height: 24)], in: area, ignoring: [own])
+        #expect(result.cells == 0 && abs(result.share) < 1e-9)
+        let full = SettleDetector.change(of: [area], in: area, ignoring: [own])
+        #expect(full.cells == 91 && abs(full.share - 1) < 1e-9)
+    }
+}
