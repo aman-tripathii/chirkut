@@ -428,7 +428,9 @@ final class UIKeysTool: AgentTool {
                                      ToolParameter("app", .string, "An open app's name; leave out for the app the user is in", required: false)],
                         effect: .action)
     let log: AssistantUndoLog
-    init(log: AssistantUndoLog) { self.log = log }
+    /// Tagged as Chirkut's, so the person's own typing can always be told apart.
+    let poster: InputPoster
+    init(log: AssistantUndoLog, poster: InputPoster = TaggedEventPoster()) { self.log = log; self.poster = poster }
 
     func precheck(_ arguments: [String: Any]) -> String? {
         guard let combo = KeyCombo(arguments["keys"] as? String ?? "") else {
@@ -454,15 +456,7 @@ final class UIKeysTool: AgentTool {
             app.activate()
             try await Task.sleep(for: .milliseconds(250))
         }
-        let source = CGEventSource(stateID: .hidSystemState)
-        guard let down = CGEvent(keyboardEventSource: source, virtualKey: combo.keyCode, keyDown: true),
-              let up = CGEvent(keyboardEventSource: source, virtualKey: combo.keyCode, keyDown: false) else {
-            throw ToolFailure("Could not make the key press.")
-        }
-        down.flags = combo.flags
-        up.flags = combo.flags
-        down.postToPid(app.processIdentifier)
-        up.postToPid(app.processIdentifier)
+        try poster.post(.key(combo.keyCode, flags: combo.flags), to: .process(app.processIdentifier))
         log.record("pressed \(combo.symbol) in \(app.localizedName ?? "an app")", undo: nil)
         return "Pressed \(combo.symbol) in \(app.localizedName ?? "the app")."
     }

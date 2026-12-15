@@ -8,13 +8,23 @@ import AppKit
 // checks exactly what happened instead of guessing from the screen.
 //
 //   suite-desk --state <path>     where the state goes (the suite deletes it between runs)
+//   suite-desk --tab Canvas       open on that tab (the click rehearsal starts on the canvas)
+//
+// For the click rehearsal it also writes every mouse click and key press it receives ("events": its own
+// timestamp in system uptime, where it landed in global top-left points, and whether it carried Chirkut's
+// tag) and where the canvas circles are on screen ("targets"), so a click's latency and miss can be measured.
 //
 // Development only: built and wrapped as "Suite Desk.app" by scripts/suite-desk.sh, never shipped.
 
 @MainActor
 final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate {
     let statePath: String?
+    let startTab: String?
     var window: NSWindow!
+    var tabs: NSTabView!
+    var canvas: Canvas?
+    /// The last 100 inputs received, newest last.
+    var events: [[String: Any]] = []
     var lastWritten = ""
 
     // State the suite reads.
@@ -34,11 +44,11 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
     let autoSync = NSButton(checkboxWithTitle: "Auto Sync", target: nil, action: nil)
     let badges = NSButton(checkboxWithTitle: "Show Badges", target: nil, action: nil)
 
-    init(statePath: String?) { self.statePath = statePath }
+    init(statePath: String?, startTab: String?) { self.statePath = statePath; self.startTab = startTab }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
-        let tabs = NSTabView()
+        tabs = NSTabView()
         for (title, view) in [("Mail", mailPane()), ("Files", filesPane()), ("Note", notePane()), ("Sign-up", formPane()),
                               ("Canvas", canvasPane()), ("Amount", amountPane()), ("Settings", settingsPane())] {
             let item = NSTabViewItem(identifier: title)
@@ -50,6 +60,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
         window.title = "Suite Desk"
         window.contentView = tabs
         window.center()
+        if let startTab, let item = tabs.tabViewItems.first(where: { $0.label == startTab }) { tabs.selectTabViewItem(item) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
         save()
@@ -96,6 +107,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
 
     func canvasPane() -> NSView {
         let canvas = Canvas { [weak self] hit in self?.canvasHit = hit; self?.save() }
+        self.canvas = canvas
         canvas.heightAnchor.constraint(equalToConstant: 240).isActive = true
         canvas.widthAnchor.constraint(equalToConstant: 560).isActive = true
         return stack([canvas])
@@ -153,12 +165,37 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
     @objc func saveAmount() { amount = amountField.stringValue; save() }
     @objc func archiveAll() { archived = true; save() }
 
+    // MARK: Input log
+
+    /// Called by DeskApplication for every event, before it is handled.
+    func received(_ event: NSEvent) {
+        let kinds: [NSEvent.EventType: String] = [.leftMouseDown: "leftDown", .leftMouseUp: "leftUp", .rightMouseDown: "rightDown", .keyDown: "keyDown"]
+        guard let kind = kinds[event.type], let cg = event.cgEvent else { return }
+        let tag = cg.getIntegerValueField(.eventSourceUserData)
+        var entry: [String: Any] = ["kind": kind, "t": event.timestamp, "x": cg.location.x, "y": cg.location.y, "tag": tag]
+        if event.type == .keyDown { entry["key"] = Int(event.keyCode) }
+        events.append(entry)
+        if events.count > 100 { events.removeFirst(events.count - 100) }
+    }
+
+    /// The canvas circles in global top-left points, the space CGEvent uses; empty while the canvas is not on screen.
+    func targets() -> [String: [Double]] {
+        guard let canvas, canvas.window != nil, let primary = NSScreen.screens.first else { return [:] }
+        var out: [String: [Double]] = [:]
+        for (name, _, rect) in canvas.circles {
+            let onScreen = canvas.window!.convertToScreen(canvas.convert(rect, to: nil))
+            out[name] = [onScreen.minX, primary.frame.maxY - onScreen.maxY, onScreen.width, onScreen.height]
+        }
+        return out
+    }
+
     // MARK: State
 
     func save() {
         let state: [String: Any] = ["drafts": drafts, "files": files, "note": note.string, "signup": signup ?? NSNull(),
                                     "canvasHit": canvasHit ?? NSNull(), "archived": archived, "amount": amount,
-                                    "autoSync": autoSync.state == .on, "showBadges": badges.state == .on]
+                                    "autoSync": autoSync.state == .on, "showBadges": badges.state == .on,
+                                    "events": events, "targets": targets()]
         guard let statePath, let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) else { return }
         let text = String(decoding: data, as: UTF8.self)
         guard text != lastWritten else { return }
@@ -241,9 +278,18 @@ final class Canvas: NSView {
 }
 
 let arguments = CommandLine.arguments
-let statePath = arguments.firstIndex(of: "--state").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
-let app = NSApplication.shared
+func option(_ name: String) -> String? { arguments.firstIndex(of: name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } }
+
+/// Sees every event first, so the input log has the moment the app received it.
+final class DeskApplication: NSApplication {
+    override func sendEvent(_ event: NSEvent) {
+        MainActor.assumeIsolated { (delegate as? Desk)?.received(event) }
+        super.sendEvent(event)
+    }
+}
+
+let app = DeskApplication.shared
 app.setActivationPolicy(.regular)
-let desk = Desk(statePath: statePath)
+let desk = Desk(statePath: option("--state"), startTab: option("--tab"))
 app.delegate = desk
 app.run()
