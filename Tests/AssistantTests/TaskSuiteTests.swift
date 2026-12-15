@@ -128,7 +128,7 @@ struct TaskSuiteTests {
     func deskTasks() {
         #expect(TaskSuite.multiStep.count == 8)
         for task in TaskSuite.multiStep {
-            #expect(task.setup.contains(.openDesk) && task.allowed == ["ui_click", "ui_type", "ui_press_keys", "ui_menu_choose", "click_text"], "\(task.id)")
+            #expect(task.setup.contains(.openDesk) && task.allowed == ["ui_click", "ui_type", "ui_press_keys", "ui_menu_choose", "click_text", "ui_drag", "ui_hover"], "\(task.id)")
         }
         #expect(Set(TaskSuite.standard.map(\.id)).count == TaskSuite.standard.count)
     }

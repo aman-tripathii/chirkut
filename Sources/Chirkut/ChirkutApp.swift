@@ -481,6 +481,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Development: CHIRKUT_STOP_CHECK=<report path> times Escape twice stopping a long answer (StopCheckRun).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_STOP_CHECK"] { StopCheckRun().start(app: self, reportPath: path) }
+        // Development: CHIRKUT_DRAG_CHECK=<report path> runs ui_drag and ui_hover on Suite Desk (DragCheckRun).
+        if let path = ProcessInfo.processInfo.environment["CHIRKUT_DRAG_CHECK"] { dragCheck = DragCheckRun(); dragCheck?.start(reportPath: path) }
         // Development: CHIRKUT_REHEARSE=<report path> clicks Suite Desk's canvas with tagged events and times it (ClickRehearsal).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_REHEARSE"] {
             clickRehearsal = ClickRehearsal()
@@ -723,6 +725,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pointerCheck: PointerCheckRun?
     private var typeCheck: TypeCheckRun?
     private let stopKey = StopKey()
+    private var dragCheck: DragCheckRun?
 
     // MARK: Voice (push-to-talk)
 

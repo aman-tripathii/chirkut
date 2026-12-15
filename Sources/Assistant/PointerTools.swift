@@ -14,11 +14,7 @@ enum Pointer {
     static func click(_ frame: CGRect, pid: pid_t, expected: AXUIElement?, poster: InputPoster) async throws -> CGPoint {
         try InputArbiter.shared.mayPost()
         let point = CGPoint(x: frame.midX, y: frame.midY)
-        if let app = NSRunningApplication(processIdentifier: pid), NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
-            NSApp.yieldActivation(to: app)
-            app.activate()
-            try await Task.sleep(for: .milliseconds(300))
-        }
+        try await bringForward(pid)
         try check(point, pid: pid, expected: expected)
         try poster.post(.click(point), to: .session)
         return point
@@ -34,13 +30,58 @@ enum Pointer {
         if owner == ProcessInfo.processInfo.processIdentifier { throw ToolFailure("Chirkut's own window covers that spot, so it did not click.") }
         guard owner == pid else { throw ToolFailure("Another window covers that spot, so Chirkut did not click.") }
         guard let expected else { return }
-        var element: AXUIElement? = hit
-        for _ in 0..<12 {
-            guard let current = element else { break }
-            if CFEqual(current, expected) { return }
-            element = AX.element(current, kAXParentAttribute)
-        }
+        // The hit is the element, inside it, or a container that answers for it (a list, a custom view with
+        // children of its own): the point is inside the element's frame either way.
+        if chain(from: hit).contains(where: { CFEqual($0, expected) }) || chain(from: expected).contains(where: { CFEqual($0, hit) }) { return }
         throw ToolFailure("Something else is at that element's place on screen, so Chirkut did not click.")
+    }
+
+    /// The element and its parents, up to 12.
+    static func chain(from element: AXUIElement) -> [AXUIElement] {
+        var out: [AXUIElement] = [], current: AXUIElement? = element
+        while let next = current, out.count < 12 { out.append(next); current = AX.element(next, kAXParentAttribute) }
+        return out
+    }
+
+    /// Drags from one point to another: press, eight steps, release, with pauses an app can follow.
+    static func drag(from start: CGPoint, to end: CGPoint, pid: pid_t, expected: AXUIElement?, poster: InputPoster) async throws {
+        try InputArbiter.shared.mayPost()
+        try await bringForward(pid)
+        try check(start, pid: pid, expected: expected)
+        try poster.post(.press(start), to: .session)
+        try await Task.sleep(for: .milliseconds(80))
+        for step in 1...8 {
+            let t = CGFloat(step) / 8
+            try poster.post(.dragTo(CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t)), to: .session)
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        try await Task.sleep(for: .milliseconds(60))
+        try poster.post(.release(end), to: .session)
+    }
+
+    static func bringForward(_ pid: pid_t) async throws {
+        if let app = NSRunningApplication(processIdentifier: pid), NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
+            NSApp.yieldActivation(to: app)
+            app.activate()
+            try await Task.sleep(for: .milliseconds(300))
+        }
+    }
+
+    /// Any element in the app's window with this label (any role, groups and lists included) and a frame: drop
+    /// targets are often not interactive controls, so the snapshot does not list them.
+    static func labelled(_ label: String, in pid: pid_t) -> (AXUIElement, CGRect)? {
+        guard let window = AX.window(of: pid) else { return nil }
+        let wanted = label.lowercased().trimmingCharacters(in: .whitespaces)
+        var found: (AXUIElement, CGRect)?, budget = 3000
+        func visit(_ element: AXUIElement, depth: Int) {
+            guard found == nil, depth < 24, budget > 0 else { return }
+            budget -= 1
+            let name = UIWalk.label(element, role: AX.string(element, kAXRoleAttribute) ?? "").lowercased()
+            if name == wanted, let frame = AX.frame(element), frame.width >= 2, frame.height >= 2 { found = (element, frame); return }
+            for child in AX.children(element) { visit(child, depth: depth + 1) }
+        }
+        visit(window, depth: 0)
+        return found
     }
 }
 
@@ -127,6 +168,104 @@ public enum PointerCheck {
         try? await Task.sleep(for: .milliseconds(500))
         do { out.append("click_text Save Draft: " + (try await ClickTextTool(log: log).run(["text": "Save Draft", "app": name]))) }
         catch { out.append("click_text failed: \(error)") }
+        return out
+    }
+}
+
+@MainActor
+final class DragTool: AgentTool {
+    let spec = ToolSpec(name: "ui_drag",
+                        description: "Drags an element from ui_snapshot onto another (a card onto a column, a file onto a folder) with a real pointer drag. The target is a ref, or the name of an area such as a column or list.",
+                        parameters: [ToolParameter("from", .string, "The ref of what to drag"),
+                                     ToolParameter("to", .string, "The ref, or the name, of where to drop it")],
+                        effect: .action)
+    let store: UISnapshotStore
+    let log: AssistantUndoLog
+    let poster: InputPoster
+    init(store: UISnapshotStore, log: AssistantUndoLog, poster: InputPoster = ArbitratedPoster()) { self.store = store; self.log = log; self.poster = poster }
+
+    func precheck(_ arguments: [String: Any]) -> String? {
+        if case .failure(let failure) = store.entry(arguments["from"] as? String) { return failure.message }
+        if (arguments["to"] as? String ?? "").isEmpty { return "Say where to drop it." }
+        return nil
+    }
+
+    func summary(_ arguments: [String: Any]) -> String {
+        let to = arguments["to"] as? String ?? ""
+        let target = UIRef(to) != nil ? store.describe(to) : "\u{201C}\(to)\u{201D}"
+        return "Drag \(store.describe(arguments["from"] as? String)) onto \(target)"
+    }
+
+    func run(_ arguments: [String: Any]) async throws -> String {
+        try AccessibilityAccess.require()
+        let (snapshot, entry, element) = try store.live(arguments["from"] as? String)
+        guard let from = AX.frame(element), from.width >= 2 else { throw ToolFailure("That \(entry.kind) has no place on screen to drag from.") }
+        let to = arguments["to"] as? String ?? ""
+        let target: CGRect
+        if UIRef(to) != nil {
+            let (_, _, drop) = try store.live(to)
+            guard let frame = AX.frame(drop) else { throw ToolFailure("The drop target has no place on screen.") }
+            target = frame
+        } else if let (_, frame) = Pointer.labelled(to, in: snapshot.pid) {
+            target = frame
+        } else {
+            throw ToolFailure("No \u{201C}\(to)\u{201D} in \(snapshot.appName)'s window to drop onto.")
+        }
+        try await Pointer.drag(from: CGPoint(x: from.midX, y: from.midY), to: CGPoint(x: target.midX, y: target.midY),
+                               pid: snapshot.pid, expected: element, poster: poster)
+        log.record("dragged \(store.describe(arguments["from"] as? String)) onto \(to)", undo: nil)
+        return "Dragged the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}") onto \(to) in \(snapshot.appName). Take a new ui_snapshot to see the result."
+    }
+}
+
+@MainActor
+final class HoverTool: AgentTool {
+    let spec = ToolSpec(name: "ui_hover",
+                        description: "Rests the pointer on an element from ui_snapshot, for menus and tips that appear on hover.",
+                        parameters: [ToolParameter("ref", .string, "The ref from ui_snapshot")], effect: .action)
+    let store: UISnapshotStore
+    let poster: InputPoster
+    init(store: UISnapshotStore, poster: InputPoster = ArbitratedPoster()) { self.store = store; self.poster = poster }
+
+    func precheck(_ arguments: [String: Any]) -> String? {
+        if case .failure(let failure) = store.entry(arguments["ref"] as? String) { return failure.message }
+        return nil
+    }
+
+    func summary(_ arguments: [String: Any]) -> String { "Move the pointer onto \(store.describe(arguments["ref"] as? String))" }
+
+    func run(_ arguments: [String: Any]) async throws -> String {
+        try AccessibilityAccess.require()
+        try InputArbiter.shared.mayPost()
+        let (snapshot, entry, element) = try store.live(arguments["ref"] as? String)
+        guard let frame = AX.frame(element), frame.width >= 2 else { throw ToolFailure("That \(entry.kind) has no place on screen.") }
+        try await Pointer.bringForward(snapshot.pid)
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        try Pointer.check(point, pid: snapshot.pid, expected: element)
+        try poster.post(.move(point), to: .session)
+        try await Task.sleep(for: .milliseconds(600))
+        return "The pointer rests on the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}"). Take a new ui_snapshot to see what appeared."
+    }
+}
+
+/// Development: ui_drag and ui_hover through the real tools on Suite Desk's Board tab (CHIRKUT_DRAG_CHECK).
+public enum DragCheck {
+    @MainActor
+    public static func run(app name: String) async -> [String] {
+        let store = UISnapshotStore(), log = AssistantUndoLog()
+        var out: [String] = []
+        do {
+            _ = try await UISnapshotTool(store: store).run(["app": name])
+            guard let snapshot = store.current else { return ["No snapshot."] }
+            func ref(_ label: String) -> String? { snapshot.entries.firstIndex { $0.identity.label == label }.map { "\(snapshot.id):e\($0 + 1)" } }
+            guard let card = ref("Card"), let help = ref("Help") else { return ["Card or Help missing from the snapshot: " + snapshot.entries.map(\.identity.label).joined(separator: ", ")] }
+            out.append("ui_drag Card onto Done: " + (try await DragTool(store: store, log: log).run(["from": card, "to": "Done"])))
+            try? await Task.sleep(for: .milliseconds(500))
+            _ = try await UISnapshotTool(store: store).run(["app": name])
+            guard let again = store.current, let index = again.entries.firstIndex(where: { $0.identity.label == "Help" }) else { return out + ["Help missing after the drag."] }
+            _ = help
+            out.append("ui_hover Help: " + (try await HoverTool(store: store).run(["ref": "\(again.id):e\(index + 1)"])))
+        } catch { out.append("failed: \(error)") }
         return out
     }
 }

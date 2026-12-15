@@ -9,6 +9,12 @@ public enum InputAction: Sendable, Equatable {
     case key(CGKeyCode, flags: CGEventFlags = [])
     /// Text typed as Unicode key events, in chunks the system accepts (see Typing.chunks).
     case text(String)
+    /// The pointer moves there (hover), no button.
+    case move(CGPoint)
+    /// The pieces of a drag, posted with pauses between them by Pointer.drag: apps ignore a drag sent all at once.
+    case press(CGPoint)
+    case dragTo(CGPoint)
+    case release(CGPoint)
 
     public var name: String {
         switch self {
@@ -16,6 +22,8 @@ public enum InputAction: Sendable, Equatable {
         case .rightClick: "right-click"
         case .key: "key"
         case .text: "text"
+        case .move: "move"
+        case .press, .dragTo, .release: "drag"
         }
     }
 }
@@ -89,6 +97,14 @@ public final class TaggedEventPoster: InputPoster {
             down.flags = flags
             up.flags = flags
             return [down, up]
+        case .move(let point):
+            return [try mouse(.mouseMoved, point, .left, clicks: 0)]
+        case .press(let point):
+            return [try mouse(.leftMouseDown, point, .left, clicks: 1)]
+        case .dragTo(let point):
+            return [try mouse(.leftMouseDragged, point, .left, clicks: 1)]
+        case .release(let point):
+            return [try mouse(.leftMouseUp, point, .left, clicks: 1)]
         case .text(let text):
             return try Typing.chunks(text).flatMap { chunk -> [CGEvent] in
                 guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
