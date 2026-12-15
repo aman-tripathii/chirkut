@@ -50,6 +50,10 @@ let package = Package(
             dependencies: ["BrowserBridge"]
         ),
 
+        // Development only: the stand-in app the task suite's multi-step tasks run in.
+        // Wrapped as "Suite Desk.app" by scripts/suite-desk.sh; never packaged.
+        .executableTarget(name: "suite-desk"),
+
         // The browser channel: native messaging framing, the app-side socket, the host manifest.
         .target(name: "BrowserBridge", dependencies: ["AgentBridge"]),
 
