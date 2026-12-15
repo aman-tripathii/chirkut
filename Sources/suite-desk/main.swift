@@ -34,6 +34,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
     var canvasHit: String?
     var archived = false
     var amount = ""
+    var starred = false
 
     // Controls.
     let to = NSTextField(), subject = NSTextField(), body = NSTextView()
@@ -75,8 +76,9 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
     func mailPane() -> NSView {
         body.isRichText = false
         body.setAccessibilityLabel("Message")
+        let star = StarButton { [weak self] in self?.starred.toggle(); self?.save() }
         return stack([labelled("To", to), labelled("Subject", subject), scrolled(body, height: 120),
-                      button("Save Draft", #selector(saveDraft))])
+                      NSStackView(views: [button("Save Draft", #selector(saveDraft)), star])])
     }
 
     func filesPane() -> NSView {
@@ -197,7 +199,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
     func save() {
         let state: [String: Any] = ["drafts": drafts, "files": files, "note": note.string, "signup": signup ?? NSNull(),
                                     "canvasHit": canvasHit ?? NSNull(), "archived": archived, "amount": amount,
-                                    "autoSync": autoSync.state == .on, "showBadges": badges.state == .on,
+                                    "autoSync": autoSync.state == .on, "showBadges": badges.state == .on, "starred": starred,
                                     "events": events, "targets": targets()]
         guard let statePath, let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) else { return }
         let text = String(decoding: data, as: UTF8.self)
@@ -257,6 +259,29 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
     func button(_ title: String, _ action: Selector) -> NSButton {
         NSButton(title: title, target: self, action: action)
     }
+}
+
+/// A button Accessibility can see but not press (no press action), as some custom controls are: only a real
+/// click works. The test for ui_click's pointer fallback.
+@MainActor
+final class StarButton: NSView {
+    let onClick: () -> Void
+    init(onClick: @escaping () -> Void) {
+        self.onClick = onClick
+        super.init(frame: .zero)
+        widthAnchor.constraint(equalToConstant: 70).isActive = true
+        heightAnchor.constraint(equalToConstant: 24).isActive = true
+    }
+    required init?(coder: NSCoder) { nil }
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityLabel() -> String? { "Star" }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.systemYellow.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+        ("Star" as NSString).draw(at: NSPoint(x: 20, y: 4), withAttributes: [.font: NSFont.systemFont(ofSize: 13)])
+    }
+    override func mouseDown(with event: NSEvent) { onClick() }
 }
 
 /// Two circles drawn by hand: nothing here is in the Accessibility tree, as in a canvas app.
