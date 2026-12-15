@@ -146,7 +146,7 @@ struct TaskSuiteTests {
         #expect(score.peakApp == 120 * 1_048_576 && score.firstCalls == [0.5, 1.5])
         let text = TaskSuite.report([score])
         #expect(text.contains("Time per run: p50 1.0 s, p95 3.0 s. Time to the first tool call: p50 0.5 s, p95 1.5 s."))
-        #expect(text.contains("Peak memory: Chirkut 120 MB, model server 1200 MB."))
+        #expect(text.contains("Peak memory: Chirkut 120 MB, model server 1200 MB held (0 MB resident with its mapped weights)."))
     }
 
     @Test("Undo after a point removes only what came after it")
