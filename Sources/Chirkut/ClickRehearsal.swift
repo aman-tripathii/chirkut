@@ -120,7 +120,8 @@ final class ClickRehearsal {
             out += String(format: "Miss: p50 %.2f pt, worst %.2f pt.\n", p50, max)
         }
         out += "\n" + ActionTiming.summary(timings) + "\n\n"
-        out += "appResponse is dispatch to the app's own receipt; feedback is that receipt to Chirkut reading the hit back from Suite Desk's state file.\n"
+        out += "appResponse is dispatch to the moment Suite Desk's sendEvent saw the click; feedback is that moment to Chirkut reading the hit back from Suite Desk's state file (polled every 10 ms). "
+        out += "The miss compares where the click was aimed with where the app was told it landed; the hit count is the check that it landed on the right circle.\n"
         return out
     }
 }

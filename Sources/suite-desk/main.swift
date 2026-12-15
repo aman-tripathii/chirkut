@@ -172,7 +172,10 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
         let kinds: [NSEvent.EventType: String] = [.leftMouseDown: "leftDown", .leftMouseUp: "leftUp", .rightMouseDown: "rightDown", .keyDown: "keyDown"]
         guard let kind = kinds[event.type], let cg = event.cgEvent else { return }
         let tag = cg.getIntegerValueField(.eventSourceUserData)
-        var entry: [String: Any] = ["kind": kind, "t": event.timestamp, "x": cg.location.x, "y": cg.location.y, "tag": tag]
+        // "t" is when this app got it. The event's own timestamp is when it was made, which for a synthetic event
+        // is before it was posted (the first rehearsal measured 0.1 ms "delivery" from it).
+        var entry: [String: Any] = ["kind": kind, "t": ProcessInfo.processInfo.systemUptime, "made": event.timestamp,
+                                    "x": cg.location.x, "y": cg.location.y, "tag": tag]
         if event.type == .keyDown { entry["key"] = Int(event.keyCode) }
         events.append(entry)
         if events.count > 100 { events.removeFirst(events.count - 100) }
