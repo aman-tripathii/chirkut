@@ -17,6 +17,26 @@ struct ToolPickerTests {
         #expect(picked.count <= ToolPicker.limit)
     }
 
+    @Test("Changing something in an app's window offers the UI tools", arguments: [
+        "In Suite Desk's Files tab, rename report-old.txt to report-final.txt.",
+        "In Suite Desk's note, change buy milk to buy oat milk and keep the other lines as they are.",
+        "In Suite Desk's settings, turn off Auto Sync.",
+        "edit the subject line in this mail",
+        "uncheck the newsletter box",
+        "Slack mein status badal do",
+        "Settings app में ब्लूटूथ बंद करो",
+    ])
+    func uiChanges(prompt: String) {
+        let picked = ToolPicker.pick(for: prompt, from: Self.all)
+        #expect(picked.contains("ui_snapshot") && picked.contains("ui_click") && picked.contains("ui_type"), "\(picked)")
+    }
+
+    @Test("Changing Chirkut's own settings does not bring the UI tools", arguments: ["turn off the lyrics", "turn on quiet mode", "change your colour to pink"])
+    func ownSettings(prompt: String) {
+        let picked = ToolPicker.pick(for: prompt, from: Self.all)
+        #expect(picked.contains("chirkut_setting") && !picked.contains("ui_snapshot"), "\(picked)")
+    }
+
     @Test("Small talk and plain questions get no tools", arguments: ["hello, how are you", "thank you", "tell me a short joke", "what is the capital of France", "who wrote Hamlet", "tell me which one is bigger"])
     func none(prompt: String) { #expect(ToolPicker.pick(for: prompt, from: Self.all).isEmpty) }
 

@@ -37,7 +37,8 @@ public enum ToolPicker {
         "front_app": ["which app", "what app", "app am i", "front app", "this app"],
         "read_front_window": ["screen", "window", "this page", "this article", "this email", "this document", "summari*", "what does it say", "what does this say", "read this", "explain this", "स्क्रीन"],
         "read_screen_text": ["screen", "स्क्रीन"],
-        "ui_snapshot": ["click", "press", "button", "type", "fill", "menu", "select", "checkbox", "tick", "dabao", "दबाओ", "क्लिक"],
+        "ui_snapshot": ["click", "press", "button", "type", "fill", "menu", "select", "checkbox", "tick", "untick", "uncheck", "field", "form",
+                        "rename", "edit", "dabao", "दबाओ", "क्लिक"],
         "ui_press_keys": ["refresh", "reload", "new tab", "close tab", "close this", "close the window", "save this", "go back", "zoom in", "zoom out", "full screen", "fullscreen"],
         "browser_tabs": ["browser", "tab", "tabs", "chrome", "safari", "arc", "this page", "web page", "webpage", "this site", "this website", "summari*"],
         "scroll": ["scroll", "page down", "page up", "स्क्रॉल"],
@@ -52,6 +53,13 @@ public enum ToolPicker {
         "chirkut_setting": ["yourself", "your size", "your colo*", "make it bigger", "make it smaller", "get bigger", "get smaller", "be bigger", "be smaller", "text size", "the text", "lyrics", "quiet", "theme", "accent", "colo*r", "setting*", "read aloud", "reading aloud", "aloud", "out loud", "sounds", "tab labels", "meters", "stop listening"],
     ]
 
+    /// Changing something, which is a UI job only when the request names where: "In Suite Desk's settings, turn off
+    /// Auto Sync" is, "turn off the lyrics" is Chirkut's own setting (the task suite's rename, note and settings tasks
+    /// got no UI tools before, 2026-12-15).
+    static let changeVerbs = ["change", "turn off", "turn on", "switch off", "switch on", "toggle", "enable", "disable",
+                              "badlo", "badal do", "band karo", "on karo", "off karo", "बदलो", "बदल दो", "बंद करो", "चालू करो"]
+    static let place = ["in", "inside", "app", "window", "mein", "में"]
+
     /// The names of the tools worth sending for this request, best match first. Empty for small
     /// talk and plain questions: the model then answers by itself.
     /// - Parameter earlier: what the request before this one was sent, so "and tomorrow?" still works.
@@ -62,6 +70,9 @@ public enum ToolPicker {
             // A tool this table does not know is found by the words of its own name.
             let words = hints[name] ?? name.split(separator: "_").filter { $0.count > 3 }.map(String.init)
             scores[name] = words.reduce(0) { $0 + (matches(word: $1, in: text) ? 1 : 0) }
+        }
+        if names.contains("ui_snapshot"), changeVerbs.contains(where: { matches(word: $0, in: text) }), place.contains(where: { matches(word: $0, in: text) }) {
+            scores["ui_snapshot", default: 0] += 1
         }
         var picked = names.filter { scores[$0, default: 0] > 0 }.sorted { scores[$0, default: 0] > scores[$1, default: 0] }
         for name in picked { for group in groups where group.contains(name) { for mate in group where names.contains(mate) && !picked.contains(mate) { picked.append(mate) } } }
