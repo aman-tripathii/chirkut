@@ -438,7 +438,7 @@ final class HeyChirkut {
 
     /// Development: CHIRKUT_TALK_LOG=<file> writes what the conversation does, for tests with a computer voice.
     private static let logFile = ProcessInfo.processInfo.environment["CHIRKUT_TALK_LOG"]
-    private func log(_ text: @autoclosure () -> String) {
+    func log(_ text: @autoclosure () -> String) {
         guard let path = Self.logFile else { return }
         let line = "\(Date().formatted(date: .omitted, time: .standard)) \(text())\n"
         if let file = FileHandle(forWritingAtPath: path) { file.seekToEndOfFile(); file.write(Data(line.utf8)); try? file.close() } else { try? line.write(toFile: path, atomically: true, encoding: .utf8) }

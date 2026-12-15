@@ -99,6 +99,8 @@ public final class ChatStore {
         messages.append(reply)
         isResponding = true
         replyID = reply.id
+        // From here the person's own input outranks Chirkut's until the answer ends.
+        InputArbiter.shared.beginRequest()
 
         AssistantInstructions.isSpoken = byVoice
         let stream = provider.reply(to: prompt)
@@ -176,6 +178,7 @@ public final class ChatStore {
         replyID = nil
         isResponding = false
         replyTask = nil
+        InputArbiter.shared.endRequest()
         if let index = messages.firstIndex(where: { $0.id == id }), messages[index].text.isEmpty, errorText == nil {
             messages.remove(at: index)
         }
