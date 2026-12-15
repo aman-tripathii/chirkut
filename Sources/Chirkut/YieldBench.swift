@@ -20,12 +20,12 @@ final class YieldBench {
         }
     }
 
-    /// Moves the pointer sideways: untagged as the person would, or tagged as Chirkut's own.
-    private func nudge(by dx: CGFloat, tagged: Bool) {
-        guard let here = CGEvent(source: nil)?.location else { return }
+    /// Puts the pointer at `point`: untagged as the person would, or tagged as Chirkut's own. Every move is from a
+    /// fixed anchor, never from where the pointer seems to be: a stale reading made a "person" move of under 3 pt
+    /// (not a hand by the arbiter's rule) in the first run.
+    private func move(to point: CGPoint, tagged: Bool) {
         let source = tagged ? Self.taggedSource : CGEventSource(stateID: .hidSystemState)
-        CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: here.x + dx, y: here.y), mouseButton: .left)?
-            .post(tap: .cghidEventTap)
+        CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
     }
 
     private static let taggedSource: CGEventSource? = {
@@ -41,12 +41,13 @@ final class YieldBench {
         let start = CGEvent(source: nil)?.location
         defer { if let start { CGWarpMouseCursorPosition(start) } }
         var noticed: [Double] = [], missed = 0, leaked = 0, ownCounted = 0, startFailed = 0
-        for _ in 0..<trials {
-            // Chirkut's own nudge must not count as the person.
+        let anchor = start ?? CGPoint(x: 600, y: 400)
+        for trial in 0..<trials {
+            // Chirkut's own moves (there and back, both tagged) must not count as the person.
             let before = arbiter.generation
-            nudge(by: 6, tagged: true)
+            move(to: CGPoint(x: anchor.x + 8, y: anchor.y), tagged: true)
             try? await Task.sleep(for: .milliseconds(40))
-            nudge(by: -6, tagged: true)
+            move(to: anchor, tagged: true)
             try? await Task.sleep(for: .milliseconds(40))
             if arbiter.generation != before { ownCounted += 1 }
             // Past the half second in which the person counts as busy.
@@ -56,7 +57,8 @@ final class YieldBench {
             do { try agent.post(.key(0), to: .session) } catch { startFailed += 1; arbiter.endRequest(); continue }
             let generation = arbiter.generation
             let sent = ProcessInfo.processInfo.systemUptime
-            nudge(by: 5, tagged: false)
+            // The person: 6 pt from the anchor, alternating sides. The only untagged event in the trial.
+            move(to: CGPoint(x: anchor.x + (trial.isMultiple(of: 2) ? 6 : -6), y: anchor.y), tagged: false)
             var seen: TimeInterval?
             while ProcessInfo.processInfo.systemUptime - sent < 0.5 {
                 if arbiter.generation != generation { seen = ProcessInfo.processInfo.systemUptime; break }
@@ -64,9 +66,9 @@ final class YieldBench {
             }
             if let seen { noticed.append((seen - sent) * 1000) } else { missed += 1 }
             if (try? agent.post(.key(0), to: .session)) != nil { leaked += 1 }
-            nudge(by: -5, tagged: false)
-            try? await Task.sleep(for: .milliseconds(30))
             arbiter.endRequest()
+            move(to: anchor, tagged: true)
+            try? await Task.sleep(for: .milliseconds(30))
         }
         var out = "# Yield bench, \(Date.now.formatted(.iso8601.year().month().day()))\n\n"
         out += "Trials: \(trials). Person noticed: \(noticed.count). Not noticed within 0.5 s: \(missed). Agent posts after the person moved: \(leaked). "
