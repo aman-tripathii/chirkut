@@ -444,6 +444,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             taskSuite = TaskSuiteRunner(app: self)
             taskSuite?.start(reportPath: path)
         }
+        // Development: CHIRKUT_EYES_BENCH=<report path> times window capture and OCR on Suite Desk (EyesBench).
+        if let path = ProcessInfo.processInfo.environment["CHIRKUT_EYES_BENCH"] {
+            eyesBench = EyesBench()
+            eyesBench?.start(reportPath: path)
+        }
         // Development: CHIRKUT_REHEARSE=<report path> clicks Suite Desk's canvas with tagged events and times it (ClickRehearsal).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_REHEARSE"] {
             clickRehearsal = ClickRehearsal()
@@ -680,6 +685,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let undoLog = AssistantUndoLog()
     private var taskSuite: TaskSuiteRunner?
     private var clickRehearsal: ClickRehearsal?
+    private var eyesBench: EyesBench?
 
     // MARK: Voice (push-to-talk)
 
@@ -784,6 +790,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func warmVoice() {
         if voiceSettings.spokenReplies { spokenReply.warm() }
         (chatStore.provider as? JudgingProvider)?.warm()
+        // A request may need the screen read: the recogniser loads now instead of in the middle of the answer.
+        ScreenText.prewarmOnce()
     }
 
     /// Stops the answer being thought of or read out.

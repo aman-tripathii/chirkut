@@ -127,9 +127,9 @@ final class WindowTextTool: AgentTool {
     }
 }
 
-/// Reads the front window's pixels with Vision OCR, for apps that expose no accessible text.
-/// The screenshot is the window only (`screencapture -l`, as Max does), stays in a temporary
-/// file that is deleted at once, and is never sent anywhere: only the recognised text returns.
+/// Reads the front window's pixels with Vision OCR, for apps that expose no accessible text. The window is
+/// captured in the app through ScreenCaptureKit (`screencapture -l` only as the fallback: it failed 1 in 20 and
+/// took three times as long, Eyes bench 2026-12-15); the picture is never saved or sent, only its text returns.
 @MainActor
 final class ScreenTextTool: AgentTool {
     let spec = ToolSpec(name: "read_screen_text",
@@ -140,41 +140,13 @@ final class ScreenTextTool: AgentTool {
             CGRequestScreenCaptureAccess()
             throw ToolFailure("Chirkut needs Screen Recording access to read the screen: System Settings, Privacy & Security, Screen & System Audio Recording. Then ask again.")
         }
-        guard let front = TargetApp.current, let windowID = Self.frontWindowID(of: front.processIdentifier) else {
+        guard let front = TargetApp.current, let window = ScreenFeed.frontWindow(of: front.processIdentifier) else {
             throw ToolFailure("No window to read.")
         }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("chirkut-ocr-\(UUID().uuidString).png")
-        defer { try? FileManager.default.removeItem(at: file) }
-        let capture = Process()
-        capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        capture.arguments = ["-x", "-o", "-l", String(windowID), file.path]
-        try capture.run()
-        capture.waitUntilExit()
-        guard capture.terminationStatus == 0, let image = NSImage(contentsOf: file)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            throw ToolFailure("Could not capture the window.")
-        }
-        let text = try await Self.recognize(image)
+        let capture = try await ScreenFeed.capture(window: window.id, frame: window.frame)
+        let lines = try await ScreenText.recognize(capture.image, in: capture.frame, accurate: true)
+        let text = lines.map(\.text).joined(separator: "\n")
         return "Text read from \(front.localizedName ?? "the window"):\n" + (text.isEmpty ? "(no text found)" : text)
-    }
-
-    /// The front app's frontmost normal window (window list order is front to back).
-    static func frontWindowID(of pid: pid_t) -> CGWindowID? {
-        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        return list.first { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid && ($0[kCGWindowLayer as String] as? Int) == 0 }
-            .flatMap { $0[kCGWindowNumber as String] as? CGWindowID }
-    }
-
-    nonisolated static func recognize(_ image: CGImage) async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
-            let request = VNRecognizeTextRequest { request, error in
-                if let error { continuation.resume(throwing: error); return }
-                let lines = (request.results as? [VNRecognizedTextObservation] ?? []).compactMap { $0.topCandidates(1).first?.string }
-                continuation.resume(returning: lines.joined(separator: "\n"))
-            }
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
-            do { try VNImageRequestHandler(cgImage: image).perform([request]) } catch { continuation.resume(throwing: error) }
-        }
     }
 }
 
