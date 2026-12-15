@@ -375,6 +375,8 @@ final class UIClickTool: AgentTool {
 
     func run(_ arguments: [String: Any]) async throws -> String {
         try AccessibilityAccess.require()
+        // Not posted input, but still acting in the person's app: it yields the same way.
+        try InputArbiter.shared.mayPost()
         let (snapshot, entry, element) = try store.live(arguments["ref"] as? String)
         guard AX.bool(element, kAXEnabledAttribute) ?? true else { throw ToolFailure("That \(entry.kind) is disabled; nothing was clicked.") }
         let how = try Self.click(element)
@@ -431,6 +433,7 @@ final class UITypeTool: AgentTool {
         let ref = arguments["ref"] as? String
         let text = arguments["text"] as? String ?? ""
         let replace = (arguments["replace"] as? Bool) == true
+        try InputArbiter.shared.mayPost()
         let (snapshot, entry, element) = try store.live(ref)
         let role = AX.string(element, kAXRoleAttribute) ?? ""
         let subrole = AX.string(element, kAXSubroleAttribute) ?? ""
@@ -473,7 +476,7 @@ final class UIKeysTool: AgentTool {
     let log: AssistantUndoLog
     /// Tagged as Chirkut's, so the person's own typing can always be told apart.
     let poster: InputPoster
-    init(log: AssistantUndoLog, poster: InputPoster = TaggedEventPoster()) { self.log = log; self.poster = poster }
+    init(log: AssistantUndoLog, poster: InputPoster = ArbitratedPoster()) { self.log = log; self.poster = poster }
 
     func precheck(_ arguments: [String: Any]) -> String? {
         guard let combo = KeyCombo(arguments["keys"] as? String ?? "") else {

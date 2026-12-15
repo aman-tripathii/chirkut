@@ -407,6 +407,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.register(defaults: [Self.shortcutsKey: true])
         applyShortcuts()
         TargetApp.start()
+        // The person's own mouse and keyboard outrank Chirkut's (Phase 2): untagged input stops its acting.
+        InputArbiter.shared.start()
+        InputArbiter.shared.onYield = { [weak self] why in self?.heyChirkut.log("yield: " + why) }
         // Development: `open dist/Chirkut.app --env CHIRKUT_OPEN_TAB=music` opens the island on a tab,
         // for screenshots without driving the pointer or the keyboard.
         if ProcessInfo.processInfo.environment["CHIRKUT_AX_PROBE"] == "1" {
@@ -453,6 +456,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_STREAM_BENCH"] {
             streamBench = StreamBench()
             streamBench?.start(reportPath: path)
+        }
+        // Development: CHIRKUT_YIELD_BENCH=<report path> checks that Chirkut stops when the person moves (YieldBench).
+        if let path = ProcessInfo.processInfo.environment["CHIRKUT_YIELD_BENCH"] {
+            yieldBench = YieldBench()
+            yieldBench?.start(reportPath: path)
         }
         // Development: CHIRKUT_REHEARSE=<report path> clicks Suite Desk's canvas with tagged events and times it (ClickRehearsal).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_REHEARSE"] {
@@ -692,6 +700,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var clickRehearsal: ClickRehearsal?
     private var eyesBench: EyesBench?
     private var streamBench: StreamBench?
+    private var yieldBench: YieldBench?
 
     // MARK: Voice (push-to-talk)
 
