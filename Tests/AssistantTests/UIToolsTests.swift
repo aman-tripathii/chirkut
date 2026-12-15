@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import Testing
 @testable import Assistant
 
@@ -72,6 +73,20 @@ struct UIToolsTests {
         // AppKit's tab buttons read as tabs; other radio buttons stay radio buttons.
         #expect(UIRoles.name(role: "AXRadioButton", subrole: "AXTabButton") == "tab")
         #expect(UIRoles.name(role: "AXRadioButton", subrole: "") == "radio button")
+
+        // Off screen: no size, or wholly outside the window. Unknown frames are never called off screen.
+        let window = CGRect(x: 100, y: 100, width: 400, height: 300)
+        #expect(!UIMatching.isOffScreen(CGRect(x: 120, y: 120, width: 60, height: 20), in: window))
+        #expect(!UIMatching.isOffScreen(CGRect(x: 480, y: 380, width: 60, height: 40), in: window))   // partly inside
+        #expect(UIMatching.isOffScreen(CGRect(x: 120, y: 900, width: 60, height: 20), in: window))    // scrolled far down
+        #expect(UIMatching.isOffScreen(CGRect(x: 120, y: 120, width: 0, height: 0), in: window))
+        #expect(!UIMatching.isOffScreen(nil, in: window) && !UIMatching.isOffScreen(CGRect(x: 0, y: 0, width: 5, height: 5), in: nil))
+
+        // Frames ride along with the entries, by position; a walk without them leaves them unknown.
+        let identity = UIIdentity(role: "AXButton", subrole: "", label: "Send", identifier: "")
+        let framed = UIMatching.entries([identity, identity], values: [nil, nil], enabled: [true, true], frames: [CGRect(x: 1, y: 2, width: 3, height: 4), nil])
+        #expect(framed[0].frame == CGRect(x: 1, y: 2, width: 3, height: 4) && framed[1].frame == nil)
+        #expect(UIMatching.entries([identity], values: [nil], enabled: [true]).first?.frame == nil)
     }
 
     @Test("Key combinations parse with aliases, in any order")
