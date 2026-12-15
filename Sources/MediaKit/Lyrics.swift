@@ -23,8 +23,11 @@ public struct SyncedLyrics: Codable, Equatable, Sendable {
     public init(lines: [Line]) { self.lines = lines }
 
     /// Parses LRC: `[mm:ss.xx]text` lines, one or more stamps per line; other tags are skipped.
+    /// Enhanced LRC is read too: a singer tag after the stamp (`v1:`, `F:`) is dropped, and a stamp
+    /// before each word (`<00:13.094>मेरे <00:13.515>मन <00:14.805>`) gives the words their own times.
+    /// LRCLIB serves both for some songs ("Taaron Se", 2026-12-15), and they used to show as raw text.
     public static func lrc(_ text: String) -> SyncedLyrics? {
-        var lines: [(Double, String)] = []
+        var lines: [(start: Double, text: String, words: [(String, Double, Double?)])] = []
         for raw in text.split(whereSeparator: \.isNewline) {
             var rest = Substring(raw)
             var stamps: [Double] = []
@@ -33,14 +36,47 @@ public struct SyncedLyrics: Codable, Equatable, Sendable {
                 if let seconds = Self.stamp(tag) { stamps.append(seconds) }
                 rest = rest[rest.index(after: close)...]
             }
-            let words = rest.trimmingCharacters(in: .whitespaces)
-            for stamp in stamps { lines.append((stamp, words)) }
+            let body = Self.withoutSinger(rest.trimmingCharacters(in: .whitespaces))
+            let words = Self.timedWords(body)
+            let plain = words.isEmpty ? body : words.map(\.0).joined()
+            for stamp in stamps { lines.append((stamp, plain, words)) }
         }
         guard !lines.isEmpty else { return nil }
-        let sorted = lines.sorted { $0.0 < $1.0 }
+        let sorted = lines.sorted { $0.start < $1.start }
         return SyncedLyrics(lines: sorted.enumerated().map { index, entry in
-            Line(text: entry.1, start: entry.0, end: index + 1 < sorted.count ? sorted[index + 1].0 : nil, words: [])
+            let end = index + 1 < sorted.count ? sorted[index + 1].start : nil
+            // A line repeated under several stamps carries its words' times only where they belong.
+            let words = entry.words.first.map { abs($0.1 - entry.start) < 1 } == true ? entry.words : []
+            return Line(text: entry.text, start: entry.start, end: end,
+                        words: words.map { Word(text: $0.0, start: $0.1, end: $0.2 ?? end ?? $0.1 + 1) })
         })
+    }
+
+    /// `v1: text`, `F: text`: the singer's tag in enhanced LRC, without the tag.
+    static func withoutSinger(_ text: String) -> String {
+        guard let range = text.range(of: #"^(v\d+|[FMD]):\s*"#, options: .regularExpression) else { return text }
+        return String(text[range.upperBound...])
+    }
+
+    /// Words with their start and end (the next stamp) from `<mm:ss.xx>word` stamps; empty when the
+    /// line has none. A stamp with no word after it only ends the word before.
+    static func timedWords(_ text: String) -> [(String, Double, Double?)] {
+        guard text.hasPrefix("<") else { return [] }
+        var pieces: [(String, Double)] = []
+        var rest = Substring(text)
+        while rest.hasPrefix("<"), let close = rest.firstIndex(of: ">"),
+              let start = Self.stamp(rest[rest.index(after: rest.startIndex)..<close]) {
+            rest = rest[rest.index(after: close)...]
+            let next = rest.firstIndex(of: "<") ?? rest.endIndex
+            pieces.append((rest[..<next].trimmingCharacters(in: .whitespaces), start))
+            rest = rest[next...]
+        }
+        let words = pieces.enumerated().compactMap { index, piece in
+            piece.0.isEmpty ? nil : (piece.0, piece.1, index + 1 < pieces.count ? pieces[index + 1].1 : nil)
+        }
+        // Each word but the last keeps the space after it, as in the lyricsfile: the island measures
+        // progress in characters of the line.
+        return words.enumerated().map { index, word in (index + 1 < words.count ? word.0 + " " : word.0, word.1, word.2) }
     }
 
     /// `mm:ss.xx` (or `mm:ss`) as seconds; nil for metadata tags like `ar:Artist`.

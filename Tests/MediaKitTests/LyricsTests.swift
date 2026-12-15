@@ -20,6 +20,27 @@ struct LyricsTests {
         #expect(lyrics.lines.map(\.start) == [10, 50])
     }
 
+    @Test("Enhanced LRC: the singer tag goes, and each word keeps its own time (LRCLIB, \"Taaron Se\")")
+    func enhanced() throws {
+        let lyrics = try #require(SyncedLyrics.lrc("""
+        [00:13.094]v1: <00:13.094>मेरे <00:13.515>मन <00:13.815>को <00:15.346>
+        [00:18.991]v1: <00:18.991>मुझे <00:19.445>छू
+        [00:30.000]F: plain line
+        """))
+        #expect(lyrics.lines.map(\.text) == ["मेरे मन को", "मुझे छू", "plain line"])
+        let first = lyrics.lines[0].words
+        #expect(first.map(\.text) == ["मेरे ", "मन ", "को"])
+        #expect(first.map(\.start) == [13.094, 13.515, 13.815])
+        #expect(first.map(\.end) == [13.515, 13.815, 15.346])
+        // No closing stamp: the last word ends where the next line starts.
+        #expect(lyrics.lines[1].words.last?.end == 30)
+        #expect(lyrics.lines[2].words.isEmpty)
+        #expect(lyrics.romanized().lines[0].text.contains("<") == false)
+        // A copy saved by the old parser, stamps and all, is not used again.
+        let old = SyncedLyrics(lines: [.init(text: "v1: <02:59.809>kyum, <03:02.128>kaise", start: 179.8, end: nil, words: [])])
+        #expect(LyricsCache.hasRawStamps(old) && !LyricsCache.hasRawStamps(lyrics))
+    }
+
     @Test("The lyricsfile gives each line its words with their own times")
     func lyricsFile() throws {
         let file = """
