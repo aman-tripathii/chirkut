@@ -10,6 +10,8 @@ import Foundation
 ///   CHIRKUT_TASK_BRAINS=apple-intelligence,local-…   brain ids (Settings' ids); default Apple's
 ///   CHIRKUT_TASK_ONLY=time,note            some tasks only
 ///   CHIRKUT_TASK_CLOUD=1                   allow cloud brains (they cost money; off by default)
+///   CHIRKUT_SUITE_DESK=<path to Suite Desk.app>   the stand-in app for the multi-step tasks
+///                                          (scripts/suite-desk.sh builds it); without it they are skipped
 ///
 /// Safe to repeat: actions are approved only when the task allows them, everything the assistant
 /// created is undone after each run, the clipboard is put back, and apps the suite opened are quit.
@@ -28,6 +30,9 @@ final class TaskSuiteRunner {
     private var madeFolder = false
     private var calculatorWasOpen = false
     private var runClipboard: [[NSPasteboard.PasteboardType: Data]] = []
+    private var deskApp: URL? { environment["CHIRKUT_SUITE_DESK"].map { URL(fileURLWithPath: $0) } }
+    private var deskStateFile: URL { folder.appendingPathComponent("desk-state.json") }
+    private static let calculator = "com.apple.calculator"
 
     init(app: AppDelegate) { self.app = app }
 
@@ -46,8 +51,10 @@ final class TaskSuiteRunner {
             .filter { allowCloud || !$0.hasPrefix("cloud-") }
         var tasks = TaskSuite.standard.filter { only?.contains($0.id) ?? true }
         // Never disturb a Calculator the user has open.
-        calculatorWasOpen = isRunning("com.apple.calculator")
-        if calculatorWasOpen { tasks.removeAll { $0.id == "open-app" || $0.id == "ax-click" } }
+        calculatorWasOpen = isRunning(Self.calculator)
+        if calculatorWasOpen { tasks.removeAll(where: Self.touchesCalculator) }
+        // Never disturb a Suite Desk someone is looking at either.
+        if isRunning(TaskSuite.deskID) { tasks.removeAll(where: Self.needsDesk) }
         // The undo log keeps 20 entries; a fuller one would let a run's actions push old ones out uncounted.
         guard app.undoLog.entries.count <= 10 else {
             try? "The undo log already holds \(app.undoLog.entries.count) entries: run the suite right after launching Chirkut.\nDONE\n".write(toFile: reportPath, atomically: true, encoding: .utf8)
@@ -68,13 +75,19 @@ final class TaskSuiteRunner {
             for task in tasks {
                 var observations: [SuiteObservation] = []
                 var failures: [[String]] = []
+                if Self.needsDesk(task), deskApp.map({ !FileManager.default.fileExists(atPath: $0.path) }) ?? true {
+                    var skipped = SuiteObservation()
+                    skipped.skipped = "Suite Desk is not built: run scripts/suite-desk.sh and set CHIRKUT_SUITE_DESK"
+                    scores.append(TaskSuite.score(task: task.id, brain: brain, runs: [skipped], failures: [[]]))
+                    continue
+                }
                 for _ in 0..<runs {
                     let before = app.undoLog.entries.count
                     var observation = await runOnce(task, brain: brain)
                     // A window on another Space (a full-screen app in front) cannot be read through
                     // Accessibility: such a run says nothing either way.
                     // Only when the app is running: an app that did not open is a failure, not a skip.
-                    for case .windowText(let id, _) in task.checks where Self.windowCount(bundleID: id) == 0 && isRunning(id) {
+                    for id in Self.windowChecks(task) where Self.windowCount(bundleID: id) == 0 && isRunning(id) {
                         observation.skipped = "its window is on another Space (a full-screen app is in front)"
                     }
                     let failed = TaskSuite.failures(of: task, in: observation, probe: probe)
@@ -82,9 +95,11 @@ final class TaskSuiteRunner {
                     let notUndone = await app.undoLog.undoAll(after: before)
                     observations.append(observation)
                     failures.append(failed)
-                    let windowDump = task.checks.compactMap { if case .windowText(let id, _) = $0 { Self.windowDump(bundleID: id) } else { nil } }.first ?? ""
-                    log.append(Self.json(["brain": brain, "task": task.id, "window": windowDump, "answer": observation.answer, "calls": observation.calls.map { "\($0.name) \($0.arguments)" },
-                                          "seconds": observation.seconds, "characters": observation.characters, "failed": failed, "notUndone": notUndone]))
+                    let windowDump = Self.windowChecks(task).first.map { Self.windowDump(bundleID: $0) } ?? ""
+                    let desk = Self.needsDesk(task) ? (try? String(contentsOf: deskStateFile, encoding: .utf8)) ?? "" : ""
+                    log.append(Self.json(["brain": brain, "task": task.id, "window": windowDump, "desk": desk, "answer": observation.answer, "calls": observation.calls.map { "\($0.name) \($0.arguments)" },
+                                          "seconds": observation.seconds, "firstCall": observation.firstCall ?? -1,
+                                          "peakAppMB": observation.peakApp / 1_048_576, "peakModelMB": observation.peakModel / 1_048_576, "characters": observation.characters, "failed": failed, "notUndone": notUndone]))
                     await cleanUp(after: task, clipboard: runClipboard)
                     try? log.joined(separator: "\n").write(toFile: reportPath + ".jsonl", atomically: true, encoding: .utf8)
                 }
@@ -92,6 +107,7 @@ final class TaskSuiteRunner {
                 try? TaskSuite.report(scores).write(toFile: reportPath, atomically: true, encoding: .utf8)
             }
         }
+        try? FileManager.default.removeItem(at: deskStateFile)
         if madeFolder { try? FileManager.default.removeItem(at: folder) }
         try? (TaskSuite.report(scores) + "\nDONE\n").write(toFile: reportPath, atomically: true, encoding: .utf8)
     }
@@ -111,6 +127,7 @@ final class TaskSuiteRunner {
                     _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: .init())
                     try? await Task.sleep(for: .seconds(2))
                 }
+            case .openDesk: await openDesk()
             case .file: break // made once, before the runs
             }
         }
@@ -126,14 +143,17 @@ final class TaskSuiteRunner {
         }
         let provider = app.providers.makeProvider(brain)
         var calls: [(String, String)] = []
+        var firstCall: Date?
         let allowedTitles = Set(task.allowed.map { AgentRunner.title(for: ToolSpec(name: $0, description: "")) })
-        // UI actions only in the app the task is about: a weak model aiming at the front app must not
+        // UI actions only in the apps the task is about: a weak model aiming at the front app must not
         // type into whatever the user has open.
-        let app = task.setup.compactMap { if case .openApp(let id) = $0 { id } else { nil } }.first
+        let apps = Self.uiApps(task)
         let approve: ActionApprover = { title, detail in
             guard allowedTitles.contains(title) else { return false }
-            guard title.hasPrefix("Ui "), app == "com.apple.calculator" else { return true }
-            return detail.localizedCaseInsensitiveContains("calculator") || NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.calculator"
+            guard title.hasPrefix("Ui ") else { return true }
+            guard !apps.isEmpty else { return false }
+            return apps.contains { detail.localizedCaseInsensitiveContains($0.name) }
+                || apps.contains { $0.id == NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
         }
         // Tools that keep something outside the undo log stay out of the suite.
         // (run_shortcut is an action, so the approver declines it; hiding it also hid list_shortcuts,
@@ -141,12 +161,12 @@ final class TaskSuiteRunner {
         let blocked: Set<String> = ["remember", "forget", "write_feedback", "chirkut_setting", "undo_last_action"]
         if let agent = provider as? AgentChatProvider {
             agent.approve = approve
-            agent.observeCall = { calls.append(($0, $1)) }
+            agent.observeCall = { calls.append(($0, $1)); firstCall = firstCall ?? Date() }
             let hidden = agent.hidden
             agent.hidden = { hidden().union(blocked) }
         } else if let apple = provider as? AppleIntelligenceProvider {
             apple.approve = approve
-            apple.observeCall = { calls.append(($0, $1)) }
+            apple.observeCall = { calls.append(($0, $1)); firstCall = firstCall ?? Date() }
             let hidden = apple.hidden
             apple.hidden = { hidden().union(blocked) }
         }
@@ -160,8 +180,21 @@ final class TaskSuiteRunner {
             try? await Task.sleep(for: Self.runTimeout)
             work.cancel()
         }
+        // Memory twice a second while the run goes on: Chirkut, and the local model server.
+        var peakApp: Int64 = 0, peakModel: Int64 = 0
+        let sampler = Task { @MainActor in
+            while !Task.isCancelled {
+                peakApp = max(peakApp, ProcessMemory.bytes() ?? 0)
+                if let server = ProcessMemory.modelServer { peakModel = max(peakModel, ProcessMemory.bytes(pid: server) ?? 0) }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
         do { try await work.value } catch { observation.error = Task.isCancelled || work.isCancelled ? "timed out" : "\(error)" }
         timer.cancel()
+        sampler.cancel()
+        observation.peakApp = peakApp
+        observation.peakModel = peakModel
+        observation.firstCall = firstCall.map { $0.timeIntervalSince(began) }
         observation.seconds = Date().timeIntervalSince(began)
         // The answer without the steps shown above it.
         observation.answer = last.split(separator: "\n", omittingEmptySubsequences: false)
@@ -179,9 +212,10 @@ final class TaskSuiteRunner {
         if NSPasteboard.general.changeCount == suiteClipboard { Self.restoreClipboard(clipboard) }
         suiteClipboard = nil
         // Only a Calculator this run opened (the user's own is never touched).
-        if task.id == "open-app" || task.id == "ax-click", !calculatorWasOpen {
-            for running in NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.calculator") { running.terminate() }
+        if Self.touchesCalculator(task), !calculatorWasOpen {
+            for running in NSRunningApplication.runningApplications(withBundleIdentifier: Self.calculator) { running.terminate() }
         }
+        if Self.needsDesk(task) { await quitDesk() }
         try? await Task.sleep(for: .seconds(1))
     }
 
@@ -215,13 +249,69 @@ final class TaskSuiteRunner {
         if made { try? await Task.sleep(for: .seconds(10)) } // Spotlight indexes it
     }
 
+    // MARK: - Suite Desk
+
+    static func needsDesk(_ task: SuiteTask) -> Bool { task.setup.contains(.openDesk) }
+
+    static func touchesCalculator(_ task: SuiteTask) -> Bool {
+        task.setup.contains(.openApp(bundleID: calculator)) || task.checks.contains(.appRunning(bundleID: calculator))
+    }
+
+    /// Apps whose windows a check reads through Accessibility.
+    static func windowChecks(_ task: SuiteTask) -> [String] {
+        task.checks.compactMap {
+            switch $0 {
+            case .windowText(let id, _), .windowNumber(let id, _): id
+            default: nil
+            }
+        }
+    }
+
+    /// The apps a task may act in, by bundle id and the name the UI tools show.
+    static func uiApps(_ task: SuiteTask) -> [(id: String, name: String)] {
+        task.setup.compactMap {
+            switch $0 {
+            case .openApp(let id): (id, id == calculator ? "Calculator" : id)
+            case .openDesk: (TaskSuite.deskID, "Suite Desk")
+            default: nil
+            }
+        }
+    }
+
+    /// A fresh Suite Desk: any old one quit, its state removed, a new one started and its window up.
+    private func openDesk() async {
+        await quitDesk()
+        guard let deskApp else { return }
+        if !FileManager.default.fileExists(atPath: folder.path) {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            madeFolder = true
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.arguments = ["--state", deskStateFile.path]
+        configuration.createsNewApplicationInstance = true
+        _ = try? await NSWorkspace.shared.openApplication(at: deskApp, configuration: configuration)
+        for _ in 0..<20 where Self.windowCount(bundleID: TaskSuite.deskID) == 0 { try? await Task.sleep(for: .milliseconds(250)) }
+        try? await Task.sleep(for: .milliseconds(500))
+    }
+
+    private func quitDesk() async {
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: TaskSuite.deskID)
+        running.forEach { $0.terminate() }
+        for _ in 0..<20 where running.contains(where: { !$0.isTerminated }) { try? await Task.sleep(for: .milliseconds(100)) }
+        running.filter { !$0.isTerminated }.forEach { $0.forceTerminate() }
+        try? FileManager.default.removeItem(at: deskStateFile)
+    }
+
     private var probe: SuiteProbe {
         SuiteProbe(clipboard: { NSPasteboard.general.string(forType: .string) },
                    battery: { PowerMonitor.read().percent },
                    frontApp: { NSWorkspace.shared.frontmostApplication?.localizedName },
                    isRunning: { [weak self] in self?.isRunning($0) ?? false },
                    windowText: { Self.windowText(bundleID: $0) },
-                   hour: { Calendar.current.component(.hour, from: .now) })
+                   hour: { Calendar.current.component(.hour, from: .now) },
+                   deskState: { [deskStateFile] in
+                       (try? Data(contentsOf: deskStateFile)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+                   })
     }
 
     private func isRunning(_ id: String) -> Bool {

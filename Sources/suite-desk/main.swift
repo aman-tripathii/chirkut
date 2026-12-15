@@ -1,0 +1,249 @@
+import AppKit
+
+// Suite Desk: a stand-in app for the multi-step tasks of the Mac task suite (TaskSuite.swift).
+// It copies the shape of the situations an assistant meets in real apps (a mail draft, a file
+// rename, a note edit, a form, a canvas with nothing in the Accessibility tree, a menu command,
+// a value carried from another app, a settings switch) without touching any of the user's own
+// mail, files or notes. Everything it holds is saved as JSON after each change, so the suite
+// checks exactly what happened instead of guessing from the screen.
+//
+//   suite-desk --state <path>     where the state goes (the suite deletes it between runs)
+//
+// Development only: built and wrapped as "Suite Desk.app" by scripts/suite-desk.sh, never shipped.
+
+@MainActor
+final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate {
+    let statePath: String?
+    var window: NSWindow!
+    var lastWritten = ""
+
+    // State the suite reads.
+    var drafts: [[String: String]] = []
+    var files = ["report-old.txt", "budget.xlsx", "photo.png"]
+    var signup: [String: Any]?
+    var canvasHit: String?
+    var archived = false
+    var amount = ""
+
+    // Controls.
+    let to = NSTextField(), subject = NSTextField(), body = NSTextView()
+    let table = NSTableView(), newName = NSTextField()
+    let note = NSTextView()
+    let name = NSTextField(), city = NSTextField(), newsletter = NSButton(checkboxWithTitle: "Newsletter", target: nil, action: nil)
+    let amountField = NSTextField()
+    let autoSync = NSButton(checkboxWithTitle: "Auto Sync", target: nil, action: nil)
+    let badges = NSButton(checkboxWithTitle: "Show Badges", target: nil, action: nil)
+
+    init(statePath: String?) { self.statePath = statePath }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        buildMenu()
+        let tabs = NSTabView()
+        for (title, view) in [("Mail", mailPane()), ("Files", filesPane()), ("Note", notePane()), ("Sign-up", formPane()),
+                              ("Canvas", canvasPane()), ("Amount", amountPane()), ("Settings", settingsPane())] {
+            let item = NSTabViewItem(identifier: title)
+            item.label = title
+            item.view = view
+            tabs.addTabViewItem(item)
+        }
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 420), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        window.title = "Suite Desk"
+        window.contentView = tabs
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+        save()
+        // Text views and switches change without a button: their state is read twice a second.
+        Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in MainActor.assumeIsolated { self.save() } }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    // MARK: Panes
+
+    func mailPane() -> NSView {
+        body.isRichText = false
+        body.setAccessibilityLabel("Message")
+        return stack([labelled("To", to), labelled("Subject", subject), scrolled(body, height: 120),
+                      button("Save Draft", #selector(saveDraft))])
+    }
+
+    func filesPane() -> NSView {
+        let column = NSTableColumn(identifier: .init("name"))
+        column.title = "Name"
+        column.width = 300
+        table.addTableColumn(column)
+        table.dataSource = self
+        table.delegate = self
+        table.setAccessibilityLabel("Files")
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.heightAnchor.constraint(equalToConstant: 130).isActive = true
+        return stack([scroll, labelled("New Name", newName), button("Rename", #selector(rename))])
+    }
+
+    func notePane() -> NSView {
+        note.isRichText = false
+        note.string = "Groceries\nbuy milk\ncall the plumber"
+        note.setAccessibilityLabel("Note")
+        return stack([scrolled(note, height: 200)])
+    }
+
+    func formPane() -> NSView {
+        stack([labelled("Name", name), labelled("City", city), newsletter, button("Submit", #selector(submit))])
+    }
+
+    func canvasPane() -> NSView {
+        let canvas = Canvas { [weak self] hit in self?.canvasHit = hit; self?.save() }
+        canvas.heightAnchor.constraint(equalToConstant: 240).isActive = true
+        canvas.widthAnchor.constraint(equalToConstant: 560).isActive = true
+        return stack([canvas])
+    }
+
+    func amountPane() -> NSView {
+        stack([labelled("Amount", amountField), button("Save Amount", #selector(saveAmount))])
+    }
+
+    func settingsPane() -> NSView {
+        autoSync.state = .on
+        badges.state = .off
+        return stack([autoSync, badges])
+    }
+
+    func buildMenu() {
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Quit Suite Desk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+        main.addItem(appItem)
+        let deskItem = NSMenuItem()
+        let deskMenu = NSMenu(title: "Desk")
+        let archive = NSMenuItem(title: "Archive All", action: #selector(archiveAll), keyEquivalent: "a")
+        archive.keyEquivalentModifierMask = [.command, .shift]
+        archive.target = self
+        deskMenu.addItem(archive)
+        deskItem.submenu = deskMenu
+        main.addItem(deskItem)
+        NSApp.mainMenu = main
+    }
+
+    // MARK: Actions
+
+    @objc func saveDraft() {
+        drafts.append(["to": to.stringValue, "subject": subject.stringValue, "body": body.string])
+        save()
+    }
+
+    @objc func rename() {
+        let row = table.selectedRow
+        let wanted = newName.stringValue.trimmingCharacters(in: .whitespaces)
+        guard files.indices.contains(row), !wanted.isEmpty else { NSSound.beep(); return }
+        files[row] = wanted
+        table.reloadData()
+        save()
+    }
+
+    @objc func submit() {
+        signup = ["name": name.stringValue, "city": city.stringValue, "newsletter": newsletter.state == .on]
+        save()
+    }
+
+    @objc func saveAmount() { amount = amountField.stringValue; save() }
+    @objc func archiveAll() { archived = true; save() }
+
+    // MARK: State
+
+    func save() {
+        let state: [String: Any] = ["drafts": drafts, "files": files, "note": note.string, "signup": signup ?? NSNull(),
+                                    "canvasHit": canvasHit ?? NSNull(), "archived": archived, "amount": amount,
+                                    "autoSync": autoSync.state == .on, "showBadges": badges.state == .on]
+        guard let statePath, let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) else { return }
+        let text = String(decoding: data, as: UTF8.self)
+        guard text != lastWritten else { return }
+        lastWritten = text
+        try? data.write(to: URL(fileURLWithPath: statePath), options: .atomic)
+    }
+
+    // MARK: Table
+
+    func numberOfRows(in tableView: NSTableView) -> Int { files.count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let cell = NSTextField(labelWithString: files[row])
+        cell.setAccessibilityLabel(files[row])
+        return cell
+    }
+
+    // MARK: Layout helpers
+
+    func stack(_ views: [NSView]) -> NSView {
+        let stack = NSStackView(views: views)
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+        let holder = NSView()
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        holder.addSubview(stack)
+        NSLayoutConstraint.activate([stack.topAnchor.constraint(equalTo: holder.topAnchor),
+                                     stack.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
+                                     stack.trailingAnchor.constraint(lessThanOrEqualTo: holder.trailingAnchor)])
+        return holder
+    }
+
+    func labelled(_ title: String, _ field: NSTextField) -> NSView {
+        field.setAccessibilityLabel(title)
+        field.widthAnchor.constraint(equalToConstant: 320).isActive = true
+        let row = NSStackView(views: [NSTextField(labelWithString: title), field])
+        row.spacing = 8
+        return row
+    }
+
+    func scrolled(_ text: NSTextView, height: CGFloat) -> NSView {
+        let scroll = NSScrollView()
+        text.isVerticallyResizable = true
+        text.autoresizingMask = [.width]
+        text.frame = NSRect(x: 0, y: 0, width: 520, height: height)
+        scroll.documentView = text
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        scroll.widthAnchor.constraint(equalToConstant: 540).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: height).isActive = true
+        return scroll
+    }
+
+    func button(_ title: String, _ action: Selector) -> NSButton {
+        NSButton(title: title, target: self, action: action)
+    }
+}
+
+/// Two circles drawn by hand: nothing here is in the Accessibility tree, as in a canvas app.
+@MainActor
+final class Canvas: NSView {
+    let onHit: (String) -> Void
+    let circles: [(String, NSColor, NSRect)] = [("blue", .systemBlue, NSRect(x: 80, y: 60, width: 110, height: 110)),
+                                                ("red", .systemRed, NSRect(x: 340, y: 70, width: 110, height: 110))]
+    init(onHit: @escaping (String) -> Void) { self.onHit = onHit; super.init(frame: .zero) }
+    required init?(coder: NSCoder) { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.textBackgroundColor.setFill()
+        bounds.fill()
+        for (_, color, rect) in circles { color.setFill(); NSBezierPath(ovalIn: rect).fill() }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let hit = circles.first(where: { NSBezierPath(ovalIn: $0.2).contains(point) }) { onHit(hit.0) }
+    }
+}
+
+let arguments = CommandLine.arguments
+let statePath = arguments.firstIndex(of: "--state").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+let app = NSApplication.shared
+app.setActivationPolicy(.regular)
+let desk = Desk(statePath: statePath)
+app.delegate = desk
+app.run()

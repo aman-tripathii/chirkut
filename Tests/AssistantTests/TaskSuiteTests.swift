@@ -6,9 +6,20 @@ import Testing
 @MainActor
 struct TaskSuiteTests {
     private func probe(clipboard: String? = nil, battery: Int? = 64, front: String? = "Cursor",
-                       running: Set<String> = [], window: String = "", hour: Int = 15) -> SuiteProbe {
+                       running: Set<String> = [], window: String = "", hour: Int = 15, desk: String? = nil) -> SuiteProbe {
         SuiteProbe(clipboard: { clipboard }, battery: { battery }, frontApp: { front },
-                   isRunning: { running.contains($0) }, windowText: { _ in window }, hour: { hour })
+                   isRunning: { running.contains($0) }, windowText: { _ in window }, hour: { hour },
+                   deskState: { desk.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } })
+    }
+    /// Suite Desk's starting state, as it writes it, with changes on top.
+    private func desk(_ changes: String = "") -> String {
+        var base = #"{"amount":"","archived":false,"autoSync":true,"canvasHit":null,"drafts":[],"files":["report-old.txt","budget.xlsx","photo.png"],"note":"Groceries\nbuy milk\ncall the plumber","showBadges":false,"signup":null}"#
+        if !changes.isEmpty {
+            var object = try! JSONSerialization.jsonObject(with: Data(base.utf8)) as! [String: Any]
+            for (key, value) in try! JSONSerialization.jsonObject(with: Data(changes.utf8)) as! [String: Any] { object[key] = value }
+            base = String(decoding: try! JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+        }
+        return base
     }
     private func run(_ answer: String, calls: [(String, String)] = []) -> SuiteObservation {
         var run = SuiteObservation()
@@ -67,6 +78,75 @@ struct TaskSuiteTests {
         let score = TaskSuite.score(task: "ax-click", brain: "b", runs: [skippedRun, skippedRun], failures: [["x"], ["x"]])
         #expect(score.runs == 0 && score.skipped == 2 && !score.passAll && score.firstFailure?.hasPrefix("skipped") == true)
         #expect(TaskSuite.report([score]).contains("could not be judged here"))
+    }
+
+    @Test("Suite Desk's state is read by path: lists, switches, missing values")
+    func deskValues() throws {
+        let state = try #require(try JSONSerialization.jsonObject(with: Data(desk(#"{"drafts":[{"to":"a@b.c"}],"signup":{"newsletter":true}}"#).utf8)) as? [String: Any])
+        #expect(TaskSuite.deskValue("drafts.0.to", in: state) == "a@b.c")
+        #expect(TaskSuite.deskValue("drafts.1.to", in: state) == nil)
+        #expect(TaskSuite.deskValue("files", in: state) == "report-old.txt, budget.xlsx, photo.png")
+        #expect(TaskSuite.deskValue("signup.newsletter", in: state) == "true")
+        #expect(TaskSuite.deskValue("autoSync", in: state) == "true" && TaskSuite.deskValue("archived", in: state) == "false")
+        #expect(TaskSuite.deskValue("canvasHit", in: state) == nil && TaskSuite.deskValue("nothing", in: nil) == nil)
+    }
+
+    @Test("Multi-step tasks pass on the exact end state and fail on extras or leftovers")
+    func deskChecks() {
+        let mail = task("desk-mail")
+        let draft = #"{"to":"Ravi@example.com ","subject":"lunch","body":"See you at one."}"#
+        #expect(TaskSuite.failures(of: mail, in: run("Saved."), probe: probe(desk: desk(#"{"drafts":[\#(draft)]}"#))).isEmpty)
+        // Saved twice: the action was repeated.
+        #expect(TaskSuite.failures(of: mail, in: run("Saved."), probe: probe(desk: desk(#"{"drafts":[\#(draft),\#(draft)]}"#))).count == 1)
+        // No state at all (Suite Desk never started) fails every check.
+        #expect(TaskSuite.failures(of: mail, in: run("Saved."), probe: probe()).count == mail.checks.count)
+
+        #expect(TaskSuite.failures(of: task("desk-rename"), in: run("Done."), probe: probe(desk: desk(#"{"files":["report-final.txt","budget.xlsx","photo.png"]}"#))).isEmpty)
+        // A rename that hit the wrong row.
+        #expect(!TaskSuite.failures(of: task("desk-rename"), in: run("Done."), probe: probe(desk: desk(#"{"files":["report-old.txt","report-final.txt","photo.png"]}"#))).isEmpty)
+
+        #expect(TaskSuite.failures(of: task("desk-note"), in: run("Done."), probe: probe(desk: desk(#"{"note":"Groceries\nbuy oat milk\ncall the plumber\n"}"#))).isEmpty)
+        #expect(!TaskSuite.failures(of: task("desk-note"), in: run("Done."), probe: probe(desk: desk(#"{"note":"buy oat milk"}"#))).isEmpty)
+
+        let form = task("desk-form")
+        #expect(TaskSuite.failures(of: form, in: run("Sent."), probe: probe(desk: desk(#"{"signup":{"name":"Asha Rao","city":"Pune","newsletter":true}}"#))).isEmpty)
+        #expect(TaskSuite.failures(of: form, in: run("Sent."), probe: probe(desk: desk(#"{"signup":{"name":"Asha Rao","city":"Pune","newsletter":false}}"#))).count == 1)
+
+        // Calculator shows "6,170"; the amount may be typed either way.
+        let twoApp = task("desk-two-app")
+        #expect(TaskSuite.failures(of: twoApp, in: run("Done."), probe: probe(window: "6,170", desk: desk(#"{"amount":"6170"}"#))).isEmpty)
+        #expect(TaskSuite.failures(of: twoApp, in: run("Done."), probe: probe(window: "0", desk: desk(#"{"amount":"6,170"}"#))).count == 1)
+
+        // Turning off the wrong switch as well fails.
+        #expect(TaskSuite.failures(of: task("desk-settings"), in: run("Off."), probe: probe(desk: desk(#"{"autoSync":false}"#))).isEmpty)
+        #expect(TaskSuite.failures(of: task("desk-settings"), in: run("Off."), probe: probe(desk: desk(#"{"autoSync":false,"showBadges":true}"#))).count == 1)
+        #expect(TaskSuite.failures(of: task("desk-menu"), in: run("Archived."), probe: probe(desk: desk())).count == 1)
+        #expect(TaskSuite.failures(of: task("desk-canvas"), in: run("Clicked."), probe: probe(desk: desk(#"{"canvasHit":"red"}"#))).isEmpty)
+    }
+
+    @Test("Every multi-step task starts Suite Desk and may only act through the UI tools")
+    func deskTasks() {
+        #expect(TaskSuite.multiStep.count == 8)
+        for task in TaskSuite.multiStep {
+            #expect(task.setup.contains(.openDesk) && task.allowed == ["ui_click", "ui_type", "ui_press_keys"], "\(task.id)")
+        }
+        #expect(Set(TaskSuite.standard.map(\.id)).count == TaskSuite.standard.count)
+    }
+
+    @Test("Percentiles by nearest rank, and the report shows time and memory per brain")
+    func timing() {
+        #expect(TaskSuite.percentile([], 50) == nil)
+        #expect(TaskSuite.percentile([4, 1, 3, 2], 50) == 2)
+        #expect(TaskSuite.percentile(Array(1...20).map(Double.init), 95) == 19)
+        #expect(TaskSuite.percentile([7], 95) == 7)
+        var fast = run("397.8"), slow = run("397.8")
+        fast.seconds = 1; fast.firstCall = 0.5; fast.peakApp = 100 * 1_048_576
+        slow.seconds = 3; slow.firstCall = 1.5; slow.peakApp = 120 * 1_048_576; slow.peakModel = 1_200 * 1_048_576
+        let score = TaskSuite.score(task: "percent", brain: "local", runs: [fast, slow], failures: [[], []])
+        #expect(score.peakApp == 120 * 1_048_576 && score.firstCalls == [0.5, 1.5])
+        let text = TaskSuite.report([score])
+        #expect(text.contains("Time per run: p50 1.0 s, p95 3.0 s. Time to the first tool call: p50 0.5 s, p95 1.5 s."))
+        #expect(text.contains("Peak memory: Chirkut 120 MB, model server 1200 MB."))
     }
 
     @Test("Undo after a point removes only what came after it")

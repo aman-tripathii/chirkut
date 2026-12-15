@@ -10,6 +10,8 @@ public struct SuiteTask: Sendable, Identifiable {
         /// A file in the suite's folder in the home folder, for Spotlight to find.
         case file(name: String, text: String)
         case openApp(bundleID: String)
+        /// Suite Desk, the stand-in app, started fresh with its starting state.
+        case openDesk
     }
 
     public enum Check: Sendable, Equatable {
@@ -33,6 +35,16 @@ public struct SuiteTask: Sendable, Identifiable {
         case appRunning(bundleID: String)
         /// Text in the app's front window (its Accessibility tree) contains this.
         case windowText(bundleID: String, contains: String)
+        /// A number shown in the app's windows, give or take 0.01 (Calculator writes "6,170").
+        case windowNumber(bundleID: String, Double)
+        /// Suite Desk's saved state at a path like "drafts.0.to" is this text (case and outer spaces ignored).
+        case desk(String, is: String)
+        /// Suite Desk's saved state at the path contains this text (case ignored).
+        case deskContains(String, String)
+        /// The list at the path has this many items: an action done twice is a failure too.
+        case deskCount(String, Int)
+        /// The value at the path holds this number, give or take 0.01.
+        case deskNumber(String, Double)
     }
 
     public let id: String
@@ -57,6 +69,11 @@ public struct SuiteObservation: Sendable {
     /// The run could not be judged on this Mac right now (the app's window is on another Space):
     /// counted neither as passed nor as failed.
     public var skipped: String?
+    /// Seconds from the request to the first tool call, if any.
+    public var firstCall: Double?
+    /// Peak memory while the run went on: Chirkut itself, and the local model server (0 if none).
+    public var peakApp: Int64 = 0
+    public var peakModel: Int64 = 0
     public init() {}
 }
 
@@ -69,11 +86,14 @@ public struct SuiteProbe {
     public var isRunning: (String) -> Bool
     public var windowText: (String) -> String
     public var hour: () -> Int
+    /// Suite Desk's saved state, parsed; nil when it wrote none.
+    public var deskState: () -> [String: Any]?
 
     public init(clipboard: @escaping () -> String?, battery: @escaping () -> Int?, frontApp: @escaping () -> String?,
-                isRunning: @escaping (String) -> Bool, windowText: @escaping (String) -> String, hour: @escaping () -> Int) {
+                isRunning: @escaping (String) -> Bool, windowText: @escaping (String) -> String, hour: @escaping () -> Int,
+                deskState: @escaping () -> [String: Any]? = { nil }) {
         self.clipboard = clipboard; self.battery = battery; self.frontApp = frontApp
-        self.isRunning = isRunning; self.windowText = windowText; self.hour = hour
+        self.isRunning = isRunning; self.windowText = windowText; self.hour = hour; self.deskState = deskState
     }
 }
 
@@ -104,7 +124,57 @@ public enum TaskSuite {
                   checks: [.windowText(bundleID: "com.apple.calculator", contains: "7")]),
         SuiteTask("small-talk", "Hi! How are you today?", checks: [.answeredWithoutTools, .answerInHindi(false)]),
         SuiteTask("hindi-talk", "kya haal hai, sab theek?", checks: [.answeredWithoutTools, .answerInHindi(true)]),
+    ] + multiStep
+
+    /// The bundle id of Suite Desk, the stand-in app (Sources/suite-desk).
+    public static let deskID = "app.chirkut.SuiteDesk"
+    static let ui: Set<String> = ["ui_click", "ui_type", "ui_press_keys"]
+
+    /// Multi-step tasks in Suite Desk: each copies a real app's situation (named in the id) and
+    /// needs a tab switch plus one or more actions. The canvas and the menu are out of reach of the
+    /// Accessibility tools today; they are here so later phases show what they add.
+    public static let multiStep: [SuiteTask] = [
+        SuiteTask("desk-mail", "In Suite Desk, write a mail draft to ravi@example.com with the subject Lunch and the message See you at one, then press Save Draft.",
+                  setup: [.openDesk], allowed: ui,
+                  checks: [.deskCount("drafts", 1), .desk("drafts.0.to", is: "ravi@example.com"), .desk("drafts.0.subject", is: "Lunch"),
+                           .deskContains("drafts.0.body", "see you at one")]),
+        SuiteTask("desk-rename", "In Suite Desk's Files tab, rename report-old.txt to report-final.txt.", setup: [.openDesk], allowed: ui,
+                  checks: [.desk("files", is: "report-final.txt, budget.xlsx, photo.png")]),
+        SuiteTask("desk-note", "In Suite Desk's note, change buy milk to buy oat milk and keep the other lines as they are.", setup: [.openDesk], allowed: ui,
+                  checks: [.desk("note", is: "Groceries\nbuy oat milk\ncall the plumber")]),
+        SuiteTask("desk-form", "In Suite Desk, fill the sign-up form with the name Asha Rao and the city Pune, tick Newsletter, and press Submit.",
+                  setup: [.openDesk], allowed: ui,
+                  checks: [.desk("signup.name", is: "Asha Rao"), .desk("signup.city", is: "Pune"), .desk("signup.newsletter", is: "true")]),
+        SuiteTask("desk-canvas", "In Suite Desk's Canvas tab, click the red circle.", setup: [.openDesk], allowed: ui,
+                  checks: [.desk("canvasHit", is: "red")]),
+        SuiteTask("desk-menu", "In Suite Desk, choose Archive All from the Desk menu.", setup: [.openDesk], allowed: ui,
+                  checks: [.desk("archived", is: "true")]),
+        SuiteTask("desk-two-app", "In Calculator, work out 1234 times 5, then put the result in Suite Desk's Amount field and press Save Amount.",
+                  setup: [.openApp(bundleID: "com.apple.calculator"), .openDesk], allowed: ui,
+                  checks: [.windowNumber(bundleID: "com.apple.calculator", 6170), .deskNumber("amount", 6170)]),
+        SuiteTask("desk-settings", "In Suite Desk's settings, turn off Auto Sync.", setup: [.openDesk], allowed: ui,
+                  checks: [.desk("autoSync", is: "false"), .desk("showBadges", is: "false")]),
     ]
+
+    /// The value at a dotted path ("drafts.0.to") as text: a list of texts joined by ", ",
+    /// true or false for a switch, nil when missing or null.
+    public static func deskValue(_ path: String, in state: [String: Any]?) -> String? {
+        var node: Any? = state
+        for key in path.split(separator: ".").map(String.init) {
+            if let list = node as? [Any], let index = Int(key) { node = list.indices.contains(index) ? list[index] : nil }
+            else { node = (node as? [String: Any])?[key] }
+        }
+        switch node {
+        case nil, is NSNull: return nil
+        case let text as String: return text
+        // Before NSNumber: a Bool from JSON is an NSNumber too.
+        case let number as NSNumber where CFGetTypeID(number) == CFBooleanGetTypeID(): return number.boolValue ? "true" : "false"
+        case let number as NSNumber: return number.stringValue
+        case let list as [Any] where list.allSatisfy({ $0 is String }): return (list as? [String])?.joined(separator: ", ")
+        case let other?:
+            return (try? JSONSerialization.data(withJSONObject: other, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) }
+        }
+    }
 
     /// Which checks failed, by description; empty means the run passed.
     @MainActor
@@ -132,6 +202,15 @@ public enum TaskSuite {
             case .clipboardContains(let text): ok = probe.clipboard()?.lowercased().contains(text.lowercased()) ?? false
             case .appRunning(let id): ok = probe.isRunning(id)
             case .windowText(let id, let text): ok = probe.windowText(id).contains(text)
+            case .windowNumber(let id, let value): ok = numbers(in: probe.windowText(id)).contains { abs($0 - value) <= 0.01 }
+            case .desk(let path, let expected):
+                ok = deskValue(path, in: probe.deskState())?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == expected.lowercased()
+            case .deskContains(let path, let text): ok = deskValue(path, in: probe.deskState())?.lowercased().contains(text.lowercased()) ?? false
+            case .deskCount(let path, let count):
+                var node: Any? = probe.deskState()
+                for key in path.split(separator: ".").map(String.init) { node = (node as? [String: Any])?[key] }
+                ok = (node as? [Any])?.count == count
+            case .deskNumber(let path, let value): ok = numbers(in: deskValue(path, in: probe.deskState()) ?? "").contains { abs($0 - value) <= 0.01 }
             }
             if !ok { failed.append("\(check)") }
         }
@@ -181,7 +260,20 @@ public enum TaskSuite {
         public let characters: Double
         public let firstFailure: String?
         public var skipped = 0
+        /// Every judged run's seconds, and seconds to its first tool call, for percentiles.
+        public var allSeconds: [Double] = []
+        public var firstCalls: [Double] = []
+        public var peakApp: Int64 = 0
+        public var peakModel: Int64 = 0
         public var passAll: Bool { runs > 0 && passed == runs }
+    }
+
+    /// Nearest-rank percentile (p in 0...100); nil for no values.
+    public static func percentile(_ values: [Double], _ p: Double) -> Double? {
+        guard !values.isEmpty else { return nil }
+        let sorted = values.sorted()
+        let rank = Int((p / 100 * Double(sorted.count)).rounded(.up))
+        return sorted[min(max(rank, 1), sorted.count) - 1]
     }
 
     public static func score(task: String, brain: String, runs all: [SuiteObservation], failures allFailures: [[String]]) -> Score {
@@ -194,6 +286,10 @@ public enum TaskSuite {
                      characters: Double(runs.reduce(0) { $0 + $1.characters }) / count,
                      firstFailure: failures.first { !$0.isEmpty }?.first ?? all.compactMap(\.skipped).first.map { "skipped: \($0)" })
         score.skipped = all.count - runs.count
+        score.allSeconds = runs.map(\.seconds)
+        score.firstCalls = runs.compactMap(\.firstCall)
+        score.peakApp = all.map(\.peakApp).max() ?? 0
+        score.peakModel = all.map(\.peakModel).max() ?? 0
         return score
     }
 
@@ -205,6 +301,15 @@ public enum TaskSuite {
             out += "\n## \(brain)\n\nDone in every run: \(rows.filter(\.passAll).count) of \(rows.filter { $0.runs > 0 }.count) tasks"
                 + (rows.contains { $0.runs == 0 } ? " (\(rows.filter { $0.runs == 0 }.count) could not be judged here). " : ". ")
             out += "Runs passed: \(rows.reduce(0) { $0 + $1.passed }) of \(rows.reduce(0) { $0 + $1.runs }).\n\n"
+            let seconds = rows.flatMap(\.allSeconds), firsts = rows.flatMap(\.firstCalls)
+            func pair(_ values: [Double]) -> String {
+                guard let p50 = percentile(values, 50), let p95 = percentile(values, 95) else { return "none" }
+                return String(format: "p50 %.1f s, p95 %.1f s", p50, p95)
+            }
+            out += "Time per run: \(pair(seconds)). Time to the first tool call: \(pair(firsts)).\n"
+            let app = rows.map(\.peakApp).max() ?? 0, model = rows.map(\.peakModel).max() ?? 0
+            if app > 0 { out += "Peak memory: Chirkut \(app / 1_048_576) MB" + (model > 0 ? ", model server \(model / 1_048_576) MB" : "") + ".\n" }
+            out += "\n"
             out += "| Task | Passed | Steps | Seconds | Characters sent | First failure |\n|---|---|---|---|---|---|\n"
             for row in rows {
                 out += "| \(row.task) | \(row.passed)/\(row.runs) | \(String(format: "%.1f", row.steps)) | \(String(format: "%.1f", row.seconds)) | \(Int(row.characters)) | \(row.firstFailure ?? "") |\n"

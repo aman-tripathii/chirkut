@@ -156,14 +156,7 @@ public final class SecondEar: @unchecked Sendable {
 
     /// Memory this app holds now: the larger of what macOS charges it and what it has resident
     /// (a mapped model file counts in the second only).
-    public static func appMemory() -> Int64? {
-        var info = rusage_info_v4()
-        let status = withUnsafeMutablePointer(to: &info) { pointer in
-            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
-        }
-        guard status == 0 else { return nil }
-        return Int64(max(info.ri_phys_footprint, info.ri_resident_size))
-    }
+    public static func appMemory() -> Int64? { ProcessMemory.bytes() }
 
     static func megabytes(_ bytes: Int64?) -> String { bytes.map { "\($0 / 1_048_576) MB" } ?? "unknown" }
 
