@@ -12,11 +12,14 @@ in English, Hinglish (Latin letters) and Hindi (Devanagari), so the data is ours
   CHIRKUT_DUMP_TOOLS=/tmp/tools.json .build/debug/Chirkut      # the real prompt and tools, then quit it
   training/make_dataset.py /tmp/tools.json training/data         # writes train.jsonl, valid.jsonl, tools.json
 
+With .build/debug/chirkut-cli built (swift build), test.json also records the tools the app's
+ToolPicker offers for each held-out request, so the notebook scores with what the app really sends.
+
 The spoken requests in scripts/brain-test.py (63 on 2026-12-15) are the held-out test: none of them, after
 normalising case and punctuation, may appear here (checked below), and whole templates are kept
 back for valid.jsonl so the score there measures new phrasings, not memory.
 """
-import ast, json, random, re, sys
+import ast, json, random, re, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -233,6 +236,15 @@ def held_out():
             return {normal(case.elts[0].value) for case in node.value.elts}
     raise SystemExit("CASES not found in scripts/brain-test.py")
 
+def picked_tools(prompts, names):
+    """What the app offers per request (chirkut-cli pick-tools, as scripts/brain-test.py does); None without the CLI."""
+    cli = ROOT / ".build/debug/chirkut-cli"
+    if not cli.exists():
+        print("note: no .build/debug/chirkut-cli, the notebook will offer every tool")
+        return [None] * len(prompts)
+    out = subprocess.run([str(cli), "pick-tools", ",".join(names)], input="\n".join(prompts) + "\n", capture_output=True, text=True, check=True).stdout
+    return [json.loads(line) for line in out.splitlines()]
+
 def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
@@ -285,7 +297,9 @@ def main():
     # The held-out test as data for the notebook: (request, right first tools; null = answer without one).
     tree = ast.parse((ROOT / "scripts/brain-test.py").read_text())
     cases = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "CASES")
-    (out / "test.json").write_text(json.dumps([[r, sorted(x for x in ok if x), None in ok] for r, ok in cases], ensure_ascii=False, indent=0))
+    picked = picked_tools([r for r, _ in cases], list(by_name))
+    (out / "test.json").write_text(json.dumps([[r, sorted(x for x in ok if x), None in ok, p] for (r, ok), p in zip(cases, picked)],
+                                              ensure_ascii=False, indent=0))
     (out / "tools.json").write_text(json.dumps(all_tools, ensure_ascii=False))
     print(f"train {counts['train']}, valid {counts['valid']}, test {len(cases)}; tools {len(all_tools)}")
 

@@ -23,14 +23,19 @@ which Chirkut already offers as a local brain.
 
    ```
    colab new -s tune --gpu L4
-   colab upload -s tune training/data /content/data
-   colab exec -s tune -f training/chirkut_tool_tuning.ipynb
+   for f in training/data/*; do colab upload -s tune $f /content/data/${f:t}; done
+   colab exec -s tune --timeout 0 -f training/chirkut_tool_tuning.ipynb
    colab download -s tune /content/out ./tuned
    colab stop -s tune
    ```
 
    An L4 burns about 1.7 to 1.9 compute units an hour and an A100 40 GB about 5.4 (community measurements, 2026).
    Set `EVAL_ONLY = True` in the first cell to score the base model without training.
+   Train on an L4 or A100. The T4 has no bfloat16, so Unsloth loads Gemma 4 in float32 there: fine for scoring, slow and
+   tight for training. `colab upload` needs the folder to exist first:
+   `echo 'import os; os.makedirs("/content/data", exist_ok=True)' | colab exec -s tune`, then upload file by file.
+
+   First score-only run (free T4, 2026-12-15): stock Gemma 4 E4B, 53 of 63 right first steps, with every tool offered.
 
 4. Judge it on the Mac. Run `scripts/brain-test.py` with the tuned GGUF next to the stock one, then run the task suite
    (`CHIRKUT_TASK_SUITE`, see `Sources/Chirkut/TaskSuiteRunner.swift`). It is worth keeping only if it beats the stock model
