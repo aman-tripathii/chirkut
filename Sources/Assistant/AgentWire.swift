@@ -188,19 +188,54 @@ enum AgentWire {
     /// <parameter=topic> … </parameter> </function> </tool_call>`, shown to the user as the reply).
     /// Both written forms are read: that XML one, and a JSON object with "name" and "arguments".
     enum LeakedCalls {
+        /// Qwen's and LFM's `<tool_call>…</tool_call>`, and Gemma 4's own `<|tool_call>call:name{…}<tool_call|>`
+        /// (Gemma wrote one as its answer in the task suite, 2026-12-15).
+        static let marks = [("<tool_call>", "</tool_call>"), ("<|tool_call>", "<tool_call|>")]
+
         static func split(_ text: String) -> (text: String, calls: [ToolCall]) {
-            guard text.contains("<tool_call>") else { return (text, []) }
+            guard marks.contains(where: { text.contains($0.0) }) else { return (text, []) }
             var kept = "", calls: [ToolCall] = []
             var rest = Substring(text)
-            while let open = rest.range(of: "<tool_call>") {
+            while let (open, mark) = marks.compactMap({ mark in rest.range(of: mark.0).map { ($0, mark) } }).min(by: { $0.0.lowerBound < $1.0.lowerBound }) {
                 kept += rest[..<open.lowerBound]
                 let after = rest[open.upperBound...]
-                guard let close = after.range(of: "</tool_call>") else { rest = ""; break }   // half written: hidden
-                if let call = parse(String(after[..<close.lowerBound]), index: calls.count) { calls.append(call) }
+                guard let close = after.range(of: mark.1) else { rest = ""; break }   // half written: hidden
+                let body = String(after[..<close.lowerBound])
+                if let call = mark.0 == "<|tool_call>" ? gemma(body, index: calls.count) : parse(body, index: calls.count) { calls.append(call) }
                 rest = after[close.upperBound...]
             }
             kept += rest
             return (kept.trimmingCharacters(in: .whitespacesAndNewlines), calls)
+        }
+
+        /// `call:ui_click{ref:<|"|>s1:e2<|"|>,replace:true}`: text between `<|"|>` marks, numbers and
+        /// booleans bare.
+        static func gemma(_ body: String, index: Int) -> ToolCall? {
+            let quote = "<|\"|>"
+            var body = Substring(body.trimmingCharacters(in: .whitespacesAndNewlines))
+            if body.hasPrefix("call:") { body = body.dropFirst(5) }
+            guard let brace = body.firstIndex(of: "{"), body.hasSuffix("}") else { return nil }
+            let name = body[..<brace].trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty, name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) else { return nil }
+            var rest = body[body.index(after: brace)..<body.index(before: body.endIndex)]
+            var arguments: [String: Any] = [:]
+            while let colon = rest.firstIndex(of: ":") {
+                let key = rest[..<colon].trimmingCharacters(in: CharacterSet(charactersIn: ", \n"))
+                rest = rest[rest.index(after: colon)...]
+                if rest.hasPrefix(quote) {
+                    let start = rest.index(rest.startIndex, offsetBy: quote.count)
+                    guard let end = rest[start...].range(of: quote) else { return nil }
+                    arguments[key] = String(rest[start..<end.lowerBound])
+                    rest = rest[end.upperBound...]
+                } else {
+                    let end = rest.firstIndex(of: ",") ?? rest.endIndex
+                    let raw = rest[..<end].trimmingCharacters(in: .whitespaces)
+                    arguments[key] = (try? JSONSerialization.jsonObject(with: Data(raw.utf8), options: .fragmentsAllowed)) ?? raw
+                    rest = rest[end...]
+                }
+            }
+            guard let data = try? JSONSerialization.data(withJSONObject: arguments) else { return nil }
+            return ToolCall(id: "leaked_\(index)", name: name, arguments: String(decoding: data, as: UTF8.self))
         }
 
         static func parse(_ body: String, index: Int) -> ToolCall? {

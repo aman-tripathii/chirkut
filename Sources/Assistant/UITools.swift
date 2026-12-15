@@ -307,6 +307,10 @@ final class UISnapshotTool: AgentTool {
             lines.append(line)
         }
         if entries.count > Self.maxListed { lines.append("(\(entries.count - Self.maxListed) more not listed)") }
+        // Gemma looked at the first tab, did not find the Files list, and asked the user (2026-12-15).
+        if entries.contains(where: { $0.kind == "tab" }) {
+            lines.append("Only the open tab's controls are listed. To reach controls on another tab, click that tab, then take a new ui_snapshot.")
+        }
         return lines.joined(separator: "\n")
     }
 }

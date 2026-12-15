@@ -103,6 +103,8 @@ enum UIRoles {
         case ("AXTextField", "AXSearchField"): "search field"
         case ("AXButton", _): "button"
         case ("AXCheckBox", _): "checkbox"
+        // AppKit's tab buttons: called tabs, so a model knows a click shows another page of controls.
+        case ("AXRadioButton", "AXTabButton"): "tab"
         case ("AXRadioButton", _): "radio button"
         case ("AXPopUpButton", _): "pop-up menu"
         case ("AXMenuButton", _): "menu button"

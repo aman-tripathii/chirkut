@@ -36,6 +36,10 @@ struct LocalBrainTests {
         var log: [String] = []
         // CHIRKUT_LINES: one sentence a line; "~" first means heard without the name.
         for line in (ProcessInfo.processInfo.environment["CHIRKUT_LINES"] ?? "what is the capital of France\nwhat time is it").split(separator: "\n").map(String.init) {
+            // CHIRKUT_FRESH=1: each sentence on its own, as the task suite runs them. Without it the judge also reads
+            // the two exchanges before, so a run of unrelated sentences changes with every answer (9 of 75 between
+            // two runs of the same code, 2026-12-15).
+            if ProcessInfo.processInfo.environment["CHIRKUT_FRESH"] == "1" { provider.reset() }
             let began = Date(), heard = line.hasPrefix("~") ? String(line.dropFirst()) : line
             let decision = await provider.judge(heard, wasCalled: !line.hasPrefix("~")), judged = Date().timeIntervalSince(began)
             var last = "", first: Double?
