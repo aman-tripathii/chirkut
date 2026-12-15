@@ -35,6 +35,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
     var archived = false
     var amount = ""
     var starred = false
+    let raw = RawField()
 
     // Controls.
     let to = NSTextField(), subject = NSTextField(), body = NSTextView()
@@ -51,7 +52,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
         buildMenu()
         tabs = NSTabView()
         for (title, view) in [("Mail", mailPane()), ("Files", filesPane()), ("Note", notePane()), ("Sign-up", formPane()),
-                              ("Canvas", canvasPane()), ("Amount", amountPane()), ("Settings", settingsPane())] {
+                              ("Canvas", canvasPane()), ("Amount", amountPane()), ("Settings", settingsPane()), ("Raw", rawPane())] {
             let item = NSTabViewItem(identifier: title)
             item.label = title
             item.view = view
@@ -119,6 +120,11 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
         stack([labelled("Amount", amountField), button("Save Amount", #selector(saveAmount))])
     }
 
+    func rawPane() -> NSView {
+        raw.onChange = { [weak self] in self?.save() }
+        return stack([NSTextField(labelWithString: "Raw text"), raw])
+    }
+
     func settingsPane() -> NSView {
         autoSync.state = .on
         badges.state = .off
@@ -132,6 +138,15 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
         appMenu.addItem(withTitle: "Quit Suite Desk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
+        // Edit, as every Mac app has it: ⌘V reaches a field's paste through this menu.
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
+        main.addItem(editItem)
         let deskItem = NSMenuItem()
         let deskMenu = NSMenu(title: "Desk")
         let archive = NSMenuItem(title: "Archive All", action: #selector(archiveAll), keyEquivalent: "a")
@@ -199,7 +214,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
     func save() {
         let state: [String: Any] = ["drafts": drafts, "files": files, "note": note.string, "signup": signup ?? NSNull(),
                                     "canvasHit": canvasHit ?? NSNull(), "archived": archived, "amount": amount,
-                                    "autoSync": autoSync.state == .on, "showBadges": badges.state == .on, "starred": starred,
+                                    "autoSync": autoSync.state == .on, "showBadges": badges.state == .on, "starred": starred, "raw": raw.text,
                                     "events": events, "targets": targets()]
         guard let statePath, let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) else { return }
         let text = String(decoding: data, as: UTF8.self)
@@ -259,6 +274,50 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
     func button(_ title: String, _ action: Selector) -> NSButton {
         NSButton(title: title, target: self, action: action)
     }
+}
+
+/// A text field that takes typed keys and pasting but refuses a value set through Accessibility, as many web
+/// and custom fields do: the test for ui_type's keystroke and paste fallbacks.
+@MainActor
+final class RawField: NSView, @MainActor NSTextInputClient {
+    var text = "" { didSet { needsDisplay = true; onChange?() } }
+    var onChange: (() -> Void)?
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        widthAnchor.constraint(equalToConstant: 520).isActive = true
+        heightAnchor.constraint(equalToConstant: 120).isActive = true
+    }
+    convenience init() { self.init(frame: .zero) }
+    required init?(coder: NSCoder) { nil }
+    override var acceptsFirstResponder: Bool { true }
+    override func becomeFirstResponder() -> Bool { needsDisplay = true; return true }
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .textField }
+    override func accessibilityLabel() -> String? { "Raw text" }
+    override func accessibilityValue() -> Any? { text }
+    override func isAccessibilityFocused() -> Bool { window?.firstResponder === self }
+    override func setAccessibilityFocused(_ focused: Bool) { if focused { window?.makeFirstResponder(self) } }
+    override func setAccessibilityValue(_ value: Any?) {}   // refused on purpose
+    override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self) }
+    override func keyDown(with event: NSEvent) { interpretKeyEvents([event]) }
+    @objc func paste(_ sender: Any?) { if let pasted = NSPasteboard.general.string(forType: .string) { text += pasted } }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.textBackgroundColor.setFill(); bounds.fill()
+        NSColor.separatorColor.setStroke(); NSBezierPath(rect: bounds.insetBy(dx: 0.5, dy: 0.5)).stroke()
+        (String(text.suffix(300)) as NSString).draw(in: bounds.insetBy(dx: 6, dy: 6), withAttributes: [.font: NSFont.systemFont(ofSize: 13)])
+    }
+    // NSTextInputClient: typed text arrives here, emoji and Devanagari included.
+    func insertText(_ string: Any, replacementRange: NSRange) { text += (string as? String) ?? (string as? NSAttributedString)?.string ?? "" }
+    override func doCommand(by selector: Selector) {}
+    func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {}
+    func unmarkText() {}
+    func selectedRange() -> NSRange { NSRange(location: (text as NSString).length, length: 0) }
+    func markedRange() -> NSRange { NSRange(location: NSNotFound, length: 0) }
+    func hasMarkedText() -> Bool { false }
+    func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? { nil }
+    func validAttributesForMarkedText() -> [NSAttributedString.Key] { [] }
+    func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect { window?.convertToScreen(convert(bounds, to: nil)) ?? .zero }
+    func characterIndex(for point: NSPoint) -> Int { 0 }
 }
 
 /// A button Accessibility can see but not press (no press action), as some custom controls are: only a real

@@ -7,12 +7,15 @@ public enum InputAction: Sendable, Equatable {
     case click(CGPoint, count: Int = 1)
     case rightClick(CGPoint)
     case key(CGKeyCode, flags: CGEventFlags = [])
+    /// Text typed as Unicode key events, in chunks the system accepts (see Typing.chunks).
+    case text(String)
 
     public var name: String {
         switch self {
         case .click(_, let count): count == 2 ? "double-click" : "click"
         case .rightClick: "right-click"
         case .key: "key"
+        case .text: "text"
         }
     }
 }
@@ -86,6 +89,15 @@ public final class TaggedEventPoster: InputPoster {
             down.flags = flags
             up.flags = flags
             return [down, up]
+        case .text(let text):
+            return try Typing.chunks(text).flatMap { chunk -> [CGEvent] in
+                guard let down = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: true),
+                      let up = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: false) else { throw ToolFailure("Could not make the typing events.") }
+                let units = Array(chunk.utf16)
+                down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+                up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+                return [down, up]
+            }
         }
     }
 
