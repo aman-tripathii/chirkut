@@ -417,10 +417,15 @@ struct LoopGuard {
 
     /// Arguments with keys sorted, so {"a":1,"b":2} and {"b":2,"a":1} count as the same call.
     static func normalized(_ arguments: String) -> String {
-        guard let object = try? JSONSerialization.jsonObject(with: Data(arguments.utf8)),
-              let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else {
-            return arguments.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text: String
+        if let object = try? JSONSerialization.jsonObject(with: Data(arguments.utf8)),
+           let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) {
+            text = String(decoding: data, as: UTF8.self)
+        } else {
+            text = arguments.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return String(decoding: data, as: UTF8.self)
+        // A ref names the same element across snapshots by its number: "s5ph:e5" and "s5d6:e5" are one button,
+        // pressed again (LFM3 pressed Calculator's 7 eleven times, each with a fresh snapshot, 2026-12-15).
+        return text.replacingOccurrences(of: #"s[a-z0-9]{3}:(e\d+)"#, with: "$1", options: .regularExpression)
     }
 }

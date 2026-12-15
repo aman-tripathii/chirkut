@@ -126,6 +126,9 @@ final class TaskSuiteRunner {
                 if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
                     _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: .init())
                     try? await Task.sleep(for: .seconds(2))
+                    // Calculator keeps its display between launches: every run starts from zero, or an earlier task's
+                    // 7 (and a model's) is still there and no answer can be right.
+                    if id == Self.calculator { Self.pressAll(identifiers: ["AllClear", "Clear"], in: id) }
                 }
             case .openDesk: await openDesk()
             case .file: break // made once, before the runs
@@ -256,6 +259,25 @@ final class TaskSuiteRunner {
     }
 
     // MARK: - Suite Desk
+
+    /// Presses the first button found with each identifier, in the app's windows, through Accessibility.
+    static func pressAll(identifiers: [String], in bundleID: String) {
+        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.processIdentifier else { return }
+        func find(_ element: AXUIElement, _ id: String, depth: Int) -> AXUIElement? {
+            guard depth < 12 else { return nil }
+            var value: CFTypeRef?
+            if AXUIElementCopyAttributeValue(element, kAXIdentifierAttribute as CFString, &value) == .success, value as? String == id { return element }
+            var children: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children) == .success, let list = children as? [AXUIElement] else { return nil }
+            for child in list { if let hit = find(child, id, depth: depth + 1) { return hit } }
+            return nil
+        }
+        var windows: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXWindowsAttribute as CFString, &windows) == .success,
+              let window = (windows as? [AXUIElement])?.first else { return }
+        // "Clear" clears the entry, "All Clear" the whole sum; whichever the display shows, twice to be sure.
+        for _ in 0..<2 { for id in identifiers { if let button = find(window, id, depth: 0) { AXUIElementPerformAction(button, kAXPressAction as CFString) } } }
+    }
 
     static func needsDesk(_ task: SuiteTask) -> Bool { task.setup.contains(.openDesk) }
 
