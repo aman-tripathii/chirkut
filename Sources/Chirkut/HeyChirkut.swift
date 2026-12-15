@@ -211,7 +211,9 @@ final class HeyChirkut {
         holdTimer = nil
         bargeIn = nil
         if on {
-            guard listener.isRunning, DuplexAudio.isPossible else { return }
+            guard listener.isRunning else { return }
+            // Said, not silent: without it Chirkut hears its own voice and only its name or "stop" can cut in.
+            if let why = DuplexAudio.whyNotPossible { log("echo cancelling off: \(why); only its name or stop interrupts"); return }
             do { try DuplexAudio.shared.start(); listener.useDuplex(true); log("echo cancelling on") } catch { log("echo cancelling failed: \(error)") }
         } else {
             listener.useDuplex(false)
