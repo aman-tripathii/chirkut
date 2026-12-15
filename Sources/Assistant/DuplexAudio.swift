@@ -197,6 +197,39 @@ public final class DuplexAudio {
     }
 
     /// True when the current input (or output) is the Mac's own; nil when it cannot be told.
+    /// Why echo cancelling cannot run now, for the log and Diagnostics; nil when it can. It needs the Mac's own
+    /// microphone and speakers: AirPlay plays about two seconds late, Bluetooth and other speakers are outside
+    /// what the canceller hears (Chirkut's voice on an AirPlay output was heard as the user, 2026-12-15).
+    public nonisolated static var whyNotPossible: String? {
+        let input = transport(input: true), output = transport(input: false)
+        if output != kAudioDeviceTransportTypeBuiltIn { return "the sound goes to \(name(output)), not the Mac's own speakers" }
+        if input != kAudioDeviceTransportTypeBuiltIn { return "the microphone is \(name(input)), not the Mac's own" }
+        return nil
+    }
+
+    nonisolated static func name(_ transport: UInt32?) -> String {
+        switch transport {
+        case kAudioDeviceTransportTypeAirPlay: "AirPlay"
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: "a Bluetooth device"
+        case kAudioDeviceTransportTypeUSB: "a USB device"
+        case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: "a display"
+        case kAudioDeviceTransportTypeVirtual, kAudioDeviceTransportTypeAggregate: "a virtual or combined device"
+        case nil: "unknown"
+        default: "another device"
+        }
+    }
+
+    nonisolated static func transport(input: Bool) -> UInt32? {
+        var address = AudioObjectPropertyAddress(mSelector: input ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var device = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr else { return nil }
+        address.mSelector = kAudioDevicePropertyTransportType
+        var transport: UInt32 = 0
+        size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &transport) == noErr else { return nil }
+        return transport
+    }
+
     nonisolated static func device(input: Bool) -> Bool? {
         var address = AudioObjectPropertyAddress(mSelector: input ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var device = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)

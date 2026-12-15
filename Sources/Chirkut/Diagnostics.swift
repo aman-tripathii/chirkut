@@ -59,6 +59,7 @@ struct DiagnosticsReport {
             : !hey.mayStartMicrophone ? "waiting for setup" : hey.problem ?? "on"
         report.permissions = ["Accessibility: \(AccessibilityAccess.isGranted ? "allowed" : "off")", "Microphone: \(micText)",
                               "Screen Recording: \(ScreenAccess.check())",
+                              "Echo cancelling: \(DuplexAudio.whyNotPossible.map { "not possible, \($0)" } ?? "possible")",
                               "Listening: \(listening)", "Speech language: \(VoiceInput.preferredLocale.identifier)",
                               "Speech models installed: \(await DictationTranscriber.installedLocales.map(\.identifier).sorted().joined(separator: ", "))",
                               "Speech model download: \(hey.downloadProblem ?? (hey.standIn.map { "\($0.using) standing in for \($0.for)" } ?? "-"))",
