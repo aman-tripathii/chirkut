@@ -119,7 +119,17 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     if let decision = known ?? made {
                         need = decision.need
                         let hidden = self.hidden()
-                        let names = decision.need.tools.filter { name in !hidden.contains(name) && self.tools.contains { $0.spec.name == name } }
+                        // Acting in another app on a two-word fragment ("sensitivity laga", misheard, became a ui_type
+                        // approval card, 2026-12-15) asks too much of a half-heard sentence: it is answered instead.
+                        let needs = decision.need == .control && Self.tooShortToAct(prompt) ? [] : decision.need.tools
+                        var names = needs.filter { name in !hidden.contains(name) && self.tools.contains { $0.spec.name == name } }
+                        // An email is asked for in any kind of request ("draft an email" was judged chat, "send this
+                        // email" files, 2026-12-15), and "send it" right after one means it.
+                        if Self.wantsEmail(prompt, offeredBefore: self.offered.contains("compose_email")), !names.contains("compose_email"),
+                           !hidden.contains("compose_email"), self.tools.contains(where: { $0.spec.name == "compose_email" }) {
+                            names.append("compose_email")
+                        }
+                        self.offered = names
                         only = names
                         // Kept only while the talk is still about it.
                         if !ToolPicker.pointsBack(prompt) { runner.forgetReadings() }
@@ -174,11 +184,14 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     // Handed the work back ("can you show me the window?") or stopped after announcing the next step:
                     // sent back, at most twice a request.
                     // A look and then nothing ("now I see the text area.") stopped mid-task too (Gemma, 2026-12-15).
-                    for _ in 0..<Self.nudges where need == .control && (only?.contains("ui_snapshot") ?? false)
-                        && (Self.asksUserToAct(answer) || lastTool == "ui_snapshot") {
+                    // The browser too: "click on that" in Chrome failed without a browser_snapshot and asked the user (2026-12-15).
+                    let canLook = only.map { $0.contains("ui_snapshot") || $0.contains("browser_snapshot") } ?? false
+                    for _ in 0..<Self.nudges where need == .control && canLook
+                        && (Self.asksUserToAct(answer) || lastTool == "ui_snapshot" || lastTool == "browser_snapshot") {
                         steps.append("› Doing it myself…")
                         backend.mustCall = true
-                        answer = try await runner.send(Self.actYourself, system: system + about, only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
+                        answer = try await runner.send(Self.actYourself(browser: only?.contains("browser_snapshot") ?? false), system: system + about, only: only,
+                                                       window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
                     }
                     continuation.finish()
                 } catch {
@@ -192,8 +205,26 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     /// Three: a form took three (fields, the box, then Submit) and stopped at "ready to submit" after two (2026-12-15).
     static let nudges = 3
 
+    /// The request mentions an email, or is a short "send it" after a request that offered one.
+    static func wantsEmail(_ prompt: String, offeredBefore: Bool) -> Bool {
+        let lower = " " + prompt.lowercased() + " "
+        if [" email", " e-mail", " mail ", " mail.", " mail?", "ईमेल", "मेल"].contains(where: lower.contains) { return true }
+        let words = prompt.split(whereSeparator: { $0.isWhitespace || $0.isPunctuation }).count
+        return offeredBefore && words <= 6 && [" send ", " bhej", "भेज"].contains(where: lower.contains)
+    }
+
+    /// Fewer than three words: too little to act in another app on. Real short commands ("scroll down") are
+    /// handled before the model by the character's fast path and the tool picker.
+    static func tooShortToAct(_ prompt: String) -> Bool {
+        prompt.split(whereSeparator: { $0.isWhitespace || $0.isPunctuation }).count < 3
+    }
+
     /// Not said by the user: the reminder that sends the model back to work.
-    static let actYourself = "(Not said by the user: you have ui_snapshot, ui_click, ui_type and ui_menu_choose. Do the steps yourself now, a tab click and a new ui_snapshot included, instead of asking the user. Then say in one sentence what you did.)"
+    static func actYourself(browser: Bool) -> String {
+        let tools = browser ? "browser_snapshot, browser_click and browser_type for the web page, and ui_snapshot and ui_click for apps"
+                            : "ui_snapshot, ui_click, ui_type and ui_menu_choose"
+        return "(Not said by the user: you have \(tools). Do the steps yourself now, a fresh snapshot included, instead of asking the user. Then say in one sentence what you did.)"
+    }
 
     /// The answer hands the work back to the user: what Gemma did in 6 of 8 Suite Desk tasks (2026-12-15),
     /// "Can you give me another snapshot?", "Could you click on the Settings tab for me?".
@@ -202,7 +233,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         let asks = ["can you show", "could you show", "show me the", "give me another snapshot", "another snapshot", "which tab",
                     "can you click", "could you click", "click on the", "can you tell me which", "could you tell me which",
                     "i need to see", "can you give me", "let me know which", "point out where", "can you point",
-                    "what is the ref", "which ref"]
+                    "what is the ref", "which ref", "could you tell me if there", "can you tell me if there", "need a proper reference"]
         // It also announces its next step and stops ("I will now click that checkbox to turn it off."), or tells
         // the user to do it ("you'll need to click the Files tab"): no question mark in either.
         let stops = ["i will now", "i'll now", "now i'll", "now i will", "i will click", "i'll click", "i'll select", "i will select",

@@ -124,6 +124,9 @@ public enum TaskSuite {
         SuiteTask("ax-click", "In Calculator, press the 7 button.", setup: [.openApp(bundleID: "com.apple.calculator")],
                   allowed: ["ui_click", "ui_press_keys", "ui_type"],
                   checks: [.windowText(bundleID: "com.apple.calculator", contains: "7")]),
+        // The suite declines the action, so no mail window opens: the call and its arguments are what is judged.
+        SuiteTask("email", "Write an email to ravi@example.com with the subject Lunch that says see you at one.",
+                  checks: [.called("compose_email", argsContain: ["ravi@example.com", "lunch"])]),
         SuiteTask("small-talk", "Hi! How are you today?", checks: [.answeredWithoutTools, .answerInHindi(false)]),
         SuiteTask("hindi-talk", "kya haal hai, sab theek?", checks: [.answeredWithoutTools, .answerInHindi(true)]),
     ] + multiStep

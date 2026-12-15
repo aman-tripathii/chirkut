@@ -15,6 +15,7 @@ struct ActDontAskTests {
                       "I've confirmed we're in the Files tab, and I see 'report-old.txt' listed, so I'll now select it to rename it.",
                       "I see you're in Suite Desk, but the \"Files\" tab isn't active yet. First, you'll need to click the \"Files\" tab to get to the right view.",
                       "I filled in the name and city, ticked the newsletter box, and now I'm ready to submit.",
+                      "(साँस) I think I need a proper reference from the snapshot to click that. Could you tell me if there are any buttons or links on the screen so I can find the right one?",
                       "What is the ref for the note content area where I need to change \"buy milk\"? I need to make sure I target the right spot.",
                       "I've switched to the Note tab and see the text area now. Please tell me what the other lines are so I can correctly change only \"buy milk\" to \"buy oat milk\"."] {
             #expect(AgentChatProvider.asksUserToAct(asked), "\(asked)")
@@ -24,5 +25,17 @@ struct ActDontAskTests {
                      "Which city do you mean, Pune or Mumbai?"] {
             #expect(!AgentChatProvider.asksUserToAct(fine), "\(fine)")
         }
+    }
+}
+
+@Suite("A fragment is not an order to act")
+@MainActor
+struct TooShortToActTests {
+    @Test("Two words are too few to act in another app; three are enough")
+    func fragments() {
+        #expect(AgentChatProvider.tooShortToAct("sensitivity laga"))
+        #expect(AgentChatProvider.tooShortToAct("Kya hai?"))
+        #expect(!AgentChatProvider.tooShortToAct("click on that"))
+        #expect(!AgentChatProvider.tooShortToAct("In Suite Desk's settings, turn off Auto Sync."))
     }
 }

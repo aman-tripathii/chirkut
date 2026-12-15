@@ -53,7 +53,7 @@ public enum ActionTools {
     @MainActor
     public static func all(log: AssistantUndoLog) -> [AgentTool] {
         [OpenAppTool(log: log), OpenURLTool(log: log), OpenFileTool(log: log), CopyTool(log: log),
-         NoteTool(log: log), ReminderTool(log: log), ShortcutsListTool(), RunShortcutTool(log: log),
+         NoteTool(log: log), ReminderTool(log: log), EmailDraftTool(log: log), ShortcutsListTool(), RunShortcutTool(log: log),
          UndoTool(log: log)]
     }
 }
@@ -205,6 +205,45 @@ final class CopyTool: AgentTool {
             if let previous { board.setString(previous, forType: .string) }
         }
         return "Copied \(text.count) characters."
+    }
+}
+
+/// A new email in the person's own mail app, filled in, for them to read and send: Chirkut drafted a team email
+/// and then could only say "copy it into your email" (2026-12-15). It never sends anything itself.
+@MainActor
+final class EmailDraftTool: AgentTool {
+    let spec = ToolSpec(name: "compose_email",
+                        description: "Opens a new email in the user's mail app with the recipient, subject and text filled in, for them to check and send. Chirkut never sends it.",
+                        parameters: [ToolParameter("subject", .string, "The subject line"),
+                                     ToolParameter("body", .string, "The email's text"),
+                                     ToolParameter("to", .string, "Email addresses, separated by commas; leave out if not known", required: false)],
+                        effect: .action)
+    let log: AssistantUndoLog
+    init(log: AssistantUndoLog) { self.log = log }
+
+    func summary(_ arguments: [String: Any]) -> String {
+        let to = (arguments["to"] as? String).map { " to \($0)" } ?? ""
+        return "New email\(to): \u{201C}\(arguments["subject"] as? String ?? "")\u{201D}"
+    }
+
+    static func url(to: String?, subject: String, body: String) -> URL? {
+        var parts = URLComponents()
+        parts.scheme = "mailto"
+        parts.path = (to ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ",")
+        parts.queryItems = [URLQueryItem(name: "subject", value: subject), URLQueryItem(name: "body", value: body)]
+        // mailto wants spaces as %20, never "+".
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return parts.url
+    }
+
+    func run(_ arguments: [String: Any]) async throws -> String {
+        let subject = arguments["subject"] as? String ?? "", body = arguments["body"] as? String ?? ""
+        guard !subject.isEmpty || !body.isEmpty else { throw ToolFailure("Give the email a subject or some text.") }
+        guard let url = Self.url(to: arguments["to"] as? String, subject: subject, body: body) else { throw ToolFailure("Could not make the email.") }
+        guard NSWorkspace.shared.urlForApplication(toOpen: url) != nil else { throw ToolFailure("No mail app is set up on this Mac to open an email.") }
+        NSWorkspace.shared.open(url)
+        log.record("opened an email draft \u{201C}\(subject)\u{201D}", undo: nil)
+        return "Opened a new email \u{201C}\(subject)\u{201D} in the mail app, filled in. The user checks it and presses Send; Chirkut did not send it."
     }
 }
 

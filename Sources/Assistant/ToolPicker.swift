@@ -26,6 +26,7 @@ public enum ToolPicker {
         "wikipedia": ["wikipedia", "who is", "who was", "what is", "history of", "tell me about", "kaun hai", "kaun tha", "kya hai", "कौन है", "क्या है"],
         "calendar_events": ["calendar", "meeting*", "schedule*", "event*", "appointment*", "free at", "am i free", "busy", "कैलेंडर", "मीटिंग"],
         "create_reminder": ["remind*", "yaad dila*", "yaad kara*", "याद दिला", "रिमाइंड"],
+        "compose_email": ["email", "e-mail", "mail", "send it", "send this", "draft"],
         "create_note": ["note", "notes", "jot", "write down", "likh lo", "नोट"],
         "open_app": ["open", "launch", "start", "kholo", "khol do", "chalu", "खोलो", "खोल"],
         "open_url": ["open", "go to", "website", "site", "link", "url", "youtube", "google", "github", "kholo", "खोलो", ".com", ".in", ".org"],
