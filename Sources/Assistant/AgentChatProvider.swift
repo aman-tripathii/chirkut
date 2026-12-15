@@ -110,6 +110,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     // A small local model chooses well among a few tools and badly among thirty.
                     var only: [String]?
                     var need: Mind.Need?
+                    // The last tool the model called this request: ending right after a look is stopping mid-task.
+                    var lastTool: String?
                     var system = AssistantInstructions.agent, about = AssistantInstructions.aboutUser, note = "", examples: [(String, String)] = []
                     AssistantInstructions.isSerious = false
                     let known = self.judged?.heard == prompt ? self.judged?.decision : nil
@@ -158,6 +160,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                             text = turnText
                         case .toolStarted(let name, let arguments):
                             self.observeCall?(name, arguments)
+                            lastTool = name
                             text = ""
                             steps.append("› " + Self.label(name) + "…")
                         case .toolFinished(let name, let ok):
@@ -170,7 +173,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     var answer = try await runner.send(prompt, system: system + about, only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: examples, onEvent: handle)
                     // Handed the work back ("can you show me the window?") or stopped after announcing the next step:
                     // sent back, at most twice a request.
-                    for _ in 0..<Self.nudges where need == .control && (only?.contains("ui_snapshot") ?? false) && Self.asksUserToAct(answer) {
+                    // A look and then nothing ("now I see the text area.") stopped mid-task too (Gemma, 2026-12-15).
+                    for _ in 0..<Self.nudges where need == .control && (only?.contains("ui_snapshot") ?? false)
+                        && (Self.asksUserToAct(answer) || lastTool == "ui_snapshot") {
                         steps.append("› Doing it myself…")
                         backend.mustCall = true
                         answer = try await runner.send(Self.actYourself, system: system + about, only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
@@ -184,7 +189,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         }
     }
 
-    static let nudges = 2
+    /// Three: a form took three (fields, the box, then Submit) and stopped at "ready to submit" after two (2026-12-15).
+    static let nudges = 3
 
     /// Not said by the user: the reminder that sends the model back to work.
     static let actYourself = "(Not said by the user: you have ui_snapshot, ui_click, ui_type and ui_menu_choose. Do the steps yourself now, a tab click and a new ui_snapshot included, instead of asking the user. Then say in one sentence what you did.)"
@@ -195,11 +201,13 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         let lower = text.lowercased()
         let asks = ["can you show", "could you show", "show me the", "give me another snapshot", "another snapshot", "which tab",
                     "can you click", "could you click", "click on the", "can you tell me which", "could you tell me which",
-                    "i need to see", "can you give me", "let me know which", "point out where", "can you point"]
+                    "i need to see", "can you give me", "let me know which", "point out where", "can you point",
+                    "what is the ref", "which ref"]
         // It also announces its next step and stops ("I will now click that checkbox to turn it off."), or tells
         // the user to do it ("you'll need to click the Files tab"): no question mark in either.
         let stops = ["i will now", "i'll now", "now i'll", "now i will", "i will click", "i'll click", "i'll select", "i will select",
-                     "you'll need to click", "you need to click", "please click", "please tell me what", "what text field should"]
+                     "you'll need to click", "you need to click", "please click", "please tell me what", "what text field should",
+                     "ready to submit", "ready for submission", "now i'm ready", "now i am ready"]
         return lower.contains("?") && asks.contains { lower.contains($0) } || stops.contains { lower.contains($0) }
     }
 
