@@ -316,7 +316,7 @@ public enum UITools {
     public static func all(log: AssistantUndoLog) -> [AgentTool] {
         let store = UISnapshotStore()
         return [UISnapshotTool(store: store), UIClickTool(store: store, log: log),
-                UITypeTool(store: store, log: log), UIKeysTool(log: log), MenuListTool(), MenuChooseTool(log: log)]
+                UITypeTool(store: store, log: log), UIKeysTool(log: log), MenuListTool(), MenuChooseTool(log: log), ClickTextTool(log: log)]
     }
 }
 
@@ -364,7 +364,8 @@ final class UIClickTool: AgentTool {
                         parameters: [ToolParameter("ref", .string, "The ref from ui_snapshot")], effect: .action)
     let store: UISnapshotStore
     let log: AssistantUndoLog
-    init(store: UISnapshotStore, log: AssistantUndoLog) { self.store = store; self.log = log }
+    let poster: InputPoster
+    init(store: UISnapshotStore, log: AssistantUndoLog, poster: InputPoster = ArbitratedPoster()) { self.store = store; self.log = log; self.poster = poster }
 
     func precheck(_ arguments: [String: Any]) -> String? {
         if case .failure(let failure) = store.entry(arguments["ref"] as? String) { return failure.message }
@@ -373,13 +374,27 @@ final class UIClickTool: AgentTool {
 
     func summary(_ arguments: [String: Any]) -> String { "Click \(store.describe(arguments["ref"] as? String))" }
 
+    /// Whether Accessibility offers any way to click it; when not, a real pointer click is the fallback.
+    static func pressable(_ element: AXUIElement) -> Bool {
+        !Set(AX.actions(element)).isDisjoint(with: [kAXPressAction, kAXConfirmAction, kAXPickAction]) || AX.settable(element, kAXSelectedAttribute)
+    }
+
     func run(_ arguments: [String: Any]) async throws -> String {
         try AccessibilityAccess.require()
         // Not posted input, but still acting in the person's app: it yields the same way.
         try InputArbiter.shared.mayPost()
         let (snapshot, entry, element) = try store.live(arguments["ref"] as? String)
         guard AX.bool(element, kAXEnabledAttribute) ?? true else { throw ToolFailure("That \(entry.kind) is disabled; nothing was clicked.") }
-        let how = try Self.click(element)
+        let how: String
+        if Self.pressable(element) {
+            how = try Self.click(element)
+        } else if let frame = AX.frame(element), frame.width >= 2, frame.height >= 2 {
+            // A custom control with no press action: a tagged pointer click on it, after checking nothing covers it.
+            let point = try await Pointer.click(frame, pid: snapshot.pid, expected: element, poster: poster)
+            how = "pointer at \(Int(point.x)), \(Int(point.y))"
+        } else {
+            throw ToolFailure("That \(entry.kind) can be neither pressed nor located on screen; nothing was clicked.")
+        }
         log.record("clicked \(store.describe(arguments["ref"] as? String))", undo: nil)
         return "Clicked the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}") in \(snapshot.appName) (\(how)). Take a new ui_snapshot to see the result."
     }

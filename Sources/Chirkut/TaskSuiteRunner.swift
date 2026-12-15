@@ -150,7 +150,9 @@ final class TaskSuiteRunner {
         let apps = Self.uiApps(task)
         let approve: ActionApprover = { title, detail in
             guard allowedTitles.contains(title) else { return false }
-            guard title.hasPrefix("Ui ") else { return true }
+            // Every tool that acts inside an app (click_text clicks for real) is held to the task's own apps.
+            let inApp = title.hasPrefix("Ui ") || title == AgentRunner.title(for: ToolSpec(name: "click_text", description: ""))
+            guard inApp else { return true }
             guard !apps.isEmpty else { return false }
             return apps.contains { detail.localizedCaseInsensitiveContains($0.name) }
                 || apps.contains { $0.id == NSWorkspace.shared.frontmostApplication?.bundleIdentifier }

@@ -69,7 +69,7 @@ public struct Mind: Sendable {
             case .agents: ["chirkut_status"]
             case .settings: ["chirkut_setting", "list_shortcuts", "run_shortcut"]
             case .move: ["move_character"]
-            case .control: ["ui_snapshot", "ui_click", "ui_type", "ui_press_keys", "ui_menus", "ui_menu_choose", "scroll", "browser_tabs", "browser_read_page", "browser_snapshot", "browser_click", "browser_type", "undo_last_action"]
+            case .control: ["ui_snapshot", "ui_click", "ui_type", "ui_press_keys", "ui_menus", "ui_menu_choose", "click_text", "scroll", "browser_tabs", "browser_read_page", "browser_snapshot", "browser_click", "browser_type", "undo_last_action"]
             case .clipboard: ["read_clipboard", "copy_to_clipboard"]
             case .battery: ["battery"]
             case .feedback: ["write_feedback"]

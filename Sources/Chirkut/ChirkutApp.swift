@@ -462,6 +462,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             yieldBench = YieldBench()
             yieldBench?.start(reportPath: path)
         }
+        // Development: CHIRKUT_POINTER_CHECK=<report path> runs the pointer fallbacks on Suite Desk (PointerCheckRun).
+        if let path = ProcessInfo.processInfo.environment["CHIRKUT_POINTER_CHECK"] {
+            pointerCheck = PointerCheckRun()
+            pointerCheck?.start(reportPath: path)
+        }
         // Development: CHIRKUT_REHEARSE=<report path> clicks Suite Desk's canvas with tagged events and times it (ClickRehearsal).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_REHEARSE"] {
             clickRehearsal = ClickRehearsal()
@@ -701,6 +706,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var eyesBench: EyesBench?
     private var streamBench: StreamBench?
     private var yieldBench: YieldBench?
+    private var pointerCheck: PointerCheckRun?
 
     // MARK: Voice (push-to-talk)
 
