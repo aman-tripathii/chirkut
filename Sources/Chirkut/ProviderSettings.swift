@@ -140,6 +140,8 @@ final class ProviderSettings {
     }
     /// Asks the user before an assistant action (set by the app: the island's card).
     var approve: ActionApprover?
+    /// Told of every tool call as it starts (set by the app: the conversation log's timing).
+    var observeCall: ((_ name: String, _ arguments: String) -> Void)?
     /// Tools not to offer now. Set by the app.
     var hiddenTools: () -> Set<String> = { [] }
     static let toolsKey = "assistant.toolsEnabled"
@@ -165,6 +167,7 @@ final class ProviderSettings {
             }
             provider.approve = approve
             provider.hidden = hiddenTools
+            provider.observeCall = observeCall
             provider.fallback = localFallback()
             return provider
         }
@@ -186,6 +189,7 @@ final class ProviderSettings {
             }
             provider.approve = approve
             provider.hidden = hiddenTools
+            provider.observeCall = observeCall
             return provider
         }
         if let model = foundChoices.first(where: { $0.id == id }) {
@@ -199,11 +203,13 @@ final class ProviderSettings {
             provider.explainError = { FoundModelProvider.explain($0, model) }
             provider.approve = approve
             provider.hidden = hiddenTools
+            provider.observeCall = observeCall
             return provider
         }
         let provider = AppleIntelligenceProvider(tools: toolsEnabled ? tools : [])
         provider.approve = approve
         provider.hidden = hiddenTools
+        provider.observeCall = observeCall
         return provider
     }
 

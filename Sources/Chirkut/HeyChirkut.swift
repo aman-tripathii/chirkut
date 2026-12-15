@@ -513,6 +513,7 @@ final class HeyChirkut {
                 if !canJudge() { onHearing?(VoiceTranscript.join(begun, text)) }
             }
         case .pause(let said):
+            spokeEnd = .now
             let rest = WakeMatcher.afterCall(said)
             let called = matcher.command(in: said) ?? (wasNamed ? rest : nil) ?? WakeMatcher.guesses(in: said).first { if case .character? = SpokenCommand.parse($0) { true } else { false } }
             if called != nil { answer(); repeats = 0; begun = "" }
@@ -683,11 +684,38 @@ final class HeyChirkut {
         keepOpen()
     }
 
+    /// When the last sentence ended (dictation's pause), for timing what came of it in the log.
+    @ObservationIgnored private var spokeEnd: ContinuousClock.Instant?
+
+    /// Seconds since the sentence ended, or nil when there is none or it is too old to be the cause.
+    private func sinceSpeech() -> String? {
+        guard let spokeEnd, case let elapsed = ContinuousClock.now - spokeEnd, elapsed < .seconds(60) else { return nil }
+        let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+        return String(format: "%.2f s", seconds)
+    }
+
+    private static func memory() -> String {
+        SecondEar.appMemory().map { "\($0 / 1_048_576) MB" } ?? "unknown"
+    }
+
+    /// A tool started. The first one after a sentence is logged with the time from the end of
+    /// speech: the latency a computer-use agent lives by.
+    func acted(_ tool: String) {
+        guard Self.logFile != nil, let elapsed = sinceSpeech() else { return }
+        spokeEnd = nil
+        log("first action \(tool) \(elapsed) after speech; app memory \(Self.memory())")
+    }
+
     /// Chirkut has answered: listen for what comes next.
     func answered(_ said: String = "") {
         lastSaid = said
         overheard = 0
-        log("answered")
+        if let elapsed = sinceSpeech() {
+            spokeEnd = nil
+            log("answered \(elapsed) after speech, no action; app memory \(Self.memory())")
+        } else {
+            log("answered")
+        }
         guard listener.isRunning, lesson == nil, isTalking else { endsAfterAnswer = false; return }
         if endsAfterAnswer { return end() }
         // The same answer again and again means it is answering a song or a television.
