@@ -8,9 +8,10 @@ With one run, "done in every run" means "done once": rerun with `CHIRKUT_TASK_RU
 
 | Cause | Tasks | Fix, and when |
 |---|---|---|
-| The UI tools were never offered. `ToolPicker` adds `ui_snapshot` only on words like click, press, type, fill, menu, tick. "Rename", "change", "edit", "turn off", "field" and "tab" are missing, so the model answered "I cannot" without trying | desk-rename, desk-note, desk-settings, desk-two-app (all three brains) | Add the triggers; small, can go before Phase 1 |
+| The UI tools were never offered. `ToolPicker` adds `ui_snapshot` only on words like click, press, type, fill, menu, tick. "Rename", "change", "edit", "turn off", "field" and "tab" are missing, so the model answered "I cannot" without trying | desk-rename, desk-note, desk-settings (all three brains) | Fixed in the next PR: editing verbs, and change verbs when the request names an app |
 | Stale refs after a tab switch. Apple's model clicked the Sign-up tab, then typed into refs from the snapshot taken before it. The tool says "take a new ui_snapshot", and the model did not | desk-form (Apple) | Phase 5 (re-read state after each action); a cheaper guard is to refuse refs from a snapshot older than the last click |
 | No pointer and no menu-bar walk. Two models claimed the target was "disabled" instead of saying they could not reach it | desk-canvas, desk-menu | Phase 2 (pointer tools, menu-bar walk) |
+| The UI tools were offered, and the model still said it could not reach Suite Desk or Calculator (Apple, Gemma) | desk-two-app | Tool tuning (`training/`) |
 | The 1.7B model wandered: Mail.app and mailto for a Suite Desk draft, 16 steps and 156,514 characters on the Calculator task | LFM3 desk-mail, desk-two-app | Tool tuning (`training/`) |
 | The check wants Devanagari for "kya haal hai, sab theek?", which is written in Latin letters. Apple answered in Latin Hinglish, arguably right | hindi-talk (Apple, LFM3) | Decide whether a Latin-script request should get a Latin-script answer, then fix the check or the prompt |
 
