@@ -81,13 +81,17 @@ public final class SecondEar: @unchecked Sendable {
 
     /// Dictation heard English, and the second recogniser wrote it in Hindi letters ("ये चिरकुट गो
     /// लेफ्ट"): dictation's words are better then, and only they work for orders like "go left".
-    /// English means no common Hindi word among dictation's words.
+    /// English means fewer than two common Hindi words among dictation's words. The list leaves out
+    /// Hindi words that are also English ("do", "to", "main", "sun"): "what do you see on my
+    /// screen" and "scroll to top" each counted as Hindi and went to the model in Devanagari
+    /// (2026-12-14 and 15). One Hindi word is not enough either ("open settings yaar").
     public static func prefersDictation(_ dictation: String, over second: String) -> Bool {
         guard second.unicodeScalars.contains(where: { (0x0900...0x097F).contains($0.value) }) else { return false }
-        let hindi: Set<String> = ["hai", "hain", "ho", "hoon", "hu", "tha", "thi", "kya", "kaisa", "kaise", "kaun", "kab", "kahan", "kyun", "ka", "ki", "ke", "ko", "se", "mein", "main", "mera", "meri", "tera", "teri", "tu", "tum", "aap", "yaar", "bhai", "nahi", "nahin", "na", "haan", "acha", "achha", "theek", "kar", "karo", "karna", "de", "do", "aaj", "kal", "abhi", "bhi", "toh", "to", "aur", "ya", "bata", "sun", "chal", "wala", "wali"]
         let words = dictation.lowercased().split { !$0.isLetter }.map(String.init)
-        return words.count >= 2 && !words.contains(where: hindi.contains)
+        return words.count >= 2 && words.filter(hindiWords.contains).count < 2
     }
+
+    static let hindiWords: Set<String> = ["hai", "hain", "hoon", "hu", "tha", "thi", "kya", "kaisa", "kaise", "kaun", "kab", "kahan", "kyun", "ka", "ki", "ke", "ko", "se", "mein", "mera", "meri", "tera", "teri", "tu", "tum", "aap", "yaar", "bhai", "nahi", "nahin", "haan", "acha", "achha", "theek", "kar", "karo", "karna", "aaj", "kal", "abhi", "bhi", "toh", "aur", "bata", "chal", "wala", "wali", "hua", "hoga", "raha", "rahi", "rahe", "gaya", "kiya", "kara", "diya"]
 
     /// Every letter is Latin or Devanagari: what the user speaks, in either way of writing.
     public static func isUsable(_ text: String) -> Bool {
@@ -111,8 +115,15 @@ public final class SecondEar: @unchecked Sendable {
             guard status == 0 else { problem = "\(wanted.name): " + String(cString: error); return nil }
             loaded = wanted
             problem = nil
+            loadedAt = Date()
+            onLog?("\(wanted.name) loaded; app memory \(Self.megabytes(Self.appMemory()))")
         }
-        defer { scheduleUnload() }
+        defer {
+            scheduleUnload()
+            // The first sentence after loading: memory with the recogniser at work, its peak.
+            // warm() sends silence; that is not a sentence.
+            if let began = loadedAt, samples.contains(where: { $0 != 0 }) { loadedAt = nil; onLog?("\(wanted.name) after its first sentence; app memory \(Self.megabytes(Self.appMemory())) (loaded \(Int(Date().timeIntervalSince(began))) s ago)") }
+        }
         var out = [CChar](repeating: 0, count: 4096)
         if wanted == .indic {
             // One pass: it writes Hindi letters only and takes no hint for the name.
@@ -138,8 +149,27 @@ public final class SecondEar: @unchecked Sendable {
         return nil
     }
 
+    /// Told when a recogniser loads or unloads, with the app's memory then, for the conversation log.
+    /// Called on the recogniser's queue.
+    public var onLog: (@Sendable (String) -> Void)?
+    private var loadedAt: Date?
+
+    /// Memory this app holds now: the larger of what macOS charges it and what it has resident
+    /// (a mapped model file counts in the second only).
+    public static func appMemory() -> Int64? {
+        var info = rusage_info_v4()
+        let status = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+        }
+        guard status == 0 else { return nil }
+        return Int64(max(info.ri_phys_footprint, info.ri_resident_size))
+    }
+
+    static func megabytes(_ bytes: Int64?) -> String { bytes.map { "\($0 / 1_048_576) MB" } ?? "unknown" }
+
     /// On the queue.
     private func unloadRecogniser() {
+        if let loaded { onLog?("\(loaded.name) unloading; app memory \(Self.megabytes(Self.appMemory()))") }
         switch loaded {
         case .qwen: ear_asr_unload()
         case .indic: ear_ctc_unload()

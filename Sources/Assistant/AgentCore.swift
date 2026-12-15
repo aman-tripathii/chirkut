@@ -371,26 +371,43 @@ public final class AgentRunner {
     }
 }
 
-/// Stops a request from going round in circles (after OpenJarvis's LoopGuard, written here): the
-/// same call made again and again with nothing else in between is refused, with a reason the
-/// model can act on. A call repeated with other calls between (snapshot, click, snapshot) is a
-/// normal way of working and is not counted (the audit of 2026-12-11). Also counts failed or
-/// declined calls in a row.
+/// Stops a request from going round in circles (after OpenJarvis's LoopGuard, written here), with
+/// a reason the model can act on. Looking again after acting (snapshot, click, snapshot) is a
+/// normal way of working and is never refused (the audit of 2026-12-11). What is refused:
+/// - the same reading again with no action since: it would return the same thing;
+/// - one reading tool more than `readLimit` times with no action since, whatever it was asked;
+/// - the same action, same arguments, `actionLimit` times in the request.
+/// Counting only calls in a row missed real loops: LFM3 1.7B alternated two screen readings about
+/// ten times, and clicked the same button between snapshots (2026-12-14 and 15).
+/// Also counts failed or declined calls in a row.
 struct LoopGuard {
-    private var last: String?
-    private var streak = 0
+    /// Readings made since the last action, and how many per tool.
+    private var readSinceAction: Set<String> = []
+    private var readsByTool: [String: Int] = [:]
+    private var actions: [String: Int] = [:]
     private(set) var failures = 0
 
-    /// In a row: a reading this many times, an action (7 7 7 on a keypad) a few more.
+    /// One reading tool this many times between actions; the same action, same arguments, one
+    /// less than this in a request (7 7 7 7 on a keypad, scroll down four times).
     static let readLimit = 3, actionLimit = 5
 
     /// A refusal for this call, or nil to run it.
     mutating func check(_ call: ToolCall, isAction: Bool = false) -> String? {
         let key = call.name + "|" + Self.normalized(call.arguments)
-        streak = key == last ? streak + 1 : 1
-        last = key
-        guard streak >= (isAction ? Self.actionLimit : Self.readLimit) else { return nil }
-        return "You made this exact call \(streak - 1) times in a row. Do not repeat it: use what it returned, try something different, or answer the user."
+        if isAction {
+            actions[key, default: 0] += 1
+            guard actions[key]! >= Self.actionLimit else { readSinceAction = []; readsByTool = [:]; return nil }
+            return "You made this exact call \(actions[key]! - 1) times already. Do not repeat it: try something different, or answer the user."
+        }
+        if readSinceAction.contains(key) {
+            return "You already made this call and nothing has changed since. Use what it returned, or answer the user."
+        }
+        readsByTool[call.name, default: 0] += 1
+        guard readsByTool[call.name]! <= Self.readLimit else {
+            return "You used \(call.name) \(Self.readLimit) times already. Answer the user with what you found."
+        }
+        readSinceAction.insert(key)
+        return nil
     }
 
     mutating func record(_ result: ToolResult) {

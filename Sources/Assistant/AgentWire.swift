@@ -169,11 +169,63 @@ enum AgentWire {
             return false
         }
 
+        /// The text for the screen: a tool call the server did not recognise stays out of view,
+        /// even half written.
+        var visibleText: String { LeakedCalls.split(text).text }
+
         func turn() -> AgentTurn {
             let calls = names.keys.sorted().map { index in
                 ToolCall(id: ids[index] ?? "call_\(index)", name: names[index] ?? "", arguments: arguments[index] ?? "")
             }
-            return AgentTurn(text: text, calls: calls, rawAnthropic: nil, stopReason: finishReason)
+            let leaked = LeakedCalls.split(text)
+            // Only when the server found no call: then the written ones are the model's real calls.
+            return AgentTurn(text: leaked.text, calls: calls.isEmpty ? leaked.calls : calls, rawAnthropic: nil, stopReason: finishReason)
+        }
+    }
+
+    /// Tool calls a local model wrote into its answer as text, when llama-server's parser did not
+    /// pick them up (seen with LFM3 1.7B on 2026-12-15: `<tool_call> <function=wikipedia>
+    /// <parameter=topic> … </parameter> </function> </tool_call>`, shown to the user as the reply).
+    /// Both written forms are read: that XML one, and a JSON object with "name" and "arguments".
+    enum LeakedCalls {
+        static func split(_ text: String) -> (text: String, calls: [ToolCall]) {
+            guard text.contains("<tool_call>") else { return (text, []) }
+            var kept = "", calls: [ToolCall] = []
+            var rest = Substring(text)
+            while let open = rest.range(of: "<tool_call>") {
+                kept += rest[..<open.lowerBound]
+                let after = rest[open.upperBound...]
+                guard let close = after.range(of: "</tool_call>") else { rest = ""; break }   // half written: hidden
+                if let call = parse(String(after[..<close.lowerBound]), index: calls.count) { calls.append(call) }
+                rest = after[close.upperBound...]
+            }
+            kept += rest
+            return (kept.trimmingCharacters(in: .whitespacesAndNewlines), calls)
+        }
+
+        static func parse(_ body: String, index: Int) -> ToolCall? {
+            let body = body.trimmingCharacters(in: .whitespacesAndNewlines)
+            let id = "leaked_\(index)"
+            if body.hasPrefix("{"), let object = CloudRequests.json(body), let name = object["name"] as? String, !name.isEmpty {
+                let arguments = object["arguments"] ?? object["parameters"] ?? [String: Any]()
+                let json = (arguments as? String) ?? (try? JSONSerialization.data(withJSONObject: arguments)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+                return ToolCall(id: id, name: name, arguments: json)
+            }
+            guard let start = body.range(of: "<function="), let end = body[start.upperBound...].firstIndex(of: ">") else { return nil }
+            let name = body[start.upperBound..<end].trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { return nil }
+            var arguments: [String: Any] = [:]
+            var rest = body[end...]
+            while let open = rest.range(of: "<parameter="), let gt = rest[open.upperBound...].firstIndex(of: ">"),
+                  let close = rest[gt...].range(of: "</parameter>") {
+                let key = rest[open.upperBound..<gt].trimmingCharacters(in: .whitespaces)
+                let value = rest[rest.index(after: gt)..<close.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+                // A number or a boolean stays one; anything else is text.
+                arguments[key] = (try? JSONSerialization.jsonObject(with: Data(value.utf8), options: .fragmentsAllowed)).flatMap { $0 is String ? nil : $0 } ?? value
+                rest = rest[close.upperBound...]
+            }
+            guard let data = try? JSONSerialization.data(withJSONObject: arguments) else { return nil }
+            return ToolCall(id: id, name: name, arguments: String(decoding: data, as: UTF8.self))
         }
     }
 }
@@ -256,7 +308,7 @@ public final class OpenAIAgentBackend: AgentBackend, ToolChoosing {
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
         var accumulator = AgentWire.OpenAIAccumulator()
         try await AgentStreaming.events(request, session: session) { event in
-            if accumulator.feed(event) { onText(accumulator.text) }
+            if accumulator.feed(event) { onText(accumulator.visibleText) }
         }
         mustCall = false
         return accumulator.turn()

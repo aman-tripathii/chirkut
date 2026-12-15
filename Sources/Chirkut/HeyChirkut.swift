@@ -116,6 +116,9 @@ final class HeyChirkut {
             if isTalking != oldValue {
                 cancelsEcho(isTalking)
                 if isTalking, Self.hearsBetter {
+                    if SecondEar.shared.onLog == nil, Self.logFile != nil {
+                        SecondEar.shared.onLog = { line in Task { @MainActor [weak self] in self?.log("second ear: " + line) } }
+                    }
                     Task { [weak self] in
                         await SecondEar.shared.warm()
                         self?.log("second ear: " + (SecondEar.shared.problem ?? "ready"))
