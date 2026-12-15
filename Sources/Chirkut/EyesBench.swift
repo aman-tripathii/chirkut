@@ -84,6 +84,10 @@ final class EyesBench {
                 out += "Window frame used: \(window.frame). Capture frame: \(last?.frame ?? .zero).\n"
             }
         }
+        if let walk = UITools.measureWalk(pid: desk.processIdentifier) {
+            out += String(format: "\nui_snapshot walk of Suite Desk (best of 10): %.1f ms without frames, %.1f ms with; %d controls, %d off screen.\n",
+                          walk.plain, walk.framed, walk.controls, walk.offScreen)
+        }
         let after = ProcessMemory.bytes() ?? 0
         out += "\nApp memory: \(before / 1_048_576) MB before OCR, \(after / 1_048_576) MB after both recognisers ran.\n"
         return out

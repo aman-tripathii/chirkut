@@ -25,6 +25,8 @@ struct UIEntry: Sendable, Equatable {
     let total: Int
     let value: String?
     let enabled: Bool
+    /// Where it was, in global top-left points (nil when the app does not say). Never used to find it again.
+    var frame: CGRect? = nil
 
     /// "button", "text field", ... for the model and the approval card.
     var kind: String { UIRoles.name(role: identity.role, subrole: identity.subrole) }
@@ -40,7 +42,7 @@ enum UIResolution: Equatable {
 
 enum UIMatching {
     /// Numbers each identity's occurrences in walk order.
-    static func entries(_ identities: [UIIdentity], values: [String?], enabled: [Bool]) -> [UIEntry] {
+    static func entries(_ identities: [UIIdentity], values: [String?], enabled: [Bool], frames: [CGRect?] = []) -> [UIEntry] {
         var totals: [UIIdentity: Int] = [:]
         for identity in identities { totals[identity, default: 0] += 1 }
         var seen: [UIIdentity: Int] = [:]
@@ -49,8 +51,14 @@ enum UIMatching {
             let occurrence = seen[identity, default: 0]
             seen[identity] = occurrence + 1
             return UIEntry(identity: identity, occurrence: occurrence, total: totals[identity] ?? 1,
-                           value: values[index], enabled: enabled[index])
+                           value: values[index], enabled: enabled[index], frame: frames.indices.contains(index) ? frames[index] : nil)
         }
+    }
+
+    /// Out of sight: no size, or wholly outside the window (scrolled far away, or in a closed part).
+    static func isOffScreen(_ frame: CGRect?, in window: CGRect?) -> Bool {
+        guard let frame, let window else { return false }
+        return frame.width < 1 || frame.height < 1 || !frame.intersects(window)
     }
 
     /// Finds the entry again in a fresh walk. Lookalikes resolve by their order only while their

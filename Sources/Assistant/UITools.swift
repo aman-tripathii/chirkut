@@ -130,6 +130,15 @@ enum AX {
     }
 
     /// The window the user is looking at in that app.
+    /// The element's frame in global top-left points.
+    static func frame(_ element: AXUIElement) -> CGRect? {
+        var value: CFTypeRef?
+        var rect = CGRect.zero
+        guard AXUIElementCopyAttributeValue(element, "AXFrame" as CFString, &value) == .success, let value,
+              CFGetTypeID(value) == AXValueGetTypeID(), AXValueGetValue(value as! AXValue, .cgRect, &rect) else { return nil }
+        return rect
+    }
+
     static func window(of pid: pid_t) -> AXUIElement? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, timeout)
@@ -158,9 +167,11 @@ struct UIWalk {
     let elements: [AXUIElement]
     let values: [String?]
     let enabled: [Bool]
+    /// Each element's frame, when `frames` was asked for (one more call per element).
+    let frames: [CGRect?]
 
-    init(window: AXUIElement) {
-        var identities: [UIIdentity] = [], elements: [AXUIElement] = [], values: [String?] = [], enabled: [Bool] = []
+    init(window: AXUIElement, frames wantFrames: Bool = false) {
+        var identities: [UIIdentity] = [], elements: [AXUIElement] = [], values: [String?] = [], enabled: [Bool] = [], frames: [CGRect?] = []
         var budget = Self.maxNodes
         func visit(_ element: AXUIElement, depth: Int) {
             guard depth <= Self.maxDepth, budget > 0 else { return }
@@ -174,11 +185,12 @@ struct UIWalk {
                 elements.append(element)
                 values.append(Self.value(element, role: role))
                 enabled.append(AX.bool(element, kAXEnabledAttribute) ?? true)
+                if wantFrames { frames.append(AX.frame(element)) }
             }
             for child in AX.children(element).prefix(Self.maxChildren) { visit(child, depth: depth + 1) }
         }
         visit(window, depth: 0)
-        self.identities = identities; self.elements = elements; self.values = values; self.enabled = enabled
+        self.identities = identities; self.elements = elements; self.values = values; self.enabled = enabled; self.frames = frames
     }
 
     /// The element's name: its title, description, placeholder or help, else its first child text.
@@ -221,14 +233,15 @@ final class UISnapshotStore {
         let pid: pid_t
         let appName: String
         let entries: [UIEntry]
+        var window: CGRect? = nil
     }
 
     private(set) var current: Snapshot?
 
-    func save(pid: pid_t, appName: String, entries: [UIEntry]) -> Snapshot {
+    func save(pid: pid_t, appName: String, entries: [UIEntry], window: CGRect? = nil) -> Snapshot {
         let alphabet = Array("abcdefghjkmnpqrstuvwxyz23456789")
         let id = "s" + String((0..<3).map { _ in alphabet.randomElement()! })
-        let snapshot = Snapshot(id: id, pid: pid, appName: appName, entries: entries)
+        let snapshot = Snapshot(id: id, pid: pid, appName: appName, entries: entries, window: window)
         current = snapshot
         return snapshot
     }
@@ -263,6 +276,14 @@ final class UISnapshotStore {
         }
     }
 
+    /// Where the element is now (global top-left points), read live, else where the snapshot saw it. For the
+    /// pointer and the overlay (Phases 2 and 3), which need a place, not just a ref.
+    func frame(_ text: String?) -> CGRect? {
+        guard case .success(let (_, entry)) = entry(text) else { return nil }
+        if let (_, _, element) = try? live(text), let now = AX.frame(element) { return now }
+        return entry.frame
+    }
+
     /// "the button "Send" in Mail", for approval cards.
     func describe(_ text: String?) -> String {
         guard case .success(let (snapshot, entry)) = entry(text) else { return "an element (\(text ?? "no ref"))" }
@@ -272,6 +293,25 @@ final class UISnapshotStore {
 }
 
 public enum UITools {
+    /// For the eyes bench: milliseconds for one snapshot walk of the app's window without and with frames
+    /// (best of `tries`), the controls found, and how many of them are off screen.
+    @MainActor
+    public static func measureWalk(pid: pid_t, tries: Int = 10) -> (plain: Double, framed: Double, controls: Int, offScreen: Int)? {
+        guard let window = AX.window(of: pid) else { return nil }
+        func best(_ frames: Bool) -> (Double, UIWalk) {
+            var fastest = Double.infinity, last = UIWalk(window: window, frames: frames)
+            for _ in 0..<tries {
+                let began = Date()
+                last = UIWalk(window: window, frames: frames)
+                fastest = min(fastest, Date().timeIntervalSince(began) * 1000)
+            }
+            return (fastest, last)
+        }
+        let (plain, _) = best(false), (framed, walk) = best(true)
+        let windowFrame = AX.frame(window)
+        return (plain, framed, walk.identities.count, walk.frames.filter { UIMatching.isOffScreen($0, in: windowFrame) }.count)
+    }
+
     @MainActor
     public static func all(log: AssistantUndoLog) -> [AgentTool] {
         let store = UISnapshotStore()
@@ -294,9 +334,10 @@ final class UISnapshotTool: AgentTool {
         let app = try TargetApp.named(arguments["app"] as? String)
         let name = app.localizedName ?? "the app"
         guard let window = AX.window(of: app.processIdentifier) else { throw ToolFailure("\(name) has no window open.") }
-        let walk = UIWalk(window: window)
-        let entries = UIMatching.entries(walk.identities, values: walk.values, enabled: walk.enabled)
-        let snapshot = store.save(pid: app.processIdentifier, appName: name, entries: entries)
+        let walk = UIWalk(window: window, frames: true)
+        let entries = UIMatching.entries(walk.identities, values: walk.values, enabled: walk.enabled, frames: walk.frames)
+        let windowFrame = AX.frame(window)
+        let snapshot = store.save(pid: app.processIdentifier, appName: name, entries: entries, window: windowFrame)
         let title = AX.string(window, kAXTitleAttribute).flatMap { $0.isEmpty ? nil : " \u{201C}\($0)\u{201D}" } ?? ""
         var lines = ["Snapshot \(snapshot.id) of \(name), window\(title): \(entries.count) controls."]
         for (index, entry) in entries.prefix(Self.maxListed).enumerated() {
@@ -304,6 +345,8 @@ final class UISnapshotTool: AgentTool {
             if !entry.identity.label.isEmpty { line += " \u{201C}\(entry.identity.label)\u{201D}" }
             if let value = entry.value, !value.isEmpty, value != entry.identity.label { line += " = \u{201C}\(value.prefix(80))\u{201D}" }
             if !entry.enabled { line += " (disabled)" }
+            // Positions stay out of the text (about 15 characters a line); only what cannot be seen is said.
+            if UIMatching.isOffScreen(entry.frame, in: windowFrame) { line += " (off screen)" }
             lines.append(line)
         }
         if entries.count > Self.maxListed { lines.append("(\(entries.count - Self.maxListed) more not listed)") }
