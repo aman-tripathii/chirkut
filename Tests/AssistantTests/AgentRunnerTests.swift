@@ -141,6 +141,21 @@ struct AgentRunnerTests {
         #expect(clicks.prefix(4).allSatisfy { $0 == nil } && clicks[4] != nil)
     }
 
+    @Test("The same button through fresh snapshots is still the same button")
+    func clickLoopAcrossSnapshots() {
+        var guardrail = LoopGuard()
+        let snapshot = ToolCall(id: "s", name: "ui_snapshot", arguments: #"{"app":"Calculator"}"#)
+        var clicks: [String?] = []
+        for id in ["s5ph", "s5d6", "srsx", "s35h", "s7qj"] {
+            _ = guardrail.check(snapshot)
+            clicks.append(guardrail.check(ToolCall(id: "c", name: "ui_click", arguments: "{\"ref\":\"\(id):e5\"}"), isAction: true))
+        }
+        #expect(clicks.prefix(4).allSatisfy { $0 == nil } && clicks[4] != nil)
+        // A different element is a different action.
+        #expect(LoopGuard.normalized(#"{"ref":"s5ph:e5"}"#) == LoopGuard.normalized(#"{"ref":"sgar:e5"}"#))
+        #expect(LoopGuard.normalized(#"{"ref":"s5ph:e5"}"#) != LoopGuard.normalized(#"{"ref":"s5ph:e6"}"#))
+    }
+
     @Test("A tool call written into the text is read as a call and kept out of the answer")
     func leakedCalls() {
         let xml = "Let me check.\n<tool_call> <function=wikipedia> <parameter=topic> Ruturaj Gaikwad </parameter> <parameter=limit> 2 </parameter> </function> </tool_call>"
