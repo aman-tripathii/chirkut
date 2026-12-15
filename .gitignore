@@ -20,3 +20,7 @@ Models/
 
 # Packaging output
 dist/
+
+# Tool-tuning data and outputs (training/README.md)
+training/data/
+tuned/
