@@ -109,6 +109,12 @@ enum UIRoles {
         switch (role, subrole) {
         case ("AXCheckBox", "AXSwitch"): "switch"
         case ("AXTextField", "AXSearchField"): "search field"
+        // A table's column header sorts the list; Gemma took one labelled "Name" for the New Name field (2026-12-15).
+        case ("AXButton", "AXSortButton"): "column header"
+        case ("AXButton", "AXCloseButton"): "close button"
+        case ("AXButton", "AXMinimizeButton"): "minimize button"
+        case ("AXButton", "AXZoomButton"): "zoom button"
+        case ("AXButton", "AXFullScreenButton"): "full screen button"
         case ("AXButton", _): "button"
         case ("AXCheckBox", _): "checkbox"
         // AppKit's tab buttons: called tabs, so a model knows a click shows another page of controls.
