@@ -444,6 +444,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             taskSuite = TaskSuiteRunner(app: self)
             taskSuite?.start(reportPath: path)
         }
+        // Development: CHIRKUT_REHEARSE=<report path> clicks Suite Desk's canvas with tagged events and times it (ClickRehearsal).
+        if let path = ProcessInfo.processInfo.environment["CHIRKUT_REHEARSE"] {
+            clickRehearsal = ClickRehearsal()
+            clickRehearsal?.start(reportPath: path)
+        }
         // Development: CHIRKUT_APPLE_BENCH=<file of prompts, one per line> asks Apple's model each one with the
         // picked tools, runs nothing, and writes the first call of each to <file>.out (scripts/brain-test.py --apple).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_APPLE_BENCH"], let prompts = try? String(contentsOfFile: path, encoding: .utf8) {
@@ -674,6 +679,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let assistantApprovals = AssistantApprovals()
     let undoLog = AssistantUndoLog()
     private var taskSuite: TaskSuiteRunner?
+    private var clickRehearsal: ClickRehearsal?
 
     // MARK: Voice (push-to-talk)
 
