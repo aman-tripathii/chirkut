@@ -40,3 +40,25 @@ Positions: "buy milk" was found at x −49, y 233, 46x12 pt, 32 pt inside the wi
 - Accurate OCR stays for reading to the user: about 50 ms warm, under Phase 1's 200 ms target. Because its first call can
   take 25 s, both recognisers are loaded once per launch when a spoken conversation starts, not at launch (about 126 MB).
 - Fast OCR (6 ms warm) read the note as well here; it is the one for the agent's loop once frames stream (next slice).
+
+## Live stream (`CHIRKUT_STREAM_BENCH`, `Sources/Chirkut/StreamBench.swift`)
+
+One display, Chirkut's own windows excluded, frames at display points (1512x982), M5 16 GB, last of five runs:
+
+| Frames a second | First frame ms | Complete frames in 10 s | Idle frames skipped | Chirkut CPU, % of a core |
+|---|---|---|---|---|
+| none | | | | 7.0 |
+| 10 | 94 | 99 | 0 | 7.1 |
+| 30 | 70 | 294 | 0 | 7.6 |
+
+- The stream adds well under a point of Chirkut's own CPU. The capture itself runs in macOS's capture service, which this
+  does not count; measure it in Instruments before turning a stream on by default.
+- macOS never sent an idle frame: Chirkut's character animates, and although its windows are left out of the picture,
+  their changes still arrive as dirty rectangles (the character's window was dirty in 90 of 100 still frames). The
+  settle detector therefore drops every cell Chirkut's own windows touch.
+- A blinking caret (5x16 pt) kept a still window "changing" forever; slivers 6 pt thin or less are ignored, and a frame
+  changing 3 cells of 8 pt or fewer is noise.
+- Watching only the target window (Suite Desk) and not the whole display: ten tab switches pressed through Accessibility
+  all settled, 839 ms p50 and 1,814 ms p95 from the press, including the 300 ms of quiet that defines settled. Suite
+  Desk's tab bar and page redraw for about half a second after a switch.
+- Earlier runs, before these fixes: 0 of 10 settled (whole display watched, caret and character counted).
