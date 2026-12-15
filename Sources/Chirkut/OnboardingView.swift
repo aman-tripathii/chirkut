@@ -34,6 +34,7 @@ struct OnboardingView: View {
                 step(3, "Choose a brain", done: app.chatStore.status.isReady) { BrainStep(app: app) }
                 step(4, "Let it use the keyboard and read selections", done: AccessibilityAccess.isGranted) { accessibility }
                 step(5, "What should Chirkut call you?", done: !profile.address.isEmpty) { name }
+                step(nil, "Let it read the screen (optional)", done: ScreenAccess.check() == .allowed) { screen }
                 step(nil, "Coding agents (optional)", done: anyAgentReady) { agents }
                 HStack(spacing: 10) {
                     Button("See it work") { app.showOnboardingSample() }.buttonStyle(.skOutline)
@@ -100,6 +101,20 @@ struct OnboardingView: View {
         }
         if !AccessibilityAccess.isGranted {
             Text("Turn on Chirkut in the list, then come back here.").font(.system(size: 11.5)).foregroundStyle(SK.ink3)
+        }
+    }
+
+    /// Optional: most apps give their text through Accessibility; this is for the ones that do not, and for
+    /// Chirkut to see what changed after it acts.
+    @ViewBuilder private var screen: some View {
+        let state = ScreenAccess.check()
+        SKLine(label: "Screen Recording", sub: "Reads a window\u{2019}s text when the app gives none. On this Mac only; pictures are never saved or sent.") {
+            if state == .allowed { SKStatus(text: "Allowed") } else {
+                Button("Allow") { ScreenAccess.request() }.buttonStyle(.skDark).accessibilityIdentifier("onboarding-screen")
+            }
+        }
+        if state != .allowed, let problem = ScreenAccess.problem(state) {
+            Text(problem).font(.system(size: 11.5)).foregroundStyle(state == .off ? SK.ink3 : SK.wait).fixedSize(horizontal: false, vertical: true)
         }
     }
 

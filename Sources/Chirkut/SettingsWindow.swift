@@ -286,6 +286,7 @@ struct GeneralPage: View {
                             Button("Allow") { AccessibilityAccess.request() }.buttonStyle(.skDark).accessibilityIdentifier("quick-accessibility")
                         }
                     }
+                    ScreenRecordingLine()
                     SKLine(label: "Microphone", info: "For \u{201C}Hey Chirkut\u{201D} and talking to Chirkut. Heard on this Mac only.") {
                         switch AVCaptureDevice.authorizationStatus(for: .audio) {
                         case .authorized: SKStatus(text: "Allowed")
@@ -815,3 +816,22 @@ struct AgentConnectionRow: View {
     }
 }
 
+/// Screen Recording in Settings, Permissions: allowed, off, or taken back by macOS (with what to do).
+private struct ScreenRecordingLine: View {
+    var body: some View {
+        // Re-read every 2 s: macOS does not announce the change.
+        TimelineView(.periodic(from: .now, by: 2)) { _ in
+            let state = ScreenAccess.check()
+            VStack(alignment: .leading, spacing: 4) {
+                SKLine(label: "Screen Recording", info: "Lets Chirkut read a window\u{2019}s text when the app gives none to Accessibility, and see what changed after it acts. Captured on this Mac only; pictures are never saved or sent.") {
+                    if state == .allowed { SKStatus(text: "Allowed") } else {
+                        Button("Allow") { ScreenAccess.request() }.buttonStyle(.skDark).accessibilityIdentifier("settings-screen-recording")
+                    }
+                }
+                if state == .lost || state == .refused, let problem = ScreenAccess.problem(state) {
+                    Text(problem).font(.system(size: 11.5)).foregroundStyle(SK.wait).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}

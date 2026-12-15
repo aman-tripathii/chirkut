@@ -58,6 +58,7 @@ struct DiagnosticsReport {
         let listening = !hey.isEnabled ? "off" : hey.isAsleep ? "asleep (idle)" : hey.needsModel ? "waiting for the speech model download"
             : !hey.mayStartMicrophone ? "waiting for setup" : hey.problem ?? "on"
         report.permissions = ["Accessibility: \(AccessibilityAccess.isGranted ? "allowed" : "off")", "Microphone: \(micText)",
+                              "Screen Recording: \(ScreenAccess.check())",
                               "Listening: \(listening)", "Speech language: \(VoiceInput.preferredLocale.identifier)",
                               "Speech models installed: \(await DictationTranscriber.installedLocales.map(\.identifier).sorted().joined(separator: ", "))",
                               "Speech model download: \(hey.downloadProblem ?? (hey.standIn.map { "\($0.using) standing in for \($0.for)" } ?? "-"))",

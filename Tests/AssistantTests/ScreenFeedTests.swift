@@ -61,3 +61,25 @@ struct SettleDetectorTests {
         #expect(full.cells == 91 && abs(full.share - 1) < 1e-9)
     }
 }
+
+@Suite("Screen Recording, and noticing when macOS takes it back")
+struct ScreenAccessTests {
+    @Test("Never allowed is off; allowed before and off now is lost; a recent refusal with the switch on is refused")
+    func states() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        #expect(ScreenAccess.state(granted: false, wasAllowed: false, refusedAt: nil, now: now) == .off)
+        #expect(ScreenAccess.state(granted: false, wasAllowed: true, refusedAt: nil, now: now) == .lost)
+        #expect(ScreenAccess.state(granted: true, wasAllowed: true, refusedAt: nil, now: now) == .allowed)
+        #expect(ScreenAccess.state(granted: true, wasAllowed: true, refusedAt: now.addingTimeInterval(-60), now: now) == .refused)
+        // An old refusal no longer counts.
+        #expect(ScreenAccess.state(granted: true, wasAllowed: true, refusedAt: now.addingTimeInterval(-7200), now: now) == .allowed)
+        #expect(ScreenAccess.problem(.allowed) == nil && ScreenAccess.problem(.lost)?.contains("allowed before") == true)
+    }
+
+    @Test("Only ScreenCaptureKit's user-declined error is a refusal")
+    func refusal() {
+        #expect(ScreenAccess.isRefusal(NSError(domain: "com.apple.ScreenCaptureKit.SCStreamErrorDomain", code: -3801)))
+        #expect(!ScreenAccess.isRefusal(NSError(domain: "com.apple.ScreenCaptureKit.SCStreamErrorDomain", code: -3802)))
+        #expect(!ScreenAccess.isRefusal(ToolFailure("That window is not on screen.")))
+    }
+}

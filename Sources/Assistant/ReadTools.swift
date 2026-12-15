@@ -136,9 +136,10 @@ final class ScreenTextTool: AgentTool {
                         description: "Reads the text in the front window's pixels with on-device OCR. Use when read_front_window finds no text.")
 
     func run(_ arguments: [String: Any]) async throws -> String {
-        guard CGPreflightScreenCaptureAccess() else {
+        let access = ScreenAccess.check()
+        guard access == .allowed || access == .refused else {
             CGRequestScreenCaptureAccess()
-            throw ToolFailure("Chirkut needs Screen Recording access to read the screen: System Settings, Privacy & Security, Screen & System Audio Recording. Then ask again.")
+            throw ToolFailure(ScreenAccess.problem(access) ?? "Chirkut cannot read the screen.")
         }
         guard let front = TargetApp.current, let window = ScreenFeed.frontWindow(of: front.processIdentifier) else {
             throw ToolFailure("No window to read.")

@@ -37,9 +37,12 @@ public enum ScreenFeed {
         if path != .screencapture {
             do {
                 let image = try await withDeadline(deadline) { try await screenCaptureKit(id) }
+                ScreenAccess.noteCaptured()
                 return Capture(image: image, frame: frame, path: .screenCaptureKit)
-            } catch where path == nil {
-                // Falls through to the helper.
+            } catch {
+                // macOS saying no is not a reason to try the helper: it would be refused too.
+                if ScreenAccess.isRefusal(error) { ScreenAccess.noteRefused(); throw ToolFailure(ScreenAccess.problem(.refused) ?? "Refused.") }
+                if path != nil { throw error }
             }
         }
         return Capture(image: try await screencapture(id), frame: frame, path: .screencapture)
