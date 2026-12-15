@@ -19,7 +19,13 @@ struct LyricsCache: Sendable {
         let file = file(key)
         guard let saved = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date,
               evenOld || now.timeIntervalSince(saved) < Self.fresh, let data = try? Data(contentsOf: file) else { return nil }
-        return try? JSONDecoder().decode(SyncedLyrics.self, from: data)
+        guard let lyrics = try? JSONDecoder().decode(SyncedLyrics.self, from: data) else { return nil }
+        // Saved before enhanced LRC was read: its word stamps are in the text ("<03:02.128>kaise").
+        return Self.hasRawStamps(lyrics) ? nil : lyrics
+    }
+
+    static func hasRawStamps(_ lyrics: SyncedLyrics) -> Bool {
+        lyrics.lines.contains { $0.text.range(of: #"<\d+:\d+"#, options: .regularExpression) != nil }
     }
 
     func write(_ lyrics: SyncedLyrics, for key: String) {
