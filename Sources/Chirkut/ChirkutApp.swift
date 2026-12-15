@@ -516,6 +516,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return false }
             return await self.assistantApprovals.ask(title: title, detail: detail)
         }
+        providers.observeCall = { [weak heyChirkut] name, _ in Task { @MainActor in heyChirkut?.acted(name) } }
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
         chatStore.use(providers.makeProvider())
         notch.characterIsSpeaking = { [spokenReply] in spokenReply.isSpeaking }
