@@ -73,6 +73,10 @@ struct UIToolsTests {
         // AppKit's tab buttons read as tabs; other radio buttons stay radio buttons.
         #expect(UIRoles.name(role: "AXRadioButton", subrole: "AXTabButton") == "tab")
         #expect(UIRoles.name(role: "AXRadioButton", subrole: "") == "radio button")
+        // A column header is not a button to press for a name; the window's own buttons say what they do.
+        #expect(UIRoles.name(role: "AXButton", subrole: "AXSortButton") == "column header")
+        #expect(UIRoles.name(role: "AXButton", subrole: "AXCloseButton") == "close button")
+        #expect(UIRoles.name(role: "AXButton", subrole: "") == "button")
 
         // Off screen: no size, or wholly outside the window. Unknown frames are never called off screen.
         let window = CGRect(x: 100, y: 100, width: 400, height: 300)

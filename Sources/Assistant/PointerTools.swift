@@ -269,3 +269,33 @@ public enum DragCheck {
         return out
     }
 }
+
+/// Development: runs UI tool calls from a list against an app and reports each result, for finding which step
+/// of a failed task went wrong (CHIRKUT_TOOL_SCRIPT). A ref may be written "@Label": the latest snapshot's
+/// element with that label.
+public enum ToolScript {
+    @MainActor
+    public static func run(_ steps: [[String: Any]]) async -> [String] {
+        let log = AssistantUndoLog()
+        let tools = UITools.all(log: log)
+        let store = (tools.first { $0 is UISnapshotTool } as? UISnapshotTool)?.store
+        var out: [String] = []
+        for step in steps {
+            if step["tool"] as? String == "_roles", let snapshot = store?.current {
+                out.append("roles: " + snapshot.entries.enumerated().map { "e\($0.offset + 1) \($0.element.identity.role)/\($0.element.identity.subrole) \($0.element.identity.label)" }.joined(separator: "; "))
+                continue
+            }
+            guard let name = step["tool"] as? String, let tool = tools.first(where: { $0.spec.name == name }) else { out.append("no tool \(step["tool"] ?? "?")"); continue }
+            var arguments = step["args"] as? [String: Any] ?? [:]
+            for (key, value) in arguments {
+                guard let text = value as? String, text.hasPrefix("@"), let snapshot = store?.current,
+                      let index = snapshot.entries.firstIndex(where: { $0.identity.label == String(text.dropFirst()) }) else { continue }
+                arguments[key] = "\(snapshot.id):e\(index + 1)"
+            }
+            do { out.append("\(name) \(arguments): " + (try await tool.run(arguments)).prefix(1500)) }
+            catch { out.append("\(name) \(arguments) FAILED: \(error)") }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        return out
+    }
+}
