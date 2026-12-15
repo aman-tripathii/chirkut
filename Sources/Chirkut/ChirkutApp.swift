@@ -410,6 +410,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The person's own mouse and keyboard outrank Chirkut's (Phase 2): untagged input stops its acting.
         InputArbiter.shared.start()
         InputArbiter.shared.onYield = { [weak self] why in self?.heyChirkut.log("yield: " + why) }
+        // Escape twice, anywhere: stop the answer, the acting and the speech.
+        stopKey.onStop = { [weak self] in
+            guard let self, self.chatStore.isResponding || self.notch.characterIsSpeaking() else { return }
+            self.heyChirkut.log("stop key: Escape twice")
+            self.hushAnswer()
+        }
+        stopKey.start()
         // Development: `open dist/Chirkut.app --env CHIRKUT_OPEN_TAB=music` opens the island on a tab,
         // for screenshots without driving the pointer or the keyboard.
         if ProcessInfo.processInfo.environment["CHIRKUT_AX_PROBE"] == "1" {
@@ -472,6 +479,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             typeCheck = TypeCheckRun()
             typeCheck?.start(reportPath: path)
         }
+        // Development: CHIRKUT_STOP_CHECK=<report path> times Escape twice stopping a long answer (StopCheckRun).
+        if let path = ProcessInfo.processInfo.environment["CHIRKUT_STOP_CHECK"] { StopCheckRun().start(app: self, reportPath: path) }
         // Development: CHIRKUT_REHEARSE=<report path> clicks Suite Desk's canvas with tagged events and times it (ClickRehearsal).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_REHEARSE"] {
             clickRehearsal = ClickRehearsal()
@@ -713,6 +722,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var yieldBench: YieldBench?
     private var pointerCheck: PointerCheckRun?
     private var typeCheck: TypeCheckRun?
+    private let stopKey = StopKey()
 
     // MARK: Voice (push-to-talk)
 
