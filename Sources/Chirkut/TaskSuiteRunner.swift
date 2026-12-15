@@ -183,11 +183,14 @@ final class TaskSuiteRunner {
             work.cancel()
         }
         // Memory twice a second while the run goes on: Chirkut, and the local model server.
-        var peakApp: Int64 = 0, peakModel: Int64 = 0
+        var peakApp: Int64 = 0, peakModel: Int64 = 0, peakResident: Int64 = 0
         let sampler = Task { @MainActor in
             while !Task.isCancelled {
                 peakApp = max(peakApp, ProcessMemory.bytes() ?? 0)
-                if let server = ProcessMemory.modelServer { peakModel = max(peakModel, ProcessMemory.bytes(pid: server) ?? 0) }
+                if let server = ProcessMemory.modelServer {
+                    peakModel = max(peakModel, ProcessMemory.footprint(pid: server) ?? 0)
+                    peakResident = max(peakResident, ProcessMemory.bytes(pid: server) ?? 0)
+                }
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }
@@ -196,6 +199,7 @@ final class TaskSuiteRunner {
         sampler.cancel()
         observation.peakApp = peakApp
         observation.peakModel = peakModel
+        observation.peakModelResident = peakResident
         observation.firstCall = firstCall.map { $0.timeIntervalSince(began) }
         observation.seconds = Date().timeIntervalSince(began)
         // The answer without the steps shown above it.

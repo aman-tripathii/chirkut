@@ -73,7 +73,9 @@ public struct SuiteObservation: Sendable {
     public var firstCall: Double?
     /// Peak memory while the run went on: Chirkut itself, and the local model server (0 if none).
     public var peakApp: Int64 = 0
+    /// The model server's footprint (what it holds), and its resident size (with the mapped weights macOS can drop).
     public var peakModel: Int64 = 0
+    public var peakModelResident: Int64 = 0
     public init() {}
 }
 
@@ -265,6 +267,7 @@ public enum TaskSuite {
         public var firstCalls: [Double] = []
         public var peakApp: Int64 = 0
         public var peakModel: Int64 = 0
+        public var peakModelResident: Int64 = 0
         public var passAll: Bool { runs > 0 && passed == runs }
     }
 
@@ -290,6 +293,7 @@ public enum TaskSuite {
         score.firstCalls = runs.compactMap(\.firstCall)
         score.peakApp = all.map(\.peakApp).max() ?? 0
         score.peakModel = all.map(\.peakModel).max() ?? 0
+        score.peakModelResident = all.map(\.peakModelResident).max() ?? 0
         return score
     }
 
@@ -307,8 +311,11 @@ public enum TaskSuite {
                 return String(format: "p50 %.1f s, p95 %.1f s", p50, p95)
             }
             out += "Time per run: \(pair(seconds)). Time to the first tool call: \(pair(firsts)).\n"
-            let app = rows.map(\.peakApp).max() ?? 0, model = rows.map(\.peakModel).max() ?? 0
-            if app > 0 { out += "Peak memory: Chirkut \(app / 1_048_576) MB" + (model > 0 ? ", model server \(model / 1_048_576) MB" : "") + ".\n" }
+            let app = rows.map(\.peakApp).max() ?? 0, model = rows.map(\.peakModel).max() ?? 0, resident = rows.map(\.peakModelResident).max() ?? 0
+            if app > 0 {
+                out += "Peak memory: Chirkut \(app / 1_048_576) MB"
+                    + (model > 0 ? ", model server \(model / 1_048_576) MB held (\(resident / 1_048_576) MB resident with its mapped weights)" : "") + ".\n"
+            }
             out += "\n"
             out += "| Task | Passed | Steps | Seconds | Characters sent | First failure |\n|---|---|---|---|---|---|\n"
             for row in rows {

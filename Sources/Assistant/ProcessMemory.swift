@@ -5,12 +5,22 @@ import Foundation
 /// Activity Monitor shows as Memory.
 public enum ProcessMemory {
     public static func bytes(pid: pid_t = getpid()) -> Int64? {
+        usage(pid).map { Int64(max($0.ri_phys_footprint, $0.ri_resident_size)) }
+    }
+
+    /// Memory the process holds that macOS cannot simply drop: its footprint. A model server maps its weights
+    /// from the file, and those clean pages count as resident but are given back under pressure: Gemma 4 E4B's
+    /// server was 6.2 GB resident and 1.57 GB footprint (vmmap, 2026-12-15).
+    public static func footprint(pid: pid_t = getpid()) -> Int64? {
+        usage(pid).map { Int64($0.ri_phys_footprint) }
+    }
+
+    private static func usage(_ pid: pid_t) -> rusage_info_v4? {
         var info = rusage_info_v4()
         let status = withUnsafeMutablePointer(to: &info) { pointer in
             pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
         }
-        guard status == 0 else { return nil }
-        return Int64(max(info.ri_phys_footprint, info.ri_resident_size))
+        return status == 0 ? info : nil
     }
 
     /// The local model server Chirkut runs, if one is up.
