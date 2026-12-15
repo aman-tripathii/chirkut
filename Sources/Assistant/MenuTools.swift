@@ -140,10 +140,12 @@ final class MenuChooseTool: AgentTool {
         guard path.count >= 2, let last = path.last, !MenuBar.isRefused(last) else { throw ToolFailure("Give the menu and the item, like Edit > Copy.") }
         let app = try TargetApp.named(arguments["app"] as? String)
         let item = try MenuBar.find(path, in: app.processIdentifier)
+        let before = AX.window(of: app.processIdentifier).map { UIWalk(window: $0).seen } ?? []
         guard AX.bool(item, kAXEnabledAttribute) ?? true else { throw ToolFailure("\(path.joined(separator: " > ")) is disabled right now; nothing was chosen.") }
         let result = AXUIElementPerformAction(item, kAXPressAction as CFString)
         guard result == .success else { throw AX.failure(result, doing: "choose that menu item") }
         log.record("chose \(path.joined(separator: " > ")) in \(app.localizedName ?? "an app")", undo: nil)
-        return "Chose \(path.joined(separator: " > ")) in \(app.localizedName ?? "the app"). Take a ui_snapshot to see the result."
+        let change = await UIWalk.change(in: app.processIdentifier, since: before)
+        return "Chose \(path.joined(separator: " > ")) in \(app.localizedName ?? "the app"). " + (change.map { $0 + " Take a ui_snapshot for refs." } ?? "Nothing visible changed in the window.")
     }
 }

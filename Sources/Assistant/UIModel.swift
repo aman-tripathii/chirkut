@@ -220,3 +220,30 @@ struct KeyCombo: Equatable {
         return codes.mapValues { CGKeyCode($0) }
     }()
 }
+
+/// What changed in a window between two walks, in a line or two for the model: it saw "Auto Sync is now off"
+/// claimed after only a tab was clicked (Apple Intelligence, 2026-12-15), and a fresh snapshot after every click is
+/// a step small models skip.
+enum UIDiff {
+    struct Seen: Equatable { let kind: String; let label: String; let value: String? }
+
+    static func describe(before: [Seen], after: [Seen], limit: Int = 8) -> String? {
+        func key(_ seen: Seen) -> String { seen.kind + "|" + seen.label }
+        let old = Dictionary(before.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
+        let new = Dictionary(after.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
+        func name(_ seen: Seen) -> String { seen.label.isEmpty ? seen.kind : "\(seen.kind) \u{201C}\(seen.label)\u{201D}" }
+        var parts: [String] = []
+        let changed = after.filter { seen in old[key(seen)].map { $0.value != seen.value && seen.value != nil } ?? false }
+        if !changed.isEmpty {
+            parts.append("Changed: " + changed.prefix(limit).map { "\(name($0)) \(old[key($0)]?.value ?? "-") \u{2192} \($0.value ?? "-")" }.joined(separator: "; ") + ".")
+        }
+        let appeared = after.filter { old[key($0)] == nil }
+        if !appeared.isEmpty {
+            parts.append("Now showing: " + appeared.prefix(limit).map { seen in name(seen) + (seen.value.map { " = \($0.prefix(40))" } ?? "") }.joined(separator: ", ")
+                         + (appeared.count > limit ? ", and \(appeared.count - limit) more" : "") + ".")
+        }
+        let gone = before.filter { new[key($0)] == nil }.count
+        if gone > 0 { parts.append("\(gone) control\(gone == 1 ? "" : "s") went away.") }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+}

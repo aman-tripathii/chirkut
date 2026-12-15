@@ -293,6 +293,21 @@ final class UISnapshotStore {
     }
 }
 
+extension UIWalk {
+    /// Kind, label and value of each control, for UIDiff.
+    var seen: [UIDiff.Seen] {
+        identities.indices.map { UIDiff.Seen(kind: UIRoles.name(role: identities[$0].role, subrole: identities[$0].subrole), label: identities[$0].label, value: values[$0]) }
+    }
+
+    /// The window's controls a moment after an action, described against `before`; nil when nothing visible changed.
+    @MainActor
+    static func change(in pid: pid_t, since before: [UIDiff.Seen]) async -> String? {
+        try? await Task.sleep(for: .milliseconds(250))
+        guard let window = AX.window(of: pid) else { return "The window closed." }
+        return UIDiff.describe(before: before, after: UIWalk(window: window).seen)
+    }
+}
+
 public enum UITools {
     /// For the eyes bench: milliseconds for one snapshot walk of the app's window without and with frames
     /// (best of `tries`), the controls found, and how many of them are off screen.
@@ -387,6 +402,7 @@ final class UIClickTool: AgentTool {
         try InputArbiter.shared.mayPost()
         let (snapshot, entry, element) = try store.live(arguments["ref"] as? String)
         guard AX.bool(element, kAXEnabledAttribute) ?? true else { throw ToolFailure("That \(entry.kind) is disabled; nothing was clicked.") }
+        let before = AX.window(of: snapshot.pid).map { UIWalk(window: $0).seen } ?? []
         let how: String
         if Self.pressable(element) {
             how = try Self.click(element)
@@ -398,7 +414,9 @@ final class UIClickTool: AgentTool {
             throw ToolFailure("That \(entry.kind) can be neither pressed nor located on screen; nothing was clicked.")
         }
         log.record("clicked \(store.describe(arguments["ref"] as? String))", undo: nil)
-        return "Clicked the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}") in \(snapshot.appName) (\(how)). Take a new ui_snapshot to see the result."
+        let change = await UIWalk.change(in: snapshot.pid, since: before)
+        return "Clicked the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}") in \(snapshot.appName) (\(how)). "
+            + (change.map { $0 + " Take a new ui_snapshot for refs." } ?? "Nothing visible changed in the window.")
     }
 
     /// agent-desktop's ladder without the pointer: press, confirm, pick, then select.
