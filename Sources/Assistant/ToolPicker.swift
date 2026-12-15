@@ -10,6 +10,7 @@ public enum ToolPicker {
     /// Tools that only make sense together.
     static let groups: [[String]] = [
         ["ui_snapshot", "ui_click", "ui_type", "ui_press_keys"],
+        ["ui_menus", "ui_menu_choose"],
         ["browser_tabs", "browser_snapshot", "browser_read_page", "browser_click", "browser_type"],
         ["open_app", "open_url"],
         ["list_shortcuts", "run_shortcut"],
@@ -39,6 +40,7 @@ public enum ToolPicker {
         "read_screen_text": ["screen", "स्क्रीन"],
         "ui_snapshot": ["click", "press", "button", "type", "fill", "menu", "select", "checkbox", "tick", "untick", "uncheck", "field", "form",
                         "rename", "edit", "dabao", "दबाओ", "क्लिक"],
+        "ui_menus": ["menu", "menu bar", "from the", "command"],
         "ui_press_keys": ["refresh", "reload", "new tab", "close tab", "close this", "close the window", "save this", "go back", "zoom in", "zoom out", "full screen", "fullscreen"],
         "browser_tabs": ["browser", "tab", "tabs", "chrome", "safari", "arc", "this page", "web page", "webpage", "this site", "this website", "summari*"],
         "scroll": ["scroll", "page down", "page up", "स्क्रॉल"],
