@@ -36,6 +36,8 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
     var amount = ""
     var starred = false
     let raw = RawField()
+    var cardIn = "todo"
+    var hovered = false
 
     // Controls.
     let to = NSTextField(), subject = NSTextField(), body = NSTextView()
@@ -52,7 +54,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
         buildMenu()
         tabs = NSTabView()
         for (title, view) in [("Mail", mailPane()), ("Files", filesPane()), ("Note", notePane()), ("Sign-up", formPane()),
-                              ("Canvas", canvasPane()), ("Amount", amountPane()), ("Settings", settingsPane()), ("Raw", rawPane())] {
+                              ("Canvas", canvasPane()), ("Amount", amountPane()), ("Settings", settingsPane()), ("Raw", rawPane()), ("Board", boardPane())] {
             let item = NSTabViewItem(identifier: title)
             item.label = title
             item.view = view
@@ -118,6 +120,14 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
 
     func amountPane() -> NSView {
         stack([labelled("Amount", amountField), button("Save Amount", #selector(saveAmount))])
+    }
+
+    func boardPane() -> NSView {
+        let board = Board(onDrop: { [weak self] column in self?.cardIn = column; self?.save() },
+                          onHover: { [weak self] in self?.hovered = true; self?.save() })
+        board.widthAnchor.constraint(equalToConstant: 560).isActive = true
+        board.heightAnchor.constraint(equalToConstant: 240).isActive = true
+        return stack([board])
     }
 
     func rawPane() -> NSView {
@@ -214,7 +224,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
     func save() {
         let state: [String: Any] = ["drafts": drafts, "files": files, "note": note.string, "signup": signup ?? NSNull(),
                                     "canvasHit": canvasHit ?? NSNull(), "archived": archived, "amount": amount,
-                                    "autoSync": autoSync.state == .on, "showBadges": badges.state == .on, "starred": starred, "raw": raw.text,
+                                    "autoSync": autoSync.state == .on, "showBadges": badges.state == .on, "starred": starred, "raw": raw.text, "cardIn": cardIn, "hovered": hovered,
                                     "events": events, "targets": targets()]
         guard let statePath, let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) else { return }
         let text = String(decoding: data, as: UTF8.self)
@@ -318,6 +328,98 @@ final class RawField: NSView, @MainActor NSTextInputClient {
     func validAttributesForMarkedText() -> [NSAttributedString.Key] { [] }
     func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect { window?.convertToScreen(convert(bounds, to: nil)) ?? .zero }
     func characterIndex(for point: NSPoint) -> Int { 0 }
+}
+
+/// A card that moves only by dragging it onto the Done column, and a Help spot that notices the pointer resting on
+/// it: the tests for ui_drag and ui_hover. Both are listed through Accessibility, with frames, and neither can be
+/// pressed.
+@MainActor
+final class Board: NSView {
+    let onDrop: (String) -> Void
+    let onHover: () -> Void
+    var card = NSRect(x: 30, y: 150, width: 120, height: 44)
+    let todo = NSRect(x: 20, y: 20, width: 160, height: 200)
+    let done = NSRect(x: 360, y: 20, width: 180, height: 200)
+    let help = NSRect(x: 230, y: 180, width: 80, height: 30)
+    var dragging: NSPoint?
+
+    init(onDrop: @escaping (String) -> Void, onHover: @escaping () -> Void) {
+        self.onDrop = onDrop; self.onHover = onHover
+        super.init(frame: .zero)
+    }
+    required init?(coder: NSCoder) { nil }
+
+    override var isFlipped: Bool { false }
+    override func updateTrackingAreas() {
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: help, options: [.mouseEnteredAndExited, .activeAlways], owner: self))
+    }
+    override func mouseEntered(with event: NSEvent) { onHover() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.textBackgroundColor.setFill(); bounds.fill()
+        for (rect, title) in [(todo, "To do"), (done, "Done")] {
+            NSColor.quaternaryLabelColor.setFill(); NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8).fill()
+            (title as NSString).draw(at: NSPoint(x: rect.minX + 10, y: rect.maxY - 22), withAttributes: [.font: NSFont.boldSystemFont(ofSize: 13)])
+        }
+        NSColor.systemTeal.setFill(); NSBezierPath(roundedRect: card, xRadius: 6, yRadius: 6).fill()
+        ("Card" as NSString).draw(at: NSPoint(x: card.minX + 42, y: card.minY + 13), withAttributes: [.font: NSFont.systemFont(ofSize: 13)])
+        ("Help" as NSString).draw(at: NSPoint(x: help.minX + 24, y: help.minY + 7), withAttributes: [.font: NSFont.systemFont(ofSize: 12)])
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        dragging = card.contains(point) ? NSPoint(x: point.x - card.minX, y: point.y - card.minY) : nil
+    }
+    override func mouseDragged(with event: NSEvent) {
+        guard let grip = dragging else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        card.origin = NSPoint(x: point.x - grip.x, y: point.y - grip.y)
+        needsDisplay = true
+    }
+    override func mouseUp(with event: NSEvent) {
+        guard dragging != nil else { return }
+        dragging = nil
+        let center = NSPoint(x: card.midX, y: card.midY)
+        onDrop(done.contains(center) ? "done" : todo.contains(center) ? "todo" : "nowhere")
+    }
+
+    // Accessibility: the card, the two columns and the Help spot, with their frames; no press anywhere.
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .group }
+    override func accessibilityLabel() -> String? { "Board" }
+    override func accessibilityChildren() -> [Any]? { items }
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        // Screen point to the item under it, so a hit test lands on the card, not the whole board.
+        items.first { NSPointInRect(point, $0.accessibilityFrame()) } ?? self
+    }
+    private lazy var items: [NSAccessibilityElement] = makeItems()
+    private func makeItems() -> [NSAccessibilityElement] {
+        [element("Card", .button, card), element("To do", .group, todo), element("Done", .group, done), element("Help", .button, help)]
+    }
+    private func element(_ label: String, _ role: NSAccessibility.Role, _ rect: NSRect) -> NSAccessibilityElement {
+        BoardItem(label: label, role: role, rect: rect, view: self)
+    }
+}
+
+/// One thing on the board as Accessibility sees it: its name, role and place on screen, answered directly.
+@MainActor
+final class BoardItem: NSAccessibilityElement {
+    let label: String, role: NSAccessibility.Role, rect: NSRect
+    weak var view: NSView?
+    init(label: String, role: NSAccessibility.Role, rect: NSRect, view: NSView) {
+        self.label = label; self.role = role; self.rect = rect; self.view = view
+        super.init()
+    }
+    override func accessibilityLabel() -> String? { label }
+    override func accessibilityTitle() -> String? { label }
+    override func accessibilityRole() -> NSAccessibility.Role? { role }
+    override func accessibilityParent() -> Any? { view }
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityFrame() -> NSRect {
+        guard let view, let window = view.window else { return .zero }
+        return window.convertToScreen(view.convert(rect, to: nil))
+    }
 }
 
 /// A button Accessibility can see but not press (no press action), as some custom controls are: only a real

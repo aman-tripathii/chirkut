@@ -32,7 +32,7 @@ public struct Mind: Sendable {
             case .agents: "what their coding agents (Claude, Codex) are doing or waiting for"
             case .settings: "change yourself: your size, colour, text size, lyrics, quiet, reading aloud"
             case .move: "move yourself: go, sit, come, dance, sleep, hide"
-            case .control: "click, type, edit, rename, switch on or off, scroll or press keys in another app"
+            case .control: "click, type, edit, rename, drag, switch on or off, scroll or press keys in another app"
             case .clipboard: "what they copied, or copy text"
             case .battery: "battery level, charging"
             case .feedback: "pass feedback about you on to your developer"
@@ -69,7 +69,7 @@ public struct Mind: Sendable {
             case .agents: ["chirkut_status"]
             case .settings: ["chirkut_setting", "list_shortcuts", "run_shortcut"]
             case .move: ["move_character"]
-            case .control: ["ui_snapshot", "ui_click", "ui_type", "ui_press_keys", "ui_menus", "ui_menu_choose", "click_text", "scroll", "browser_tabs", "browser_read_page", "browser_snapshot", "browser_click", "browser_type", "undo_last_action"]
+            case .control: ["ui_snapshot", "ui_click", "ui_type", "ui_press_keys", "ui_menus", "ui_menu_choose", "click_text", "ui_drag", "ui_hover", "scroll", "browser_tabs", "browser_read_page", "browser_snapshot", "browser_click", "browser_type", "undo_last_action"]
             case .clipboard: ["read_clipboard", "copy_to_clipboard"]
             case .battery: ["battery"]
             case .feedback: ["write_feedback"]
