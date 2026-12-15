@@ -35,7 +35,9 @@ which Chirkut already offers as a local brain.
    tight for training. `colab upload` needs the folder to exist first:
    `echo 'import os; os.makedirs("/content/data", exist_ok=True)' | colab exec -s tune`, then upload file by file.
 
-   First score-only run (free T4, 2026-12-15): stock Gemma 4 E4B, 53 of 63 right first steps, with every tool offered.
+   Base score (free T4, 2026-12-15): stock Gemma 4 E4B, 57 of 63 right first steps with the tools the app offers per request
+   (53 of 63 with every tool offered). Real misses: it asks instead of acting on "click the Send button" and "refresh this
+   page", and pauses the music on "pause for a second, what is on the calendar".  This is the bar a tuned model must beat.
 
 4. Judge it on the Mac. Run `scripts/brain-test.py` with the tuned GGUF next to the stock one, then run the task suite
    (`CHIRKUT_TASK_SUITE`, see `Sources/Chirkut/TaskSuiteRunner.swift`). It is worth keeping only if it beats the stock model
