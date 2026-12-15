@@ -189,7 +189,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         }
     }
 
-    static let nudges = 2
+    /// Three: a form took three (fields, the box, then Submit) and stopped at "ready to submit" after two (2026-12-15).
+    static let nudges = 3
 
     /// Not said by the user: the reminder that sends the model back to work.
     static let actYourself = "(Not said by the user: you have ui_snapshot, ui_click, ui_type and ui_menu_choose. Do the steps yourself now, a tab click and a new ui_snapshot included, instead of asking the user. Then say in one sentence what you did.)"
@@ -205,7 +206,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         // It also announces its next step and stops ("I will now click that checkbox to turn it off."), or tells
         // the user to do it ("you'll need to click the Files tab"): no question mark in either.
         let stops = ["i will now", "i'll now", "now i'll", "now i will", "i will click", "i'll click", "i'll select", "i will select",
-                     "you'll need to click", "you need to click", "please click", "please tell me what", "what text field should"]
+                     "you'll need to click", "you need to click", "please click", "please tell me what", "what text field should",
+                     "ready to submit", "ready for submission", "now i'm ready", "now i am ready"]
         return lower.contains("?") && asks.contains { lower.contains($0) } || stops.contains { lower.contains($0) }
     }
 
