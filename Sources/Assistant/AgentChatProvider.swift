@@ -109,11 +109,13 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     }
                     // A small local model chooses well among a few tools and badly among thirty.
                     var only: [String]?
+                    var need: Mind.Need?
                     var system = AssistantInstructions.agent, about = AssistantInstructions.aboutUser, note = "", examples: [(String, String)] = []
                     AssistantInstructions.isSerious = false
                     let known = self.judged?.heard == prompt ? self.judged?.decision : nil
                     let made = known == nil ? await self.judge(prompt, wasCalled: true) : nil
                     if let decision = known ?? made {
+                        need = decision.need
                         let hidden = self.hidden()
                         let names = decision.need.tools.filter { name in !hidden.contains(name) && self.tools.contains { $0.spec.name == name } }
                         only = names
@@ -150,7 +152,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         if !hidden.isEmpty { only = self.tools.map(\.spec.name).filter { !hidden.contains($0) } }
                     }
                     // With nothing to offer, the prompt must not describe tools, or the model makes calls up.
-                    _ = try await runner.send(prompt, system: system + about, only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: examples) { event in
+                    let handle: (AgentEvent) -> Void = { event in
                         switch event {
                         case .text(let turnText):
                             text = turnText
@@ -165,6 +167,14 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         }
                         show()
                     }
+                    var answer = try await runner.send(prompt, system: system + about, only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: examples, onEvent: handle)
+                    // Handed the work back ("can you show me the window?") or stopped after announcing the next step:
+                    // sent back, at most twice a request.
+                    for _ in 0..<Self.nudges where need == .control && (only?.contains("ui_snapshot") ?? false) && Self.asksUserToAct(answer) {
+                        steps.append("› Doing it myself…")
+                        backend.mustCall = true
+                        answer = try await runner.send(Self.actYourself, system: system + about, only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
+                    }
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
@@ -172,6 +182,25 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    static let nudges = 2
+
+    /// Not said by the user: the reminder that sends the model back to work.
+    static let actYourself = "(Not said by the user: you have ui_snapshot, ui_click, ui_type and ui_menu_choose. Do the steps yourself now, a tab click and a new ui_snapshot included, instead of asking the user. Then say in one sentence what you did.)"
+
+    /// The answer hands the work back to the user: what Gemma did in 6 of 8 Suite Desk tasks (2026-12-15),
+    /// "Can you give me another snapshot?", "Could you click on the Settings tab for me?".
+    static func asksUserToAct(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        let asks = ["can you show", "could you show", "show me the", "give me another snapshot", "another snapshot", "which tab",
+                    "can you click", "could you click", "click on the", "can you tell me which", "could you tell me which",
+                    "i need to see", "can you give me", "let me know which", "point out where", "can you point"]
+        // It also announces its next step and stops ("I will now click that checkbox to turn it off."), or tells
+        // the user to do it ("you'll need to click the Files tab"): no question mark in either.
+        let stops = ["i will now", "i'll now", "now i'll", "now i will", "i will click", "i'll click", "i'll select", "i will select",
+                     "you'll need to click", "you need to click", "please click", "please tell me what", "what text field should"]
+        return lower.contains("?") && asks.contains { lower.contains($0) } || stops.contains { lower.contains($0) }
     }
 
     /// Told of every tool call with its arguments (the task suite).
