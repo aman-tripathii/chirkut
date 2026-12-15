@@ -157,6 +157,14 @@ struct AgentRunnerTests {
         let partial = AgentWire.LeakedCalls.split("Sure. <tool_call> <function=wiki")
         #expect(partial.text == "Sure." && partial.calls.isEmpty)
         #expect(AgentWire.LeakedCalls.split("plain answer").text == "plain answer")
+
+        // Gemma 4's own form, as it came out in the task suite: text between <|"|> marks, other values bare.
+        let gemma = AgentWire.LeakedCalls.split(#"Done. <|tool_call>call:ui_type{ref:<|"|>sqg3:e10<|"|>,replace:true,text:<|"|>a, b: c<|"|>}<tool_call|>"#)
+        #expect(gemma.text == "Done." && gemma.calls.first?.name == "ui_type")
+        let typed = (try? JSONSerialization.jsonObject(with: Data((gemma.calls.first?.arguments ?? "").utf8))) as? [String: Any]
+        #expect(typed?["ref"] as? String == "sqg3:e10" && typed?["replace"] as? Bool == true && typed?["text"] as? String == "a, b: c")
+        #expect(AgentWire.LeakedCalls.split("<|tool_call>call:front_app{}<tool_call|>").calls.first?.arguments == "{}")
+        #expect(AgentWire.LeakedCalls.split("Sure. <|tool_call>call:ui_cl").text == "Sure.")
     }
 
     @Test("Three failures in a row: the next turn may call no tool")

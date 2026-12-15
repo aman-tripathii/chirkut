@@ -47,7 +47,9 @@ public struct Mind: Sendable {
         /// The turn must call a tool: looking things up, and also a reminder or a note, which the model
         /// otherwise only promised ("ok, I will remind you", 0 of 5 in the task suite). Both still go
         /// through the approval card, so forcing the call cannot make anything happen unasked.
-        var mustCall: Bool { mustLook || [.reminder, .note].contains(self) }
+        /// Control too: Gemma asked the user to "show me the window" in 6 of 8 Suite Desk tasks instead of
+        /// taking a ui_snapshot (2026-12-15); the first call is then a look, and every action still asks.
+        var mustCall: Bool { mustLook || [.reminder, .note, .control].contains(self) }
 
         var tools: [String] {
             switch self {

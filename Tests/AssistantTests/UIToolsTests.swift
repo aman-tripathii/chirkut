@@ -69,6 +69,9 @@ struct UIToolsTests {
         #expect(UIRoles.isSecure(role: "AXTextField", subrole: "AXSecureTextField"))
         #expect(!UIRoles.interactive.contains("AXSecureTextField"))
         #expect(!UIRoles.textRoles.contains("AXSecureTextField"))
+        // AppKit's tab buttons read as tabs; other radio buttons stay radio buttons.
+        #expect(UIRoles.name(role: "AXRadioButton", subrole: "AXTabButton") == "tab")
+        #expect(UIRoles.name(role: "AXRadioButton", subrole: "") == "radio button")
     }
 
     @Test("Key combinations parse with aliases, in any order")
