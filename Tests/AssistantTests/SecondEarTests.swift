@@ -32,6 +32,11 @@ struct VoiceProfileTests {
         ("Hey Chirkut come out of the notch", "ये चिरकुट कम आउट ऑफ़ दिनोच", true),
         ("Pune ka Mausam Kaisa Hai Aaj", "पुने का मौसम कैसा है आज", false),
         ("no nothing much", "No, nothing much.", false),
+        // 2026-12-14 and 15: "do" and "to" are English here, not Hindi.
+        ("what do you see on my screen", "वट डू यू सी ऑन माई स्क्रीन", true),
+        ("scroll to top", "स्क्रोल टू टॉप", true),
+        ("open settings yaar", "ओपन सेटिंग्स यार", true),
+        ("Ravi Beta Abhi nahin Abhi release ni kara", "अरे अभी बेटा अभी नहीं है अभी मैंने रिलीज नहीं करा है", false),
     ])
     func dictationKept(dictation: String, second: String, kept: Bool) { #expect(SecondEar.prefersDictation(dictation, over: second) == kept) }
 

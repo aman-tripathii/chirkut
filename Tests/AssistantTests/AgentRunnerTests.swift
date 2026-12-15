@@ -86,14 +86,14 @@ struct AgentRunnerTests {
         #expect(tool.runs == AgentRunner.maxSteps - 1)
     }
 
-    @Test("The same reading three times in a row is refused; an act like scrolling may repeat more")
+    @Test("The same reading again with nothing done since is refused; an act like scrolling may repeat more")
     func repeats() async throws {
         let reader = ReaderTool()
-        let backend = ScriptedBackend([call("a", "front_app", "{}"), call("b", "front_app", "{ }"), call("c", "front_app", "{}"), answer])
+        let backend = ScriptedBackend([call("a", "front_app", "{}"), call("b", "front_app", "{ }"), answer])
         _ = try await AgentRunner(backend: backend, tools: [reader]).send("go", system: "s") { _ in }
-        #expect(reader.runs == 2)
-        guard case .results(let third)? = backend.seen.last?.last else { Issue.record("no results"); return }
-        #expect(third.first?.isError == true && third.first?.content.contains("in a row") == true)
+        #expect(reader.runs == 1)
+        guard case .results(let second)? = backend.seen.last?.last else { Issue.record("no results"); return }
+        #expect(second.first?.isError == true && second.first?.content.contains("nothing has changed") == true)
 
         // "scroll down" four times is a normal thing to ask; not a pure reading, so it has room.
         let scroller = EchoTool()
@@ -113,6 +113,50 @@ struct AgentRunnerTests {
         var keypad = LoopGuard()
         let presses = (0..<5).map { _ in keypad.check(click, isAction: true) }
         #expect(presses.prefix(4).allSatisfy { $0 == nil } && presses[4] != nil)
+    }
+
+    @Test("Two readings taking turns are refused, as LFM3 did with the screen and the front window (2026-12-15)")
+    func alternatingReads() {
+        var guardrail = LoopGuard()
+        let window = ToolCall(id: "w", name: "read_front_window", arguments: "{}")
+        let screen = ToolCall(id: "s", name: "read_screen_text", arguments: "{}")
+        let refusals = (0..<6).map { guardrail.check($0.isMultiple(of: 2) ? window : screen) }
+        #expect(refusals.prefix(2).allSatisfy { $0 == nil } && refusals.dropFirst(2).allSatisfy { $0 != nil })
+    }
+
+    @Test("One reading tool asked different things: the fourth with no action since is refused")
+    func readCap() {
+        var guardrail = LoopGuard()
+        let lookups = (0..<5).map { guardrail.check(ToolCall(id: "\($0)", name: "wikipedia", arguments: #"{"topic":"t\#($0)"}"#)) }
+        #expect(lookups.prefix(3).allSatisfy { $0 == nil } && lookups[3]?.contains("3 times") == true)
+    }
+
+    @Test("Clicking the same thing between snapshots is a loop by the fifth click")
+    func clickLoop() {
+        var guardrail = LoopGuard()
+        let snapshot = ToolCall(id: "s", name: "ui_snapshot", arguments: #"{"app":"Chrome"}"#)
+        let click = ToolCall(id: "c", name: "ui_click", arguments: #"{"ref":"reload"}"#)
+        var clicks: [String?] = []
+        for _ in 0..<5 { _ = guardrail.check(snapshot); clicks.append(guardrail.check(click, isAction: true)) }
+        #expect(clicks.prefix(4).allSatisfy { $0 == nil } && clicks[4] != nil)
+    }
+
+    @Test("A tool call written into the text is read as a call and kept out of the answer")
+    func leakedCalls() {
+        let xml = "Let me check.\n<tool_call> <function=wikipedia> <parameter=topic> Ruturaj Gaikwad </parameter> <parameter=limit> 2 </parameter> </function> </tool_call>"
+        let split = AgentWire.LeakedCalls.split(xml)
+        #expect(split.text == "Let me check.")
+        #expect(split.calls.count == 1 && split.calls[0].name == "wikipedia")
+        let arguments = (try? JSONSerialization.jsonObject(with: Data(split.calls[0].arguments.utf8))) as? [String: Any]
+        #expect(arguments?["topic"] as? String == "Ruturaj Gaikwad" && arguments?["limit"] as? Int == 2)
+
+        let json = AgentWire.LeakedCalls.split(#"<tool_call>{"name":"front_app","arguments":{}}</tool_call>"#)
+        #expect(json.text.isEmpty && json.calls.first?.name == "front_app" && json.calls.first?.arguments == "{}")
+
+        // Half written while streaming: hidden, and not a call yet.
+        let partial = AgentWire.LeakedCalls.split("Sure. <tool_call> <function=wiki")
+        #expect(partial.text == "Sure." && partial.calls.isEmpty)
+        #expect(AgentWire.LeakedCalls.split("plain answer").text == "plain answer")
     }
 
     @Test("Three failures in a row: the next turn may call no tool")
