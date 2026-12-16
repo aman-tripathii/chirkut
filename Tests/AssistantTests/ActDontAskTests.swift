@@ -38,6 +38,12 @@ struct ActDontAskTests {
         }
     }
 
+    @Test("A failed step is named in the reminder to do it again")
+    func doItAgain() {
+        let said = AgentChatProvider.doItAgain("Press 1234*5= in the front app (failed)")
+        #expect(said.hasPrefix("(Not said by the user") && said.contains("again: Press 1234*5= in the front app. Read") && !said.contains("(failed)"))
+    }
+
     @Test("Ending right after any look is a stop mid-task, a picture included; after an action it is not")
     func endsOnALook() {
         for look in ["ui_snapshot", "browser_snapshot", "look_at_window", "revealed"] { #expect(AgentChatProvider.endedOnALook(look), "\(look)") }
@@ -76,5 +82,20 @@ struct ClaimsActionTests {
                      "Which city do you mean?"] {
             #expect(!AgentChatProvider.claimsAction(fine), "\(fine)")
         }
+    }
+}
+
+@Suite("Digits and symbols are typed into a keypad app; shortcuts stay shortcuts")
+@MainActor
+struct KeypadTests {
+    @Test("A sum is typed, × and ÷ become * and /; a shortcut, a key name or plain words are not")
+    func keypad() {
+        #expect(UIKeysTool.keypad("1234*5=") == "1234*5=")
+        #expect(UIKeysTool.keypad("1234 \u{00D7} 5 =") == "1234 * 5 =")
+        #expect(UIKeysTool.keypad("12/4") == "12/4")
+        #expect(UIKeysTool.keypad("5+5=") == "5+5=")
+        #expect(UIKeysTool.keypad("42") == "42")
+        #expect(UIKeysTool(log: AssistantUndoLog()).precheck(["keys": "1234*5="])?.contains("which app") == true)
+        for not in ["cmd+s", "return", "esc", "+", "7", "hello", "cmd+1", "rm -rf /"] { #expect(UIKeysTool.keypad(not) == nil, "\(not)") }
     }
 }
