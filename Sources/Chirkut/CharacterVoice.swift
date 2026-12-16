@@ -148,6 +148,8 @@ extension AppDelegate {
                 // People talk to each other too: the brain decides whether this was for Chirkut.
                 if !wasCalled, let judge = self.chatStore.provider as? JudgingProvider, let decision = await judge.judge(order, wasCalled: false), !decision.isForMe { return self.heyChirkut.ignored() }
                 if await self.runSpoken(order) {
+                    // Logged, or the talk log reads "no action" for a scroll or click the character did (2026-12-15).
+                    self.heyChirkut.log("done without the assistant: \(SpokenCommand.parse(order).map { "\($0)" } ?? "a quick phrase") for \"\(order)\"")
                     // Done without the assistant: listen for the next thing. (Its answers say so themselves.)
                     if !self.chatStore.isResponding, !self.notch.characterIsSpeaking() { self.heyChirkut.answered() }
                     return
