@@ -45,6 +45,19 @@ struct InputArbiterTests {
         try arbiter.mayPost(at: 50.6)
     }
 
+    @Test("Allow on a card lets the allowed step go on; input after it still stops Chirkut")
+    func allowedCard() throws {
+        let arbiter = InputArbiter()
+        arbiter.beginRequest()
+        try arbiter.mayPost(at: 10)          // acting
+        arbiter.humanInput(at: 11)           // the mouse goes to the card
+        #expect(throws: ToolFailure.self) { try arbiter.mayPost(at: 11.5) }
+        arbiter.allowed()                    // Allow pressed
+        try arbiter.mayPost(at: 12)          // the allowed step runs
+        arbiter.humanInput(at: 13)           // the person moves again
+        #expect(throws: ToolFailure.self) { try arbiter.mayPost(at: 14) }
+    }
+
     @Test("The arbitrated poster posts nothing once the person took over")
     func poster() throws {
         let arbiter = InputArbiter(), recorder = RecordingPoster()

@@ -405,6 +405,7 @@ struct LevelBars: View {
 struct AssistantPage: View {
     let app: AppDelegate
     @State private var tools = UserDefaults.standard.object(forKey: ProviderSettings.toolsKey) as? Bool ?? true
+    @State private var askEvery = UserDefaults.standard.bool(forKey: CommitGate.askEveryKey)
     private var settings: ProviderSettings { app.providers }
 
     var body: some View {
@@ -419,8 +420,11 @@ struct AssistantPage: View {
                             options: settings.choices.map { ($0.id, $0.name) })
                         .accessibilityIdentifier("settings-brain")
                 }
-                SKLine(label: "Use tools", info: "Lets the assistant look things up on this Mac: the time, your calendar, the song playing. Actions ask you first.") {
+                SKLine(label: "Use tools", info: "Lets the assistant look things up on this Mac and act in your apps: the time, your calendar, the song playing, clicking and typing for you.") {
                     SKSwitch(isOn: Binding(get: { tools }, set: { tools = $0; settings.toolsEnabled = $0 }), id: "settings-tools")
+                }
+                SKLine(label: "Ask before every action", info: "Off: Chirkut clicks and types on its own, showing where with an outline and a Stop button, and asks you only before something that cannot be undone, such as sending, deleting, paying or buying. On: it asks before every action.") {
+                    SKSwitch(isOn: Binding(get: { askEvery }, set: { askEvery = $0; UserDefaults.standard.set($0, forKey: CommitGate.askEveryKey) }), id: "settings-ask-every-action")
                 }
             }
             WebCard(app: app)
