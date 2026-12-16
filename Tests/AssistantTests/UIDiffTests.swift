@@ -24,4 +24,25 @@ struct UIDiffTests {
         #expect(UIDiff.describe(before: before, after: [Seen(kind: "checkbox", label: "Auto Sync", value: "off")]) == "Changed: checkbox \u{201C}Auto Sync\u{201D} on \u{2192} off.")
         #expect(UIDiff.describe(before: before, after: before) == nil)
     }
+
+    @Test("Selecting a row is said in words, both ways")
+    func rowSelection() {
+        let plain = [Seen(kind: "row", label: "report-old.txt", value: nil)], picked = [Seen(kind: "row", label: "report-old.txt", value: "selected")]
+        #expect(UIDiff.describe(before: plain, after: picked) == "Changed: row \u{201C}report-old.txt\u{201D} now selected.")
+        #expect(UIDiff.describe(before: picked, after: plain) == "Changed: row \u{201C}report-old.txt\u{201D} no longer selected.")
+    }
+
+    @Test("A click that changed nothing says it probably did not work, and what it may need first")
+    func nothingChanged() {
+        #expect(UIClickTool.nothingChanged.contains("probably did not work") && UIClickTool.nothingChanged.contains("selected"))
+    }
+
+    @Test("After a click that did nothing, rows with none selected are named; a selected row or no rows says nothing")
+    func noneSelected() {
+        let rows = [Seen(kind: "row", label: "report-old.txt", value: nil), Seen(kind: "row", label: "budget.xlsx", value: nil), Seen(kind: "button", label: "Rename", value: nil)]
+        let said = UIClickTool.noneSelected(rows)
+        #expect(said.contains("No row is selected") && said.contains("\u{201C}report-old.txt\u{201D}") && !said.contains("Rename"))
+        #expect(UIClickTool.noneSelected([Seen(kind: "row", label: "report-old.txt", value: "selected")] + rows.dropFirst()) == "")
+        #expect(UIClickTool.noneSelected([Seen(kind: "button", label: "Rename", value: nil)]) == "")
+    }
 }
