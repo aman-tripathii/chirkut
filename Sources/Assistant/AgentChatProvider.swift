@@ -114,6 +114,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     var lastTool: String?
                     // Whether an action tool ran and worked this request: a claim of doing needs one behind it.
                     var acted = false
+                    // Actions that failed and were not done again since: "Say which app…" was read and the task
+                    // finished in Suite Desk with Calculator never used, 8 runs in 8 (2026-12-16).
+                    var failed: [String: String] = [:]
                     // Each step in plain words, for the done check: the action's own summary, or "looked at …".
                     var done: [String] = []
                     let actions = Set(self.tools.filter { $0.spec.effect == .action }.map(\.spec.name))
@@ -186,6 +189,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         case .toolFinished(let name, let ok):
                             if !steps.isEmpty { steps[steps.count - 1] = (ok ? "✓ " : "✗ ") + Self.label(name) }
                             if ok, actions.contains(name) { acted = true }
+                            if actions.contains(name) { failed[name] = ok ? nil : done.last }
                             if !done.isEmpty { done[done.count - 1] += ok ? " (worked)" : " (failed)" }
                         case .notice(let words):
                             steps.append("› " + words + "…")
@@ -208,12 +212,17 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         // Acted and said nothing amiss: is every part of the request done? ("I typed Asha Rao into the
                         // Name field." and stop, on a form with a city, a box and Submit, 2026-12-16.)
                         let unfinished = !stopped && acted ? await self.isUnfinished(prompt, steps: done, answer: answer) : false
-                        guard stopped || unfinished else { break }
-                        steps.append(claimedOnly || unfinished ? "› Not done yet, doing it…" : "› Doing it myself…")
+                        let retry = failed.values.sorted().first
+                        guard stopped || unfinished || retry != nil else { break }
+                        steps.append(claimedOnly || unfinished || retry != nil ? "› Not done yet, doing it…" : "› Doing it myself…")
                         backend.mustCall = true
                         let browser = only?.contains("browser_snapshot") ?? false
-                        let nudge = unfinished ? Self.finishTheRest : claimedOnly ? Self.notDoneYet(browser: browser)
-                            : lastTool == "look_at_window" ? Self.openItYourself : Self.actYourself(browser: browser)
+                        let nudge: String
+                        if let retry { nudge = Self.doItAgain(retry) }
+                        else if unfinished { nudge = Self.finishTheRest }
+                        else if claimedOnly { nudge = Self.notDoneYet(browser: browser) }
+                        else if lastTool == "look_at_window" { nudge = Self.openItYourself }
+                        else { nudge = Self.actYourself(browser: browser) }
                         answer = try await runner.send(nudge, system: system + about,
                                                        only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
                     }
@@ -237,6 +246,11 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
 
     /// Three: a form took three (fields, the box, then Submit) and stopped at "ready to submit" after two (2026-12-15).
     static let nudges = 3
+
+    /// A step that failed and was not done again: back to it, reading what the tool said.
+    static func doItAgain(_ step: String) -> String {
+        "(Not said by the user: this step failed and was not done again: \(step.replacingOccurrences(of: " (failed)", with: "")). Read the error the tool gave, do that step again the right way, then finish the request and say in one sentence what you did.)"
+    }
 
     /// The answer says something was done in an app: "I clicked", "I've filled", "is now off", "kar diya", "कर दिया".
     static func claimsAction(_ text: String) -> Bool {

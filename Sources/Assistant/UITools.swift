@@ -217,6 +217,25 @@ struct UIWalk {
         return nil
     }
 
+    /// Short texts the window shows that are not a control's name: a calculator's display, a total, a status line.
+    /// The listing had only controls, so Gemma never saw Calculator's result and wrote down 61470 (2026-12-16).
+    static func shownText(_ window: AXUIElement, besides labels: Set<String>, limit: Int = 8) -> [String] {
+        var out: [String] = [], budget = 2000
+        func visit(_ element: AXUIElement, depth: Int) {
+            guard depth <= 16, budget > 0, out.count < limit else { return }
+            budget -= 1
+            let role = AX.string(element, kAXRoleAttribute) ?? ""
+            if UIRoles.isSecure(role: role, subrole: AX.string(element, kAXSubroleAttribute) ?? "") { return }
+            if role == "AXStaticText", let text = AX.string(element, kAXValueAttribute)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !text.isEmpty, text.count <= 60, !labels.contains(text), !out.contains(text) {
+                out.append(text)
+            }
+            for child in AX.children(element).prefix(Self.maxChildren) { visit(child, depth: depth + 1) }
+        }
+        visit(window, depth: 0)
+        return out
+    }
+
     /// What the element holds, for the model to read (never used to find it again).
     static func value(_ element: AXUIElement, role: String) -> String? {
         // A row says when it is selected: Gemma typed the new name and pressed Rename with no row selected, 3 runs
@@ -387,6 +406,8 @@ final class UISnapshotTool: AgentTool {
             lines.append(line)
         }
         if entries.count > Self.maxListed { lines.append("(\(entries.count - Self.maxListed) more not listed)") }
+        let shown = UIWalk.shownText(window, besides: Set(entries.map(\.identity.label)))
+        if !shown.isEmpty { lines.append("Text shown: " + shown.map { "\u{201C}\($0)\u{201D}" }.joined(separator: ", ")) }
         // Gemma looked at the first tab, did not find the Files list, and asked the user (2026-12-15).
         if entries.contains(where: { $0.kind == "tab" }) {
             lines.append("Only the open tab's controls are listed. To reach controls on another tab, click that tab, then take a new ui_snapshot.")
@@ -584,16 +605,42 @@ final class UITypeTool: AgentTool {
 
 @MainActor
 final class UIKeysTool: AgentTool {
-    let spec = ToolSpec(name: "ui_press_keys", description: "Presses a key or shortcut in an app, e.g. return, esc, tab, cmd+s, cmd+shift+n. Brings that app to the front first. Quitting, logging out and force-quit shortcuts are refused.",
-                        parameters: [ToolParameter("keys", .string, "The key or shortcut, like cmd+s"),
-                                     ToolParameter("app", .string, "An open app's name; leave out for the app the user is in", required: false)],
+    let spec = ToolSpec(name: "ui_press_keys", description: "Presses a key or shortcut in an app, e.g. return, esc, tab, cmd+s, cmd+shift+n, or types a run of digits and symbols into an app with no text field, e.g. 1234*5= in Calculator. Brings that app to the front first. Quitting, logging out and force-quit shortcuts are refused.",
+                        parameters: [ToolParameter("keys", .string, "The key or shortcut, like cmd+s, or digits and symbols, like 1234*5="),
+                                     // Required: left out, digits meant for Calculator went to Suite Desk in front (2026-12-16).
+                                     ToolParameter("app", .string, "The open app to press them in, like Calculator")],
                         effect: .action)
     let log: AssistantUndoLog
     /// Tagged as Chirkut's, so the person's own typing can always be told apart.
     let poster: InputPoster
     init(log: AssistantUndoLog, poster: InputPoster = ArbitratedPoster()) { self.log = log; self.poster = poster }
 
+    /// Digits and arithmetic, typed one character at a time: how a calculator or keypad takes input. Gemma tried
+    /// ui_type into Calculator's buttons and clicked its keys out of order, 3 runs in 3 (2026-12-16).
+    /// After typing: what the window now shows, so the result is read, not guessed.
+    static func shown(in pid: pid_t) -> String {
+        guard let window = AX.window(of: pid) else { return "" }
+        let walk = UIWalk(window: window)
+        let shown = UIWalk.shownText(window, besides: Set(walk.identities.map(\.label)))
+        return shown.isEmpty ? "" : " The window now shows: " + shown.map { "\u{201C}\($0)\u{201D}" }.joined(separator: ", ") + "."
+    }
+
+    nonisolated static func keypad(_ keys: String) -> String? {
+        let text = keys.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\u{00D7}", with: "*").replacingOccurrences(of: "\u{00F7}", with: "/")
+        guard (2...40).contains(text.count), KeyCombo(text) == nil || text.allSatisfy(\.isNumber),
+              text.allSatisfy({ "0123456789.+-*/=%() ".contains($0) }), text.contains(where: \.isNumber) else { return nil }
+        return text
+    }
+
     func precheck(_ arguments: [String: Any]) -> String? {
+        if let keys = arguments["keys"] as? String, Self.keypad(keys) != nil {
+            // Digits typed into whatever is in front went to Suite Desk instead of Calculator, 8 runs in 8 (2026-12-16).
+            guard let app = arguments["app"] as? String, !app.trimmingCharacters(in: .whitespaces).isEmpty else {
+                return "Say which app to type \(keys) into, with app, like app: Calculator."
+            }
+            do { _ = try TargetApp.named(arguments["app"] as? String) } catch { return (error as? ToolFailure)?.message }
+            return nil
+        }
         guard let combo = KeyCombo(arguments["keys"] as? String ?? "") else {
             return "Unknown keys. Use names like return, esc, tab, space, delete, up, f5, with cmd, ctrl, alt, shift joined by +."
         }
@@ -603,6 +650,9 @@ final class UIKeysTool: AgentTool {
     }
 
     func summary(_ arguments: [String: Any]) -> String {
+        if let typed = Self.keypad(arguments["keys"] as? String ?? "") {
+            return "Type \(typed) in " + ((try? TargetApp.named(arguments["app"] as? String))?.localizedName ?? "the front app")
+        }
         let keys = KeyCombo(arguments["keys"] as? String ?? "")?.symbol ?? (arguments["keys"] as? String ?? "")
         let app = (try? TargetApp.named(arguments["app"] as? String))?.localizedName ?? "the front app"
         return "Press \(keys) in \(app)"
@@ -610,13 +660,27 @@ final class UIKeysTool: AgentTool {
 
     func run(_ arguments: [String: Any]) async throws -> String {
         try AccessibilityAccess.require()
-        guard let combo = KeyCombo(arguments["keys"] as? String ?? ""), !combo.isBlocked else { throw ToolFailure("Those keys are not allowed.") }
+        let typed = Self.keypad(arguments["keys"] as? String ?? "")
+        let combo = KeyCombo(arguments["keys"] as? String ?? "")
+        guard typed != nil || combo.map({ !$0.isBlocked }) == true else { throw ToolFailure("Those keys are not allowed.") }
         let app = try TargetApp.named(arguments["app"] as? String)
         if NSWorkspace.shared.frontmostApplication != app {
             NSApp.yieldActivation(to: app)
             app.activate()
             try await Task.sleep(for: .milliseconds(250))
         }
+        if let typed {
+            for character in typed where character != " " {
+                // "=" as a typed character left Calculator showing "1,234, × 5"; Return gives the result.
+                if character == "=", let enter = KeyCombo("return") { try poster.post(.key(enter.keyCode, flags: enter.flags), to: .process(app.processIdentifier)) }
+                else { try poster.post(.text(String(character)), to: .process(app.processIdentifier)) }
+                try await Task.sleep(for: .milliseconds(40))
+            }
+            log.record("typed \(typed) in \(app.localizedName ?? "an app")", undo: nil)
+            try await Task.sleep(for: .milliseconds(250))
+            return "Typed \(typed) in \(app.localizedName ?? "the app")." + Self.shown(in: app.processIdentifier)
+        }
+        guard let combo else { throw ToolFailure("Those keys are not allowed.") }
         try poster.post(.key(combo.keyCode, flags: combo.flags), to: .process(app.processIdentifier))
         log.record("pressed \(combo.symbol) in \(app.localizedName ?? "an app")", undo: nil)
         return "Pressed \(combo.symbol) in \(app.localizedName ?? "the app")."
