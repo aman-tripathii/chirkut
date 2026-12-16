@@ -54,7 +54,7 @@ public struct Mind: Sendable {
         var tools: [String] {
             switch self {
             case .chat, .joke: []
-            case .screen: ["front_app", "read_front_window", "read_screen_text"]
+            case .screen: ["front_app", "read_front_window", "read_screen_text", "look_at_window"]
             case .weather: ["weather"]
             case .web: ["web_search", "read_web_page", "wikipedia"]
             case .calendar: ["calendar_events"]
@@ -69,7 +69,7 @@ public struct Mind: Sendable {
             case .agents: ["chirkut_status"]
             case .settings: ["chirkut_setting", "list_shortcuts", "run_shortcut"]
             case .move: ["move_character"]
-            case .control: ["ui_snapshot", "ui_click", "ui_type", "ui_press_keys", "ui_menus", "ui_menu_choose", "click_text", "ui_drag", "ui_hover", "scroll", "browser_tabs", "browser_read_page", "browser_snapshot", "browser_click", "browser_type", "undo_last_action"]
+            case .control: ["ui_snapshot", "ui_click", "ui_type", "ui_press_keys", "ui_menus", "ui_menu_choose", "click_text", "ui_drag", "ui_hover", "look_at_window", "click_at", "scroll", "browser_tabs", "browser_read_page", "browser_snapshot", "browser_click", "browser_type", "undo_last_action"]
             case .clipboard: ["read_clipboard", "copy_to_clipboard"]
             case .battery: ["battery"]
             case .feedback: ["write_feedback"]

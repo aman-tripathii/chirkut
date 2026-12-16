@@ -87,6 +87,14 @@ public struct ToolResult: Sendable, Equatable {
     public let name: String
     public let content: String
     public let isError: Bool
+    /// A JPEG the tool took (look_at_window), for a model that can see.
+    public var image: Data? = nil
+}
+
+/// A tool that may hand over a picture with its result: the runner takes it after the run.
+@MainActor
+protocol ShowsPicture: AnyObject {
+    func takePicture() -> Data?
 }
 
 /// The conversation in a provider-neutral form.
@@ -274,7 +282,9 @@ public final class AgentRunner {
         }
         do {
             let output = try await Self.withTimeout(Self.toolTimeout) { try await tool.run(arguments) }
-            return ToolResult(callID: call.id, name: call.name, content: Self.truncate(output, to: cap), isError: false)
+            var result = ToolResult(callID: call.id, name: call.name, content: Self.truncate(output, to: cap), isError: false)
+            result.image = (tool as? ShowsPicture)?.takePicture()
+            return result
         } catch is TimeoutError {
             return failure("The tool took too long and was stopped.")
         } catch {

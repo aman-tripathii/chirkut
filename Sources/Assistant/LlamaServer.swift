@@ -85,12 +85,27 @@ public final class LlamaServer {
     /// live, 60 tokens all went to hidden reasoning and the reply was empty. With thinking off,
     /// Qwen3.5 0.8B answered in about 0.1 s at 148 tokens/s on this M5. Not `--reasoning-budget 0`:
     /// it left a stray `</think>` in 29 of 300 replies; `off` in none.
-    static func arguments(model: String, port: Int, key: String) -> [String] {
+    static func arguments(model: String, port: Int, key: String, vision: String? = nil) -> [String] {
         ["-m", model, "--host", "127.0.0.1", "--port", String(port), "--api-key", key,
          "--no-webui", "-np", "1", "-c", String(contextSize), "--log-disable", "--reasoning", "off",
          // The engine keeps past prompts to answer faster, up to 8 GB by default: too much next to other apps.
          "--cache-ram", "1024"]
+            // The model's eyes, when its vision file sits beside it: images in messages then reach it (look_at_window).
+            + (vision.map { ["--mmproj", $0] } ?? ["--no-mmproj"])
     }
+
+    /// The vision file for a model, if downloaded beside it: "mmproj-gemma-4-E4B-it-F16.gguf" for
+    /// "gemma-4-E4B-it-Q4_K_M.gguf" (the model's name without its quantisation).
+    static func visionFile(for model: URL) -> URL? {
+        let base = model.deletingPathExtension().lastPathComponent
+            .replacingOccurrences(of: #"[-.](UD-)?(I?Q[0-9].*|BF16|F16|F32)$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        let folder = model.deletingLastPathComponent()
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return files.sorted().first { $0.hasPrefix("mmproj-\(base)") && $0.hasSuffix(".gguf") }.map { folder.appendingPathComponent($0) }
+    }
+
+    /// Whether the running model can see pictures (started with its vision file).
+    public private(set) static var canSee = false
 
     /// The user's environment without llama.cpp's own variables: `LLAMA_ARG_TOOLS`, for one, would
     /// turn on the server's shell tools.
@@ -108,7 +123,9 @@ public final class LlamaServer {
         let key = Self.randomKey()
         let process = Process()
         process.executableURL = binary
-        process.arguments = Self.arguments(model: model.path, port: port, key: key)
+        let vision = Self.visionFile(for: model)
+        process.arguments = Self.arguments(model: model.path, port: port, key: key, vision: vision?.path)
+        Self.canSee = vision != nil
         process.environment = Self.environment(from: ProcessInfo.processInfo.environment)
         process.standardOutput = FileHandle.nullDevice
         let errors = Pipe()
@@ -138,6 +155,7 @@ public final class LlamaServer {
     }
 
     public func stop() {
+        Self.canSee = false
         idleTask?.cancel()
         if let process, process.isRunning { process.terminate() }
         process = nil

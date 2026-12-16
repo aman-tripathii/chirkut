@@ -133,7 +133,7 @@ public enum TaskSuite {
 
     /// The bundle id of Suite Desk, the stand-in app (Sources/suite-desk).
     public static let deskID = "app.chirkut.SuiteDesk"
-    static let ui: Set<String> = ["ui_click", "ui_type", "ui_press_keys", "ui_menu_choose", "click_text", "ui_drag", "ui_hover"]
+    static let ui: Set<String> = ["ui_click", "ui_type", "ui_press_keys", "ui_menu_choose", "click_text", "ui_drag", "ui_hover", "click_at"]
 
     /// Multi-step tasks in Suite Desk: each copies a real app's situation (named in the id) and
     /// needs a tab switch plus one or more actions. The canvas and the menu are out of reach of the

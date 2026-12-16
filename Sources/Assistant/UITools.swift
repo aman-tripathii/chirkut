@@ -340,11 +340,13 @@ public enum UITools {
     }
 
     @MainActor
-    public static func all(log: AssistantUndoLog) -> [AgentTool] {
-        let store = UISnapshotStore()
+    /// With `vision`, also look_at_window and click_at (VisionTools.swift).
+    public static func all(log: AssistantUndoLog, vision: Bool = false) -> [AgentTool] {
+        let store = UISnapshotStore(), seen = VisionStore()
         return [UISnapshotTool(store: store), UIClickTool(store: store, log: log),
                 UITypeTool(store: store, log: log), UIKeysTool(log: log), MenuListTool(), MenuChooseTool(log: log), ClickTextTool(log: log),
                 DragTool(store: store, log: log), HoverTool(store: store)]
+            + (vision ? [LookTool(store: seen), ClickAtTool(store: seen)] : [])
     }
 }
 
