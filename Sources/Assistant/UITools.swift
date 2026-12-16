@@ -249,12 +249,23 @@ final class UISnapshotStore {
 
     /// The entry a ref names, or why it cannot be used.
     func entry(_ text: String?) -> Result<(Snapshot, UIEntry), ToolFailure> {
-        guard let text, let ref = UIRef(text) else { return .failure(ToolFailure("That is not a ref; use one like s7k2:e3 from ui_snapshot.")) }
+        // A made-up ref ("name:recipient", "Suite Desk:to", Gemma 2026-12-16) or an old one: the answer brings a fresh
+        // snapshot along, so the next try has real refs instead of giving up and asking the user for one.
+        guard let text, let ref = UIRef(text) else { return .failure(ToolFailure("That is not a ref; refs look like s7k2:e3." + freshListing())) }
         guard let current, current.id == ref.snapshot else {
-            return .failure(ToolFailure("\(ref.text) is from an older snapshot. Take a new ui_snapshot and use its refs."))
+            return .failure(ToolFailure("\(ref.text) is from an older snapshot." + freshListing()))
         }
         guard ref.index <= current.entries.count else { return .failure(ToolFailure("\(ref.text) is not in the snapshot.")) }
         return .success((current, current.entries[ref.index - 1]))
+    }
+
+    /// The window of the app last looked at, or the one in front, listed now with new refs.
+    private func freshListing() -> String {
+        let (pid, name): (pid_t?, String) = current.map { ($0.pid, $0.appName) } ?? (TargetApp.current?.processIdentifier, TargetApp.current?.localizedName ?? "the app")
+        guard let pid, AccessibilityAccess.isGranted, let lines = try? UISnapshotTool.listing(pid: pid, name: name, store: self) else {
+            return " Take a ui_snapshot first and use its refs."
+        }
+        return " Here is the window now; use these refs:\n" + lines
     }
 
     /// Finds the element again in the live window, strictly.
@@ -349,12 +360,16 @@ final class UISnapshotTool: AgentTool {
     func run(_ arguments: [String: Any]) async throws -> String {
         try AccessibilityAccess.require()
         let app = try TargetApp.named(arguments["app"] as? String)
-        let name = app.localizedName ?? "the app"
-        guard let window = AX.window(of: app.processIdentifier) else { throw ToolFailure("\(name) has no window open.") }
+        return try Self.listing(pid: app.processIdentifier, name: app.localizedName ?? "the app", store: store)
+    }
+
+    /// A fresh snapshot saved in the store, as the lines the model reads. Synchronous: Accessibility reads are.
+    static func listing(pid: pid_t, name: String, store: UISnapshotStore) throws -> String {
+        guard let window = AX.window(of: pid) else { throw ToolFailure("\(name) has no window open.") }
         let walk = UIWalk(window: window, frames: true)
         let entries = UIMatching.entries(walk.identities, values: walk.values, enabled: walk.enabled, frames: walk.frames)
         let windowFrame = AX.frame(window)
-        let snapshot = store.save(pid: app.processIdentifier, appName: name, entries: entries, window: windowFrame)
+        let snapshot = store.save(pid: pid, appName: name, entries: entries, window: windowFrame)
         let title = AX.string(window, kAXTitleAttribute).flatMap { $0.isEmpty ? nil : " \u{201C}\($0)\u{201D}" } ?? ""
         var lines = ["Snapshot \(snapshot.id) of \(name), window\(title): \(entries.count) controls."]
         for (index, entry) in entries.prefix(Self.maxListed).enumerated() {

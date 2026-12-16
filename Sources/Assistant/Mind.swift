@@ -158,3 +158,38 @@ public protocol JudgingProvider: AnyObject {
     /// Loads the model ahead of the first question.
     func warm()
 }
+
+/// Did the steps do everything that was asked? One word from the same local model, constrained to yes or no, as Mind
+/// decides. A model that typed one field of a form said "I typed Asha Rao into the Name field." and stopped: true, and
+/// unfinished (2026-12-16). Asked only after acting on a request in an app.
+public enum DoneCheck {
+    static let instructions = """
+    You check whether an assistant finished what the user asked it to do in an app on a Mac. You get the user's request, \
+    the steps it took (each worked or failed) and its last words. Answer yes only if the steps that worked did every part \
+    of the request: every field filled, every box ticked, the final button pressed. Answer no if any part is missing or \
+    only planned. One word: yes or no.
+    """
+
+    static func request(task: String, steps: [String], answer: String, baseURL: URL, key: String) throws -> URLRequest {
+        var request = URLRequest(url: baseURL.appendingPathComponent("chat/completions"), timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        let listed = steps.isEmpty ? "(none)" : steps.suffix(20).enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
+        let body: [String: Any] = [
+            "temperature": 0, "max_tokens": 3, "grammar": #"root ::= "yes" | "no""#,
+            "messages": [["role": "system", "content": instructions],
+                         ["role": "user", "content": "Request: \(task.prefix(400))\n\nSteps:\n\(listed)\n\nLast words: \(answer.prefix(300))\n\nDid the steps do everything the request asked?"]],
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        return request
+    }
+
+    /// true for yes, false for no, nil when the answer could not be read.
+    static func verdict(from data: Data) -> Bool? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let message = ((object["choices"] as? [[String: Any]])?.first?["message"]) as? [String: Any],
+              let word = (message["content"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else { return nil }
+        return word.hasPrefix("yes") ? true : word.hasPrefix("no") ? false : nil
+    }
+}
