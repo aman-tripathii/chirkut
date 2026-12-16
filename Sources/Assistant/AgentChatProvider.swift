@@ -199,12 +199,12 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     // sent back, at most twice a request.
                     // A look and then nothing ("now I see the text area.") stopped mid-task too (Gemma, 2026-12-15).
                     // The browser too: "click on that" in Chrome failed without a browser_snapshot and asked the user (2026-12-15).
-                    let canLook = only.map { $0.contains("ui_snapshot") || $0.contains("browser_snapshot") } ?? false
+                    let canLook = only.map { $0.contains("ui_snapshot") || $0.contains("browser_snapshot") || $0.contains("look_at_window") } ?? false
                     for _ in 0..<Self.nudges where need == .control && canLook {
                         // Said it was done with nothing done ("I clicked the Sign-up tab" after four snapshots, 2026-12-16).
                         let claimedOnly = !acted && Self.claimsAction(answer)
                         // Ended right after a look, or right after a click that opened new controls (a tab): mid-task.
-                        let stopped = claimedOnly || Self.asksUserToAct(answer) || ["ui_snapshot", "browser_snapshot", "revealed"].contains(lastTool ?? "")
+                        let stopped = claimedOnly || Self.asksUserToAct(answer) || Self.endedOnALook(lastTool)
                         // Acted and said nothing amiss: is every part of the request done? ("I typed Asha Rao into the
                         // Name field." and stop, on a form with a city, a box and Submit, 2026-12-16.)
                         let unfinished = !stopped && acted ? await self.isUnfinished(prompt, steps: done, answer: answer) : false
@@ -212,7 +212,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         steps.append(claimedOnly || unfinished ? "› Not done yet, doing it…" : "› Doing it myself…")
                         backend.mustCall = true
                         let browser = only?.contains("browser_snapshot") ?? false
-                        let nudge = unfinished ? Self.finishTheRest : claimedOnly ? Self.notDoneYet(browser: browser) : Self.actYourself(browser: browser)
+                        let nudge = unfinished ? Self.finishTheRest : claimedOnly ? Self.notDoneYet(browser: browser)
+                            : lastTool == "look_at_window" ? Self.openItYourself : Self.actYourself(browser: browser)
                         answer = try await runner.send(nudge, system: system + about,
                                                        only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
                     }
@@ -224,6 +225,15 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
             continuation.onTermination = { _ in task.cancel() }
         }
     }
+
+    /// The last tool only looked: a stop there is mid-task. look_at_window too: Gemma looked at the Mail tab, said
+    /// "I need to switch to the Canvas tab first" and stopped, in every failed canvas run (2026-12-16).
+    static func endedOnALook(_ lastTool: String?) -> Bool {
+        ["ui_snapshot", "browser_snapshot", "look_at_window", "revealed"].contains(lastTool ?? "")
+    }
+
+    /// After a picture: the way to the right tab or page, which the model otherwise asks the user to open.
+    static let openItYourself = "(Not said by the user: you can do this yourself. If it needs another tab or page, open it: click_at its name in the picture, or ui_snapshot then ui_click. Then look_at_window again and do the rest. Then say in one sentence what you did.)"
 
     /// Three: a form took three (fields, the box, then Submit) and stopped at "ready to submit" after two (2026-12-15).
     static let nudges = 3
@@ -271,7 +281,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         let asks = ["can you show", "could you show", "show me the", "give me another snapshot", "another snapshot", "which tab",
                     "can you click", "could you click", "click on the", "can you tell me which", "could you tell me which",
                     "i need to see", "can you give me", "let me know which", "point out where", "can you point",
-                    "what is the ref", "which ref", "could you tell me if there", "can you tell me if there", "need a proper reference"]
+                    "what is the ref", "which ref", "could you tell me if there", "can you tell me if there", "need a proper reference",
+                    // After a picture of the wrong tab (2026-12-16): "Can you select the Canvas tab first?"
+                    "can you select", "could you select", "can you open", "could you open", "can you switch", "could you switch", "are you sure it"]
         // It also announces its next step and stops ("I will now click that checkbox to turn it off."), or tells
         // the user to do it ("you'll need to click the Files tab"): no question mark in either.
         let stops = ["i will now", "i'll now", "now i'll", "now i will", "i will click", "i'll click", "i'll select", "i will select",
@@ -279,8 +291,13 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                      "ready to submit", "ready for submission", "now i'm ready", "now i am ready",
                      // A progress report after opening a tab, and then stopping ("I switched to the Settings tab, and
                      // now I see the Auto Sync checkbox.", 2026-12-16).
-                     "now i see", "now i can see", "i switched to the", "i've switched to the", "to proceed"]
+                     "now i see", "now i can see", "i switched to the", "i've switched to the", "to proceed",
+                     // It saw the wrong tab and said so instead of opening the right one (2026-12-16).
+                     "need to switch to", "i need to open", "first before i", "wrong window", "wrong tab"]
+        // "it looks like the Mail tab is open, not the Canvas tab": the place is wrong, and the model can change it.
+        let wrongPlace = #"\bnot (?:on |in )?the [\w' -]{1,30} tab\b"#
         return lower.contains("?") && asks.contains { lower.contains($0) } || stops.contains { lower.contains($0) }
+            || lower.range(of: wrongPlace, options: .regularExpression) != nil
     }
 
     /// Told of every tool call with its arguments (the task suite).

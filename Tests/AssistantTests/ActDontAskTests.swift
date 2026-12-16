@@ -19,14 +19,30 @@ struct ActDontAskTests {
                       "I clicked on the \"Settings\" tab within Suite Desk to proceed. Now I can see the controls available in the settings view.",
                       "(साँस) I think I need a proper reference from the snapshot to click that. Could you tell me if there are any buttons or links on the screen so I can find the right one?",
                       "What is the ref for the note content area where I need to change \"buy milk\"? I need to make sure I target the right spot.",
-                      "I've switched to the Note tab and see the text area now. Please tell me what the other lines are so I can correctly change only \"buy milk\" to \"buy oat milk\"."] {
+                      "I've switched to the Note tab and see the text area now. Please tell me what the other lines are so I can correctly change only \"buy milk\" to \"buy oat milk\".",
+                      // After look_at_window on the wrong tab (the canvas runs, 2026-12-16).
+                      "You are currently in the Mail tab, not the Canvas tab. Can you select the Canvas tab first?",
+                      "(साँस) I see the current view is Mail, not Canvas. I need to switch to the Canvas tab first before I can click it.",
+                      "(साँस) I think you might have the wrong window open; this looks like the Mail tab in Suite Desk.",
+                      "I see the Suite Desk window, but it looks like you are on the 'Mail' tab, not the 'Canvas' tab, and I don't see a red circle.",
+                      "I don't see the Canvas tab, nor do I see a red circle in the current view of Suite Desk. Are you sure it is open?"] {
             #expect(AgentChatProvider.asksUserToAct(asked), "\(asked)")
         }
         for fine in ["I drafted the mail and saved it as a draft for you.",
                      "Done: Auto Sync is off. Anything else?",
-                     "Which city do you mean, Pune or Mumbai?"] {
+                     "Which city do you mean, Pune or Mumbai?",
+                     "I clicked the red circle in the Canvas tab of Suite Desk.",
+                     "Are you sure you want to delete report-old.txt?",
+                     "Done: the Canvas tab is open and the red circle is clicked."] {
             #expect(!AgentChatProvider.asksUserToAct(fine), "\(fine)")
         }
+    }
+
+    @Test("Ending right after any look is a stop mid-task, a picture included; after an action it is not")
+    func endsOnALook() {
+        for look in ["ui_snapshot", "browser_snapshot", "look_at_window", "revealed"] { #expect(AgentChatProvider.endedOnALook(look), "\(look)") }
+        for other in ["ui_click", "click_at", "ui_type", nil] { #expect(!AgentChatProvider.endedOnALook(other)) }
+        #expect(AgentChatProvider.openItYourself.contains("click_at") && AgentChatProvider.openItYourself.hasPrefix("(Not said by the user"))
     }
 }
 

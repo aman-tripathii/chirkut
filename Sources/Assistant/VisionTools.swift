@@ -117,11 +117,35 @@ final class ClickAtTool: AgentTool {
         guard let seen = store.window, let pid = store.pid else { throw ToolFailure("Take a look_at_window first.") }
         let window = store.windowID.flatMap(ScreenFeed.frame(of:)) ?? seen
         guard let (x, y) = LookTool.centre(ofBox: arguments["box_2d"] as? String ?? "") else { throw ToolFailure("box_2d needs four numbers: [ymin, xmin, ymax, xmax].") }
-        let point = LookTool.place(x: x, y: y, in: window)
+        var point = LookTool.place(x: x, y: y, in: window)
+        var how = "at \(Int(x)), \(Int(y)) in the picture"
+        // A named control ("Canvas tab") is clicked where Accessibility says it is: Gemma's boxes for small text
+        // landed anywhere along the tab bar (x from 15 to 950 for a tab at 424 to 531, 2026-12-16).
+        if let what = arguments["what"] as? String, AccessibilityAccess.isGranted, let axWindow = AX.window(of: pid) {
+            let walk = UIWalk(window: axWindow, frames: true)
+            let entries = UIMatching.entries(walk.identities, values: walk.values, enabled: walk.enabled, frames: walk.frames)
+            if let entry = Self.named(what, in: entries), let frame = entry.frame, window.insetBy(dx: -2, dy: -2).contains(CGPoint(x: frame.midX, y: frame.midY)) {
+                point = CGPoint(x: frame.midX, y: frame.midY)
+                how = "on the \(entry.kind) \u{201C}\(entry.identity.label)\u{201D}, found by its name"
+            }
+        }
         let label = (arguments["what"] as? String).map { "Click \u{201C}\($0.prefix(30))\u{201D}" } ?? "Click here"
         try await ActionStage.preview(CGRect(x: point.x - 14, y: point.y - 14, width: 28, height: 28), label)
         let clicked = try await Pointer.click(CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2), pid: pid, expected: nil, poster: poster)
         store.window = nil   // the window may have changed: look again before the next click
-        return "Clicked at \(Int(x)), \(Int(y)) in the picture (\(Int(clicked.x)), \(Int(clicked.y)) on screen). Look again to see the result."
+        return "Clicked \(how) (\(Int(clicked.x)), \(Int(clicked.y)) on screen). Look again to see the result."
+    }
+
+    /// The one enabled control called `what` ("Canvas tab", "the \u{201C}Save\u{201D} button"), or nil when none or several are.
+    static func named(_ what: String, in entries: [UIEntry]) -> UIEntry? {
+        var name = what.lowercased().filter { !"\"'\u{201C}\u{201D}\u{2018}\u{2019}".contains($0) }.trimmingCharacters(in: .whitespaces)
+        if name.hasPrefix("the ") { name.removeFirst(4) }
+        for kind in Set(entries.map(\.kind)).union(["tab", "button", "link", "checkbox"]) where name.hasSuffix(" " + kind) {
+            name.removeLast(kind.count + 1)
+        }
+        name = name.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return nil }
+        let matches = entries.filter { $0.enabled && $0.frame != nil && $0.identity.label.lowercased() == name }
+        return matches.count == 1 ? matches[0] : nil
     }
 }

@@ -95,6 +95,32 @@ struct VisionToolsTests {
         #expect((wire[pictureIndex]["content"] as? [[String: Any]])?.last?["text"] as? String == "The picture from look_at_window. The request: draw")
     }
 
+    @Test("A named control is found by its label, whatever words come around it; a drawing is not")
+    func namedControl() {
+        func tab(_ label: String, x: CGFloat) -> UIEntry {
+            UIEntry(identity: UIIdentity(role: "AXRadioButton", subrole: "AXTabButton", label: label, identifier: ""), occurrence: 1, total: 1,
+                    value: "off", enabled: true, frame: CGRect(x: x, y: 10, width: 60, height: 20))
+        }
+        let entries = [tab("Mail", x: 0), tab("Canvas", x: 100), tab("Settings", x: 200)]
+        let kind = entries[0].kind
+        for what in ["Canvas", "Canvas tab", "the Canvas tab", "\u{201C}Canvas\u{201D} " + kind, "'canvas'"] {
+            #expect(ClickAtTool.named(what, in: entries)?.identity.label == "Canvas", "\(what)")
+        }
+        #expect(ClickAtTool.named("the red circle", in: entries) == nil)
+        #expect(ClickAtTool.named("tab", in: entries) == nil)
+        #expect(ClickAtTool.named("Canvas", in: entries + [tab("Canvas", x: 300)]) == nil)   // two of them: the box decides
+    }
+
+    @Test("Trimming the history keeps the picture, so a nudge after a look still has it")
+    func fittedKeepsPicture() {
+        var look = ToolResult(callID: "a", name: "look_at_window", content: String(repeating: "x", count: 900), isError: false)
+        look.image = Data([7])
+        let fitted = AgentRunner.fitted([.user("click it"), .assistant(text: "", calls: [ToolCall(id: "a", name: "look_at_window", arguments: "{}")], rawAnthropic: nil),
+                                         .results([look]), .assistant(text: "I need to switch tabs first.", calls: [], rawAnthropic: nil)], to: 14_000)
+        let kept = fitted.compactMap { if case .results(let results) = $0 { results.first } else { nil } }.first
+        #expect(kept?.image == Data([7]))
+    }
+
     @Test("click_at refuses before a look, and is a low-risk action that does not ask")
     func clickNeedsALook() {
         let store = VisionStore()

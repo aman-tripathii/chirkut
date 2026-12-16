@@ -328,7 +328,13 @@ public final class AgentRunner {
         for index in out.indices {
             guard case .results(let results) = out[index] else { continue }
             let keep = index == newest ? limit / 2 : 300
-            out[index] = .results(results.map { ToolResult(callID: $0.callID, name: $0.name, content: $0.content.count > keep ? $0.content.prefix(keep) + "… (cut)" : $0.content, isError: $0.isError) })
+            // The picture stays: the wire sends only the newest anyway, and a nudge is a new send, so dropping it here
+            // left the model with no picture right after being told to click_at in it (2026-12-16).
+            out[index] = .results(results.map {
+                var kept = ToolResult(callID: $0.callID, name: $0.name, content: $0.content.count > keep ? $0.content.prefix(keep) + "… (cut)" : $0.content, isError: $0.isError)
+                kept.image = $0.image
+                return kept
+            })
         }
         while out.reduce(0, { $0 + Self.size($1) }) > limit, let next = out.indices.dropFirst().first(where: { if case .user = out[$0] { true } else { false } }) { out.removeFirst(next) }
         return out
