@@ -497,6 +497,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_TOOL_SCRIPT"] { ToolScriptRun().start(path: path) }
         // Development: CHIRKUT_OVERLAY_DEMO=<png path> captures the action overlay over Suite Desk (OverlayDemo).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_OVERLAY_DEMO"] { OverlayDemo(overlay: agentOverlay).start(path: path) }
+        // Development: CHIRKUT_ASK=<request> sends one request through the chat on Suite Desk (AskRun).
+        if let request = ProcessInfo.processInfo.environment["CHIRKUT_ASK"] { AskRun().start(app: self, request: request) }
         // Development: CHIRKUT_REHEARSE=<report path> clicks Suite Desk's canvas with tagged events and times it (ClickRehearsal).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_REHEARSE"] {
             clickRehearsal = ClickRehearsal()
@@ -572,7 +574,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         heyChirkut.saying = { [spokenReply] in spokenReply.lastSpoken }
         providers.approve = { [weak self] title, detail in
             guard let self else { return false }
-            return await self.assistantApprovals.ask(title: title, detail: detail)
+            // Phase 4: only what cannot be undone asks; the rest runs with the overlay's outline and Stop.
+            if !UserDefaults.standard.bool(forKey: CommitGate.askEveryKey), !CommitGate.needsAsking(tool: CommitGate.tool(fromTitle: title), detail: detail) {
+                self.heyChirkut.log("allowed without asking: \(detail)")
+                return true
+            }
+            let allowed = await self.assistantApprovals.ask(title: title, detail: detail)
+            if allowed { InputArbiter.shared.allowed() }
+            return allowed
         }
         providers.observeCall = { [weak heyChirkut] name, _ in Task { @MainActor in heyChirkut?.acted(name) } }
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }

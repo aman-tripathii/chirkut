@@ -90,6 +90,15 @@ public final class InputArbiter {
     }
 
     public func endRequest() { request = nil }
+
+    /// The person pressed Allow: that is permission to go on, though reaching the card took the mouse. Input before
+    /// now no longer counts; input after it still stops Chirkut. (An allowed Submit was refused as "the user took
+    /// over", 2026-12-16: moving to the card had counted.)
+    public func allowed() {
+        guard let current = request else { return }
+        request = (generation, current.acting)
+        lastHuman = nil
+    }
 }
 
 /// A poster that asks the arbiter first: the one Chirkut's tools use.
