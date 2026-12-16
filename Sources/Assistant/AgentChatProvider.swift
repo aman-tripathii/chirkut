@@ -114,6 +114,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     var lastTool: String?
                     // Whether an action tool ran and worked this request: a claim of doing needs one behind it.
                     var acted = false
+                    // Each step in plain words, for the done check: the action's own summary, or "looked at …".
+                    var done: [String] = []
                     let actions = Set(self.tools.filter { $0.spec.effect == .action }.map(\.spec.name))
                     var system = AssistantInstructions.agent, about = AssistantInstructions.aboutUser, note = "", examples: [(String, String)] = []
                     AssistantInstructions.isSerious = false
@@ -176,11 +178,15 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         case .toolStarted(let name, let arguments):
                             self.observeCall?(name, arguments)
                             lastTool = name
+                            let parsed = (try? JSONSerialization.jsonObject(with: Data(arguments.utf8))) as? [String: Any] ?? [:]
+                            let tool = self.tools.first { $0.spec.name == name }
+                            done.append(tool.map { $0.spec.effect == .action ? $0.summary(parsed) : "Looked with \(name)" } ?? name)
                             text = ""
                             steps.append("› " + Self.label(name) + "…")
                         case .toolFinished(let name, let ok):
                             if !steps.isEmpty { steps[steps.count - 1] = (ok ? "✓ " : "✗ ") + Self.label(name) }
                             if ok, actions.contains(name) { acted = true }
+                            if !done.isEmpty { done[done.count - 1] += ok ? " (worked)" : " (failed)" }
                         case .notice(let words):
                             steps.append("› " + words + "…")
                         case .revealed:
@@ -198,11 +204,16 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         // Said it was done with nothing done ("I clicked the Sign-up tab" after four snapshots, 2026-12-16).
                         let claimedOnly = !acted && Self.claimsAction(answer)
                         // Ended right after a look, or right after a click that opened new controls (a tab): mid-task.
-                        guard claimedOnly || Self.asksUserToAct(answer) || ["ui_snapshot", "browser_snapshot", "revealed"].contains(lastTool ?? "") else { break }
-                        steps.append(claimedOnly ? "› Not done yet, doing it…" : "› Doing it myself…")
+                        let stopped = claimedOnly || Self.asksUserToAct(answer) || ["ui_snapshot", "browser_snapshot", "revealed"].contains(lastTool ?? "")
+                        // Acted and said nothing amiss: is every part of the request done? ("I typed Asha Rao into the
+                        // Name field." and stop, on a form with a city, a box and Submit, 2026-12-16.)
+                        let unfinished = !stopped && acted ? await self.isUnfinished(prompt, steps: done, answer: answer) : false
+                        guard stopped || unfinished else { break }
+                        steps.append(claimedOnly || unfinished ? "› Not done yet, doing it…" : "› Doing it myself…")
                         backend.mustCall = true
                         let browser = only?.contains("browser_snapshot") ?? false
-                        answer = try await runner.send(claimedOnly ? Self.notDoneYet(browser: browser) : Self.actYourself(browser: browser), system: system + about,
+                        let nudge = unfinished ? Self.finishTheRest : claimedOnly ? Self.notDoneYet(browser: browser) : Self.actYourself(browser: browser)
+                        answer = try await runner.send(nudge, system: system + about,
                                                        only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
                     }
                     continuation.finish()
@@ -278,6 +289,16 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     public var lastSentCharacters: Int { runner?.sentCharacters ?? 0 }
 
     public var canJudge: Bool { mind != nil }
+
+    static let finishTheRest = "(Not said by the user: not every part of the request is done yet. Read the request again, do the steps still missing with the tools, then say in one sentence what you did.)"
+
+    /// The done check (DoneCheck): true only when the model answered no. Without a local judge, or no answer, it passes.
+    func isUnfinished(_ task: String, steps: [String], answer: String) async -> Bool {
+        guard let mind, let place = try? await mind(),
+              let request = try? DoneCheck.request(task: task, steps: steps, answer: answer, baseURL: place.baseURL, key: place.key),
+              let (data, _) = try? await URLSession.shared.data(for: request), let verdict = DoneCheck.verdict(from: data) else { return false }
+        return !verdict
+    }
 
     public func judge(_ heard: String, wasCalled: Bool) async -> Mind.Decision? {
         guard let mind else { return nil }
