@@ -280,7 +280,7 @@ public enum ToolScript {
     @MainActor
     public static func run(_ steps: [[String: Any]]) async -> [String] {
         let log = AssistantUndoLog()
-        let tools = UITools.all(log: log)
+        let tools = UITools.all(log: log, vision: true)
         let store = (tools.first { $0 is UISnapshotTool } as? UISnapshotTool)?.store
         var out: [String] = []
         for step in steps {
