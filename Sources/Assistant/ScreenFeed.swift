@@ -32,6 +32,12 @@ public enum ScreenFeed {
         return (id, bounds)
     }
 
+    /// Where a window is now (global top-left points), or nil once it is gone.
+    public static func frame(of id: CGWindowID) -> CGRect? {
+        let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]] ?? []
+        return list.first.flatMap { ($0[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) } }
+    }
+
     /// One window, ScreenCaptureKit first. `using` forces one path (the bench compares them).
     public static func capture(window id: CGWindowID, frame: CGRect, using path: Path? = nil) async throws -> Capture {
         if path != .screencapture {

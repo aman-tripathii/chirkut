@@ -9,7 +9,7 @@ public enum ToolPicker {
 
     /// Tools that only make sense together.
     static let groups: [[String]] = [
-        ["ui_snapshot", "ui_click", "ui_type", "ui_press_keys", "click_text", "ui_drag", "ui_hover"],
+        ["ui_snapshot", "ui_click", "ui_type", "ui_press_keys", "click_text", "ui_drag", "ui_hover", "look_at_window", "click_at"],
         ["ui_menus", "ui_menu_choose"],
         ["browser_tabs", "browser_snapshot", "browser_read_page", "browser_click", "browser_type"],
         ["open_app", "open_url"],

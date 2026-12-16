@@ -9,7 +9,7 @@ public enum CommitGate {
 
     /// Actions that are safe to take without asking: undoable, or harmless if wrong, unless what they press says otherwise.
     static let lowRisk: Set<String> = [
-        "ui_click", "ui_type", "ui_press_keys", "ui_menu_choose", "click_text", "ui_drag", "ui_hover", "scroll",
+        "ui_click", "ui_type", "ui_press_keys", "ui_menu_choose", "click_text", "ui_drag", "ui_hover", "scroll", "click_at",
         "browser_click", "browser_type", "create_note", "create_reminder", "copy_to_clipboard", "open_app", "open_url",
         "open_file", "compose_email", "undo_last_action", "music_control", "move_character", "chirkut_setting",
     ]

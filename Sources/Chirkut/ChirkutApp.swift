@@ -454,7 +454,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         UserDefaults.standard.register(defaults: [WebTools.searchKey: true, WebTools.wikipediaKey: true])
         providers.tools = webTools() + ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
-            + UITools.all(log: undoLog) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
+            + UITools.all(log: undoLog, vision: true) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
             + [OwnStatusTool(status: { [weak self] in self?.ownStatus() ?? "" }), OwnSettingTool(set: { [weak self] name, value in try self?.setOwn(name, to: value) ?? "" }),
                MusicTool(control: { [weak self] order, player, song in self?.controlMusic(order, player: player, song: song) ?? "" }), BatteryTool(), FeedbackTool(notes: feedback)] + MemoryTools.all(memory)
             + BrowserTools.all(call: { [browserLink] method, params in try await browserLink.request(method, params: params) },
@@ -569,7 +569,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         browserLink.onChange = { [weak self] in self?.browserSettings.refresh() }
         assistantApprovals.onChange = { [weak self] in self?.refreshPrompts() }
         // Without a connected browser its tools only fail: do not offer them.
-        providers.hiddenTools = { [browserLink] in browserLink.connectedBrowser == nil ? ["browser_tabs", "browser_snapshot", "browser_read_page", "browser_click", "browser_type"] : [] }
+        providers.hiddenTools = { [browserLink] in
+            let browser: Set<String> = browserLink.connectedBrowser == nil ? ["browser_tabs", "browser_snapshot", "browser_read_page", "browser_click", "browser_type"] : []
+            // Pictures only for a model that can see them (its vision file loaded).
+            let vision: Set<String> = LlamaServer.canSee ? [] : ["look_at_window", "click_at"]
+            return browser.union(vision)
+        }
         heyChirkut.isQuietAround = { [weak self] in self?.nowPlaying?.isPlaying != true }
         heyChirkut.saying = { [spokenReply] in spokenReply.lastSpoken }
         providers.approve = { [weak self] title, detail in

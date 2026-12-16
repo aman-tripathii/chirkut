@@ -120,9 +120,22 @@ enum AgentWire {
                                                        "parameters": $0.jsonSchema]] }
     }
 
+    /// The person's newest request before `index`, without the notes Chirkut adds below it (the time, and such).
+    static func request(before index: Int, in messages: [AgentMessage]) -> String? {
+        for message in messages[..<index].reversed() {
+            guard case .user(let text) = message else { continue }
+            let said = text.components(separatedBy: "\n\n(Not said by the user").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if said.isEmpty || said.hasPrefix("(Not said by the user") { continue }   // a reminder, not the request
+            return String(said.prefix(300))
+        }
+        return nil
+    }
+
     static func openAIMessages(_ messages: [AgentMessage], system: String) -> [[String: Any]] {
         var out: [[String: Any]] = [["role": "system", "content": system]]
-        for message in messages {
+        // Only the newest picture is sent again: each one is hundreds of tokens, and an old view is out of date.
+        let newestPicture = messages.lastIndex { if case .results(let results) = $0 { results.contains { $0.image != nil } } else { false } }
+        for (index, message) in messages.enumerated() {
             switch message {
             case .user(let text):
                 out.append(["role": "user", "content": text])
@@ -137,6 +150,19 @@ enum AgentWire {
             case .results(let results):
                 for result in results {
                     out.append(["role": "tool", "tool_call_id": result.callID, "content": result.content])
+                }
+                // A tool message carries text only: the picture follows as the user's, the way llama-server takes images.
+                // Picture first, words after: Gemma's boxes were 3 to 43 thousandths off this way, 64 to 100 with the
+                // words first (the same picture and conversation, 2026-12-16). And the request again after it: with
+                // the picture between the request and the answer, Gemma clicked the blue circle when asked for the red
+                // one, 8 times in 8; with the request repeated, the red one 8 times in 8.
+                for result in results where index == newestPicture {
+                    guard let image = result.image else { continue }
+                    let request = Self.request(before: index, in: messages).map { " The request: " + $0 } ?? ""
+                    out.append(["role": "user", "content": [
+                        ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + image.base64EncodedString()]],
+                        ["type": "text", "text": "The picture from \(result.name)." + request],
+                    ] as [[String: Any]]])
                 }
             }
         }
