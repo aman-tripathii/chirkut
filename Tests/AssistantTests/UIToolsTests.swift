@@ -42,14 +42,18 @@ struct UIToolsTests {
         #expect(UIMatching.resolve(snapshot[0], in: [id("AXTextField", "Subject", identifier: "x")]) == .stale)
     }
 
-    @Test("Refs parse strictly")
+    @Test("Refs are read where they appear, and never made up from a label")
     func refs() {
         #expect(UIRef("s7k2:e3") == UIRef(snapshot: "s7k2", index: 3))
         #expect(UIRef(" s7k2:e12 ")?.index == 12)
         #expect(UIRef("e3") == nil)
         #expect(UIRef("s7k2:3") == nil)
         #expect(UIRef("s7k2:e0") == nil)
-        #expect(UIRef("s7k2:e3:x") == nil)
+        // The whole snapshot line copied as the ref still names the element; a label alone does not.
+        #expect(UIRef("stvf:e2 tab \u{201C}Files\u{201D}") == UIRef(snapshot: "stvf", index: 2))
+        #expect(UIRef("the field sjnj:e17") == UIRef(snapshot: "sjnj", index: 17))
+        #expect(UIRef("text field \u{201C}Name\u{201D}") == nil)
+        #expect(UIRef("s7k2:e3:x") == UIRef(snapshot: "s7k2", index: 3))
     }
 
     @Test("Refs from an older snapshot are refused")

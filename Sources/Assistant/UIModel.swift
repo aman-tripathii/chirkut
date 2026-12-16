@@ -78,9 +78,17 @@ struct UIRef: Equatable {
 
     init(snapshot: String, index: Int) { self.snapshot = snapshot; self.index = index }
 
+    /// Read from anywhere in the text: models copy the whole snapshot line ("stvf:e2 tab “Files”", Gemma 2026-12-16).
     init?(_ text: String) {
-        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":")
-        guard parts.count == 2, parts[1].hasPrefix("e"), let index = Int(parts[1].dropFirst()), index > 0 else { return nil }
+        guard let range = text.range(of: #"\bs[a-z0-9]{3}:e[0-9]+\b"#, options: .regularExpression) else {
+            // Older and test refs (s7k2:e3) keep the plain form: id, colon, e and a number.
+            let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":")
+            guard parts.count == 2, parts[1].hasPrefix("e"), let index = Int(parts[1].dropFirst()), index > 0 else { return nil }
+            snapshot = String(parts[0]); self.index = index
+            return
+        }
+        let parts = text[range].split(separator: ":")
+        guard let index = Int(parts[1].dropFirst()), index > 0 else { return nil }
         snapshot = String(parts[0])
         self.index = index
     }
