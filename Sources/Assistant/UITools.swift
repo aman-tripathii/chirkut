@@ -391,6 +391,11 @@ final class UIClickTool: AgentTool {
 
     func summary(_ arguments: [String: Any]) -> String { "Click \(store.describe(arguments["ref"] as? String))" }
 
+    /// "“Save Draft”", or the kind when it has no name: for the overlay's label.
+    static func named(_ entry: UIEntry) -> String {
+        entry.identity.label.isEmpty ? "the \(entry.kind)" : "\u{201C}\(entry.identity.label.prefix(40))\u{201D}"
+    }
+
     /// Whether Accessibility offers any way to click it; when not, a real pointer click is the fallback.
     static func pressable(_ element: AXUIElement) -> Bool {
         !Set(AX.actions(element)).isDisjoint(with: [kAXPressAction, kAXConfirmAction, kAXPickAction]) || AX.settable(element, kAXSelectedAttribute)
@@ -403,6 +408,7 @@ final class UIClickTool: AgentTool {
         let (snapshot, entry, element) = try store.live(arguments["ref"] as? String)
         guard AX.bool(element, kAXEnabledAttribute) ?? true else { throw ToolFailure("That \(entry.kind) is disabled; nothing was clicked.") }
         let before = AX.window(of: snapshot.pid).map { UIWalk(window: $0).seen } ?? []
+        try await ActionStage.preview(AX.frame(element), "Click " + Self.named(entry))
         let how: String
         if Self.pressable(element) {
             how = try Self.click(element)
@@ -477,6 +483,7 @@ final class UITypeTool: AgentTool {
         guard UIRoles.textRoles.contains(role) else { throw ToolFailure("That is not a text field.") }
 
         let before = AX.string(element, kAXValueAttribute)
+        try await ActionStage.preview(AX.frame(element), "Type into " + UIClickTool.named(entry))
         let result: AXError
         if replace {
             result = AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, text as CFString)

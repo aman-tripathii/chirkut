@@ -410,6 +410,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The person's own mouse and keyboard outrank Chirkut's (Phase 2): untagged input stops its acting.
         InputArbiter.shared.start()
         InputArbiter.shared.onYield = { [weak self] why in self?.heyChirkut.log("yield: " + why) }
+        // Before each action in an app: where, for a moment, with Stop (Phase 3).
+        ActionStage.show = { [weak self] target, label in
+            guard let self else { return true }
+            var stopped = false
+            self.agentOverlay.show(target: target, label: label, onStop: { stopped = true })
+            for _ in 0..<7 where !stopped { try? await Task.sleep(for: .milliseconds(50)) }
+            self.agentOverlay.hideNow()
+            if stopped { self.heyChirkut.log("overlay: stopped before \(label)") }
+            return !stopped
+        }
         // Escape twice, anywhere: stop the answer, the acting and the speech.
         stopKey.onStop = { [weak self] in
             guard let self, self.chatStore.isResponding || self.notch.characterIsSpeaking() else { return }
@@ -485,6 +495,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_DRAG_CHECK"] { dragCheck = DragCheckRun(); dragCheck?.start(reportPath: path) }
         // Development: CHIRKUT_TOOL_SCRIPT=<steps.json> runs UI tool calls on Suite Desk (ToolScriptRun).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_TOOL_SCRIPT"] { ToolScriptRun().start(path: path) }
+        // Development: CHIRKUT_OVERLAY_DEMO=<png path> captures the action overlay over Suite Desk (OverlayDemo).
+        if let path = ProcessInfo.processInfo.environment["CHIRKUT_OVERLAY_DEMO"] { OverlayDemo(overlay: agentOverlay).start(path: path) }
         // Development: CHIRKUT_REHEARSE=<report path> clicks Suite Desk's canvas with tagged events and times it (ClickRehearsal).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_REHEARSE"] {
             clickRehearsal = ClickRehearsal()
@@ -727,6 +739,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pointerCheck: PointerCheckRun?
     private var typeCheck: TypeCheckRun?
     private let stopKey = StopKey()
+    /// Where Chirkut is about to act, shown over the screen (Phase 3).
+    let agentOverlay = AgentOverlay()
     private var dragCheck: DragCheckRun?
 
     // MARK: Voice (push-to-talk)

@@ -145,6 +145,7 @@ final class ClickTextTool: AgentTool {
         let capture = try await ScreenFeed.capture(window: window.id, frame: window.frame)
         let lines = try await ScreenText.recognize(capture.image, in: capture.frame, accurate: true)
         let (frame, text) = try ScreenText.target(query, in: lines).get()
+        try await ActionStage.preview(frame, "Click \u{201C}\(text.prefix(40))\u{201D}")
         let point = try await Pointer.click(frame, pid: app.processIdentifier, expected: nil, poster: poster)
         log.record("clicked \u{201C}\(text)\u{201D} in \(app.localizedName ?? "an app")", undo: nil)
         return "Clicked \u{201C}\(text)\u{201D} in \(app.localizedName ?? "the app") at \(Int(point.x)), \(Int(point.y)). Take a ui_snapshot or read the screen to see the result."
@@ -211,6 +212,7 @@ final class DragTool: AgentTool {
         } else {
             throw ToolFailure("No \u{201C}\(to)\u{201D} in \(snapshot.appName)'s window to drop onto.")
         }
+        try await ActionStage.preview(from, "Drag " + UIClickTool.named(entry) + " onto \(to.prefix(30))")
         try await Pointer.drag(from: CGPoint(x: from.midX, y: from.midY), to: CGPoint(x: target.midX, y: target.midY),
                                pid: snapshot.pid, expected: element, poster: poster)
         log.record("dragged \(store.describe(arguments["from"] as? String)) onto \(to)", undo: nil)
@@ -239,6 +241,7 @@ final class HoverTool: AgentTool {
         try InputArbiter.shared.mayPost()
         let (snapshot, entry, element) = try store.live(arguments["ref"] as? String)
         guard let frame = AX.frame(element), frame.width >= 2 else { throw ToolFailure("That \(entry.kind) has no place on screen.") }
+        try await ActionStage.preview(frame, "Point at " + UIClickTool.named(entry))
         try await Pointer.bringForward(snapshot.pid)
         let point = CGPoint(x: frame.midX, y: frame.midY)
         try Pointer.check(point, pid: snapshot.pid, expected: element)
