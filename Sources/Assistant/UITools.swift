@@ -219,6 +219,9 @@ struct UIWalk {
 
     /// What the element holds, for the model to read (never used to find it again).
     static func value(_ element: AXUIElement, role: String) -> String? {
+        // A row says when it is selected: Gemma typed the new name and pressed Rename with no row selected, 3 runs
+        // in 3, with nothing in the listing to show that none was (2026-12-16).
+        if role == "AXRow" { return AX.bool(element, kAXSelectedAttribute) == true ? "selected" : nil }
         guard ["AXTextField", "AXTextArea", "AXComboBox", "AXCheckBox", "AXRadioButton", "AXSlider", "AXPopUpButton", "AXIncrementor"].contains(role),
               let text = AX.string(element, kAXValueAttribute) else { return nil }
         if role == "AXCheckBox" || role == "AXRadioButton" { return text == "1" ? "on" : "off" }
@@ -394,6 +397,19 @@ final class UISnapshotTool: AgentTool {
 
 @MainActor
 final class UIClickTool: AgentTool {
+    /// After a click that changed nothing: what such a click usually lacked. "It should be done now" followed the
+    /// bare "Nothing visible changed" in every failed rename run (2026-12-16).
+    /// Rows and none selected, after a click that did nothing: the likely reason, said outright. With only the general
+    /// hint, Gemma clicked Rename again and again with no row selected (5 of 8 runs, 2026-12-16).
+    nonisolated static func noneSelected(_ seen: [UIDiff.Seen]) -> String {
+        let rows = seen.filter { $0.kind == "row" }
+        guard !rows.isEmpty, !rows.contains(where: { $0.value == "selected" }) else { return "" }
+        let names = rows.prefix(6).map { "\u{201C}\($0.label)\u{201D}" }.joined(separator: ", ")
+        return " No row is selected (rows: \(names)): click the row it is for first, then click this again."
+    }
+
+    nonisolated static let nothingChanged = "Nothing visible changed in the window, so it probably did not work. If it needs something first (a row or item selected, a field filled), do that, then click again."
+
     let spec = ToolSpec(name: "ui_click", description: "Clicks an element from ui_snapshot by its ref (presses a button, toggles a checkbox, selects a row or tab).",
                         parameters: [ToolParameter("ref", .string, "The ref from ui_snapshot")], effect: .action)
     let store: UISnapshotStore
@@ -455,7 +471,7 @@ final class UIClickTool: AgentTool {
         log.record("clicked \(store.describe(arguments["ref"] as? String))", undo: nil)
         let change = await UIWalk.change(in: snapshot.pid, since: before)
         let clicked = "Clicked the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}") in \(snapshot.appName) (\(how)). "
-        guard let change else { return clicked + "Nothing visible changed in the window." }
+        guard let change else { return clicked + Self.nothingChanged + (AX.window(of: snapshot.pid).map { Self.noneSelected(UIWalk(window: $0).seen) } ?? "") }
         // New controls appeared (a tab opened): a fresh snapshot now, with their refs, so the next step needs no extra
         // call and no guessed ref ("text field “Name”" was used as a ref, 2026-12-16).
         if change.contains("Now showing:"), let fresh = Self.refs(newSince: before, pid: snapshot.pid, appName: snapshot.appName, store: store) {

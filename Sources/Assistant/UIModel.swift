@@ -247,9 +247,15 @@ enum UIDiff {
         let new = Dictionary(after.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
         func name(_ seen: Seen) -> String { seen.label.isEmpty ? seen.kind : "\(seen.kind) \u{201C}\(seen.label)\u{201D}" }
         var parts: [String] = []
-        let changed = after.filter { seen in old[key(seen)].map { $0.value != seen.value && seen.value != nil } ?? false }
+        let changed = after.filter { seen in old[key(seen)].map { $0.value != seen.value && (seen.value != nil || $0.value == "selected") } ?? false }
         if !changed.isEmpty {
-            parts.append("Changed: " + changed.prefix(limit).map { "\(name($0)) \(old[key($0)]?.value ?? "-") \u{2192} \($0.value ?? "-")" }.joined(separator: "; ") + ".")
+            parts.append("Changed: " + changed.prefix(limit).map { seen in
+                let before = old[key(seen)]?.value
+                // A row's selection is "selected" or nothing: said in words, not "- → selected".
+                if before == nil, seen.value == "selected" { return "\(name(seen)) now selected" }
+                if before == "selected", seen.value == nil { return "\(name(seen)) no longer selected" }
+                return "\(name(seen)) \(before ?? "-") \u{2192} \(seen.value ?? "-")"
+            }.joined(separator: "; ") + ".")
         }
         let appeared = after.filter { old[key($0)] == nil }
         if !appeared.isEmpty {
