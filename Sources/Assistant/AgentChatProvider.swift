@@ -208,7 +208,13 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         // Said it was done with nothing done ("I clicked the Sign-up tab" after four snapshots, 2026-12-16).
                         let claimedOnly = !acted && Self.claimsAction(answer)
                         // Ended right after a look, or right after a click that opened new controls (a tab): mid-task.
-                        let stopped = claimedOnly || Self.asksUserToAct(answer) || Self.endedOnALook(lastTool)
+                        let handedBack = claimedOnly || Self.asksUserToAct(answer)
+                        // A look after acting is often the check that it worked: with a judge, the judge decides. Sent back
+                        // regardless, Gemma took two or three more snapshots after a finished task, 5 of 23 passing runs, and
+                        // its last words described the check instead of what it did (2026-12-16). A click that opened new
+                        // controls (revealed) is mid-task by definition and is not asked about.
+                        let checking = Self.isCheckAfterActing(lastTool: lastTool, acted: acted, canJudge: self.canJudge)
+                        let stopped = handedBack || (Self.endedOnALook(lastTool) && !checking)
                         // Acted and said nothing amiss: is every part of the request done? ("I typed Asha Rao into the
                         // Name field." and stop, on a form with a city, a box and Submit, 2026-12-16.)
                         let unfinished = !stopped && acted ? await self.isUnfinished(prompt, steps: done, answer: answer) : false
@@ -239,6 +245,12 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     /// "I need to switch to the Canvas tab first" and stopped, in every failed canvas run (2026-12-16).
     static func endedOnALook(_ lastTool: String?) -> Bool {
         ["ui_snapshot", "browser_snapshot", "look_at_window", "revealed"].contains(lastTool ?? "")
+    }
+
+    /// Ended on a plain look after an action worked, with a judge to ask: maybe the check that it is done, so the done
+    /// check decides instead of a blind nudge.
+    static func isCheckAfterActing(lastTool: String?, acted: Bool, canJudge: Bool) -> Bool {
+        acted && canJudge && ["ui_snapshot", "browser_snapshot", "look_at_window"].contains(lastTool ?? "")
     }
 
     /// After a picture: the way to the right tab or page, which the model otherwise asks the user to open.
