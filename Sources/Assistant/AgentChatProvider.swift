@@ -112,6 +112,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     var need: Mind.Need?
                     // The last tool the model called this request: ending right after a look is stopping mid-task.
                     var lastTool: String?
+                    // Whether an action tool ran and worked this request: a claim of doing needs one behind it.
+                    var acted = false
+                    let actions = Set(self.tools.filter { $0.spec.effect == .action }.map(\.spec.name))
                     var system = AssistantInstructions.agent, about = AssistantInstructions.aboutUser, note = "", examples: [(String, String)] = []
                     AssistantInstructions.isSerious = false
                     let known = self.judged?.heard == prompt ? self.judged?.decision : nil
@@ -125,7 +128,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         var names = needs.filter { name in !hidden.contains(name) && self.tools.contains { $0.spec.name == name } }
                         // An email is asked for in any kind of request ("draft an email" was judged chat, "send this
                         // email" files, 2026-12-15), and "send it" right after one means it.
-                        if Self.wantsEmail(prompt, offeredBefore: self.offered.contains("compose_email")), !names.contains("compose_email"),
+                        // Not for work inside an app: "In Suite Desk, write a mail draft" went to the mail app instead
+                        // of Suite Desk's own form (2026-12-16).
+                        if decision.need != .control, Self.wantsEmail(prompt, offeredBefore: self.offered.contains("compose_email")), !names.contains("compose_email"),
                            !hidden.contains("compose_email"), self.tools.contains(where: { $0.spec.name == "compose_email" }) {
                             names.append("compose_email")
                         }
@@ -175,8 +180,11 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                             steps.append("› " + Self.label(name) + "…")
                         case .toolFinished(let name, let ok):
                             if !steps.isEmpty { steps[steps.count - 1] = (ok ? "✓ " : "✗ ") + Self.label(name) }
+                            if ok, actions.contains(name) { acted = true }
                         case .notice(let words):
                             steps.append("› " + words + "…")
+                        case .revealed:
+                            lastTool = "revealed"
                         }
                         show()
                     }
@@ -186,12 +194,16 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     // A look and then nothing ("now I see the text area.") stopped mid-task too (Gemma, 2026-12-15).
                     // The browser too: "click on that" in Chrome failed without a browser_snapshot and asked the user (2026-12-15).
                     let canLook = only.map { $0.contains("ui_snapshot") || $0.contains("browser_snapshot") } ?? false
-                    for _ in 0..<Self.nudges where need == .control && canLook
-                        && (Self.asksUserToAct(answer) || lastTool == "ui_snapshot" || lastTool == "browser_snapshot") {
-                        steps.append("› Doing it myself…")
+                    for _ in 0..<Self.nudges where need == .control && canLook {
+                        // Said it was done with nothing done ("I clicked the Sign-up tab" after four snapshots, 2026-12-16).
+                        let claimedOnly = !acted && Self.claimsAction(answer)
+                        // Ended right after a look, or right after a click that opened new controls (a tab): mid-task.
+                        guard claimedOnly || Self.asksUserToAct(answer) || ["ui_snapshot", "browser_snapshot", "revealed"].contains(lastTool ?? "") else { break }
+                        steps.append(claimedOnly ? "› Not done yet, doing it…" : "› Doing it myself…")
                         backend.mustCall = true
-                        answer = try await runner.send(Self.actYourself(browser: only?.contains("browser_snapshot") ?? false), system: system + about, only: only,
-                                                       window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
+                        let browser = only?.contains("browser_snapshot") ?? false
+                        answer = try await runner.send(claimedOnly ? Self.notDoneYet(browser: browser) : Self.actYourself(browser: browser), system: system + about,
+                                                       only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
                     }
                     continuation.finish()
                 } catch {
@@ -204,6 +216,21 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
 
     /// Three: a form took three (fields, the box, then Submit) and stopped at "ready to submit" after two (2026-12-15).
     static let nudges = 3
+
+    /// The answer says something was done in an app: "I clicked", "I've filled", "is now off", "kar diya", "कर दिया".
+    static func claimsAction(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        let english = #"\bi(?:'ve| have| just|'ll have)? ?(?:clicked|pressed|typed|filled|entered|ticked|checked|unchecked|turned|switched|submitted|saved|sent|renamed|changed|selected|dragged|chose|chosen|deleted|archived|updated|edited|put)\b"#
+        let state = #"\bis now (?:on|off|switched|saved|submitted|done|checked|unchecked|selected|renamed|active|inactive)\b"#
+        let hinglish = #"\b(?:kar diya|kar di|kar dia|daal diya|bhar diya|daba diya|click kiya|bhej diya)\b"#
+        return [english, state, hinglish].contains { lower.range(of: $0, options: .regularExpression) != nil }
+            || ["कर दिया", "कर दी", "दबा दिया", "भर दिया", "भेज दिया"].contains(where: lower.contains)
+    }
+
+    static func notDoneYet(browser: Bool) -> String {
+        "(Not said by the user: you said it was done, but no action tool has run in this request, so nothing has changed yet. "
+            + "Do it now with \(browser ? "browser_click and browser_type" : "ui_click, ui_type and ui_menu_choose"), or say plainly that it is not done.)"
+    }
 
     /// The request mentions an email, or is a short "send it" after a request that offered one.
     static func wantsEmail(_ prompt: String, offeredBefore: Bool) -> Bool {
@@ -238,7 +265,10 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         // the user to do it ("you'll need to click the Files tab"): no question mark in either.
         let stops = ["i will now", "i'll now", "now i'll", "now i will", "i will click", "i'll click", "i'll select", "i will select",
                      "you'll need to click", "you need to click", "please click", "please tell me what", "what text field should",
-                     "ready to submit", "ready for submission", "now i'm ready", "now i am ready"]
+                     "ready to submit", "ready for submission", "now i'm ready", "now i am ready",
+                     // A progress report after opening a tab, and then stopping ("I switched to the Settings tab, and
+                     // now I see the Auto Sync checkbox.", 2026-12-16).
+                     "now i see", "now i can see", "i switched to the", "i've switched to the", "to proceed"]
         return lower.contains("?") && asks.contains { lower.contains($0) } || stops.contains { lower.contains($0) }
     }
 

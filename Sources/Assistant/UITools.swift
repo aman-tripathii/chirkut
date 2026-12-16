@@ -391,6 +391,22 @@ final class UIClickTool: AgentTool {
 
     func summary(_ arguments: [String: Any]) -> String { "Click \(store.describe(arguments["ref"] as? String))" }
 
+    /// A fresh snapshot of the window, listing the controls that were not there before with their refs.
+    static func refs(newSince before: [UIDiff.Seen], pid: pid_t, appName: String, store: UISnapshotStore) -> String? {
+        guard let window = AX.window(of: pid) else { return nil }
+        let walk = UIWalk(window: window, frames: true)
+        let entries = UIMatching.entries(walk.identities, values: walk.values, enabled: walk.enabled, frames: walk.frames)
+        let snapshot = store.save(pid: pid, appName: appName, entries: entries, window: AX.frame(window))
+        let old = Set(before.map { $0.kind + "|" + $0.label })
+        let fresh = entries.enumerated().filter { !old.contains($0.element.kind + "|" + $0.element.identity.label) }.prefix(15)
+        guard !fresh.isEmpty else { return nil }
+        let lines = fresh.map { index, entry in
+            "\(snapshot.id):e\(index + 1) \(entry.kind)" + (entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}")
+                + (entry.value.map { $0.isEmpty || $0 == entry.identity.label ? "" : " = \u{201C}\($0.prefix(40))\u{201D}" } ?? "")
+        }
+        return "Now showing, with refs from snapshot \(snapshot.id) (earlier refs no longer work):\n" + lines.joined(separator: "\n")
+    }
+
     /// "“Save Draft”", or the kind when it has no name: for the overlay's label.
     static func named(_ entry: UIEntry) -> String {
         entry.identity.label.isEmpty ? "the \(entry.kind)" : "\u{201C}\(entry.identity.label.prefix(40))\u{201D}"
@@ -421,8 +437,14 @@ final class UIClickTool: AgentTool {
         }
         log.record("clicked \(store.describe(arguments["ref"] as? String))", undo: nil)
         let change = await UIWalk.change(in: snapshot.pid, since: before)
-        return "Clicked the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}") in \(snapshot.appName) (\(how)). "
-            + (change.map { $0 + " Take a new ui_snapshot for refs." } ?? "Nothing visible changed in the window.")
+        let clicked = "Clicked the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}") in \(snapshot.appName) (\(how)). "
+        guard let change else { return clicked + "Nothing visible changed in the window." }
+        // New controls appeared (a tab opened): a fresh snapshot now, with their refs, so the next step needs no extra
+        // call and no guessed ref ("text field “Name”" was used as a ref, 2026-12-16).
+        if change.contains("Now showing:"), let fresh = Self.refs(newSince: before, pid: snapshot.pid, appName: snapshot.appName, store: store) {
+            return clicked + change.components(separatedBy: " Now showing:").first! .replacingOccurrences(of: "Now showing:", with: "") + "\n" + fresh
+        }
+        return clicked + change + " Take a new ui_snapshot for refs."
     }
 
     /// agent-desktop's ladder without the pointer: press, confirm, pick, then select.

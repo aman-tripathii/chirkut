@@ -113,6 +113,8 @@ public enum AgentEvent: Sendable, Equatable {
     case toolFinished(name: String, ok: Bool)
     /// Something the user should know about the model itself (a retry, a fallback).
     case notice(String)
+    /// An action showed new controls (a tab or a page opened): the task usually goes on from there.
+    case revealed
 }
 
 /// A backend that can be told to call a tool, or to call none (the last step).
@@ -237,6 +239,8 @@ public final class AgentRunner {
                     onEvent(.toolStarted(name: call.name, arguments: call.arguments))
                     result = await execute(call, cap: cap)
                     onEvent(.toolFinished(name: call.name, ok: !result.isError))
+                    // The change report of ui_click and ui_menu_choose (#69): new controls appeared.
+                    if !result.isError, result.content.contains("Now showing") { onEvent(.revealed) }
                 }
                 guardrail.record(result)
                 results.append(result)
