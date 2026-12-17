@@ -84,6 +84,9 @@ public struct SuiteObservation: Sendable {
     /// Who planned the job, and the characters sent to and from the planner (about four to a token).
     public var planner: String?
     public var plannerCharacters = 0
+    /// Steps a stronger model took, and the characters sent for them.
+    public var escalations = 0
+    public var escalatedCharacters = 0
     public init() {}
 }
 

@@ -420,6 +420,16 @@ struct AssistantPage: View {
                             options: settings.choices.map { ($0.id, $0.name) })
                         .accessibilityIdentifier("settings-brain")
                 }
+                // The tool-call check on a new pick (slice 7.4): what it found, and "Use anyway" when it failed.
+                if let note = settings.selectionNote {
+                    HStack(spacing: 8) {
+                        Text(note).font(.system(size: 11)).foregroundStyle(SK.ink.opacity(0.7)).fixedSize(horizontal: false, vertical: true)
+                        if settings.failedPick != nil {
+                            Button("Use anyway") { settings.useFailedPick() }.buttonStyle(.skOutline)
+                                .accessibilityIdentifier("settings-brain-use-anyway")
+                        }
+                    }
+                }
                 SKLine(label: "Use tools", info: "Lets the assistant look things up on this Mac and act in your apps: the time, your calendar, the song playing, clicking and typing for you.") {
                     SKSwitch(isOn: Binding(get: { tools }, set: { tools = $0; settings.toolsEnabled = $0 }), id: "settings-tools")
                 }
@@ -427,6 +437,11 @@ struct AssistantPage: View {
                     SKPopup(selection: Binding(get: { settings.plannerChoice }, set: { settings.plannerChoice = $0 }),
                             options: settings.plannerChoices)
                         .accessibilityIdentifier("settings-job-planner")
+                }
+                SKLine(label: "Hand a stuck step to", info: "When the model on this Mac fails a job's step twice in a row, a stronger cloud model takes that one step (at most three times a job), then the model on this Mac carries on. It receives what the local model sees for that step, including the text of the app window it is working in. Off by default.") {
+                    SKPopup(selection: Binding(get: { settings.escalationChoice }, set: { settings.escalationChoice = $0 }),
+                            options: settings.escalationChoices)
+                        .accessibilityIdentifier("settings-job-escalation")
                 }
                 SKLine(label: "Ask before every action", info: "Off: Chirkut clicks and types on its own, showing where with an outline and a Stop button, and asks you only before something that cannot be undone, such as sending, deleting, paying or buying. On: it asks before every action.") {
                     SKSwitch(isOn: Binding(get: { askEvery }, set: { askEvery = $0; UserDefaults.standard.set($0, forKey: CommitGate.askEveryKey) }), id: "settings-ask-every-action")

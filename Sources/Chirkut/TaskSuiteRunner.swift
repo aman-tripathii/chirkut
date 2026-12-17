@@ -13,6 +13,7 @@ import Foundation
 ///   CHIRKUT_TASK_CLOUD=1                   allow cloud brains (they cost money; off by default)
 ///   CHIRKUT_TASK_AS_JOBS=1                 run each task as a job ("job: …"), checked on screen at the end
 ///   CHIRKUT_TASK_PLANNER=off|local|cloud-anthropic|…   who plans those jobs (cloud needs CHIRKUT_TASK_CLOUD=1)
+///   CHIRKUT_TASK_ESCALATION=off|cloud-anthropic|…      who takes a stuck step (needs CHIRKUT_TASK_CLOUD=1)
 ///   CHIRKUT_SUITE_DESK=<path to Suite Desk.app>   the stand-in app for the multi-step tasks
 ///                                          (scripts/suite-desk.sh builds it); without it they are skipped
 ///
@@ -105,6 +106,7 @@ final class TaskSuiteRunner {
                     log.append(Self.json(["brain": brain, "task": task.id, "window": windowDump, "desk": desk, "answer": observation.answer, "calls": observation.calls.map { "\($0.name) \($0.arguments)" },
                                           "seconds": observation.seconds, "firstCall": observation.firstCall ?? -1,
                                           "peakAppMB": observation.peakApp / 1_048_576, "peakModelMB": observation.peakModel / 1_048_576, "characters": observation.characters, "failed": failed, "notUndone": notUndone, "planner": observation.planner ?? "", "plannerCharacters": observation.plannerCharacters,
+                                          "escalations": observation.escalations, "escalatedCharacters": observation.escalatedCharacters,
                                           "claimedDone": observation.error == nil && TaskSuite.claimsDone(observation.answer), "error": observation.error ?? "", "verdict": observation.verdict ?? ""]))
                     await cleanUp(after: task, clipboard: runClipboard)
                     try? log.joined(separator: "\n").write(toFile: reportPath + ".jsonl", atomically: true, encoding: .utf8)
@@ -181,6 +183,8 @@ final class TaskSuiteRunner {
             agent.planner = asJob && (!choice.hasPrefix("cloud-") || environment["CHIRKUT_TASK_CLOUD"] == "1")
                 ? app.providers.jobPlanner(choice, localFile: nil, localModel: nil) : nil
             planner = agent.planner
+            let stuck = environment["CHIRKUT_TASK_ESCALATION"] ?? "off"
+            agent.escalation = asJob && environment["CHIRKUT_TASK_CLOUD"] == "1" ? app.providers.jobEscalation(stuck) : nil
             agent.observeCall = { calls.append(($0, $1)); firstCall = firstCall ?? Date() }
             let hidden = agent.hidden
             agent.hidden = { hidden().union(blocked) }
@@ -229,6 +233,7 @@ final class TaskSuiteRunner {
         observation.verdict = (provider as? AgentChatProvider)?.lastVerdict?.rawValue
         observation.planner = planner.map { ($0.isCloud ? "cloud: " : "local: ") + $0.name }
         observation.plannerCharacters = planner?.characters ?? 0
+        if let agent = provider as? AgentChatProvider { (observation.escalations, observation.escalatedCharacters) = agent.lastEscalations }
         observation.characters = (provider as? AgentChatProvider)?.lastSentCharacters ?? (provider as? AppleIntelligenceProvider)?.lastSentCharacters ?? 0
         return observation
     }
