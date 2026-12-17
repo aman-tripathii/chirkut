@@ -1,0 +1,143 @@
+import Foundation
+import Testing
+@testable import Assistant
+
+/// The app's window as the verifier reads it; the test changes it.
+@MainActor
+final class ScreenTool: AgentTool {
+    let spec = ToolSpec(name: "ui_snapshot", description: "Look", parameters: [ToolParameter("app", .string, "App", required: false)])
+    var screen: String
+    var reads: [String?] = []
+    init(_ screen: String) { self.screen = screen }
+    func run(_ arguments: [String: Any]) async throws -> String { reads.append(arguments["app"] as? String); return screen }
+}
+
+@Suite("The job's screen check")
+@MainActor
+struct VerifierTests {
+    @Test("A check that names what is shown is decided by text, ignoring case, spaces and digit commas")
+    func shownCheck() {
+        let check = ShownCheck.parse(#"Suite Desk shows "4,650""#)
+        #expect(check == ShownCheck(app: "Suite Desk", text: "4,650", shown: true))
+        #expect(check?.passes(on: "Amount: 4650 rupees") == true)
+        #expect(check?.passes(on: "Amount: 465") == false)
+        let absent = ShownCheck.parse("Mail does not show “Draft to Ravi”.")
+        #expect(absent == ShownCheck(app: "Mail", text: "Draft to Ravi", shown: false))
+        #expect(absent?.passes(on: "Inbox: 3 messages") == true)
+        #expect(ShownCheck.parse("INV-31 is paid") == nil)
+    }
+
+    @Test("Text checks read the named app; other checks go to a judge that gets only the check and the screen")
+    func decide() async {
+        var judged: [(String, String)] = []
+        let verifier = Verifier(observe: { app in app == "Suite Desk" ? "Paid: INV-31\nAmount 1250" : app == nil ? "Front app" : nil },
+                                judge: { check, screen in judged.append((check, screen)); return check.contains("INV-31") })
+        let outcomes = await verifier.verify([#"Suite Desk shows "1,250""#, "INV-31 is paid", "INV-32 is paid"], apps: ["Suite Desk"])
+        #expect(outcomes.map(\.passes) == [true, true, false])
+        #expect(judged.count == 2)
+        #expect(judged.allSatisfy { $0.1 == "Paid: INV-31\nAmount 1250" })
+    }
+
+    @Test("Without a judge, or with nothing readable, a check stays undecided")
+    func undecided() async {
+        let blind = Verifier(observe: { _ in "screen" }, judge: nil)
+        #expect(await blind.verify(["INV-31 is paid"], apps: []).map(\.passes) == [nil])
+        let dark = Verifier(observe: { _ in nil }, judge: { _, _ in true })
+        #expect(await dark.verify(["INV-31 is paid", #"Mail shows "x""#], apps: ["Mail"]).map(\.passes) == [nil, nil])
+    }
+
+    @Test("Verdicts: any false continues, any undecided needs the user, a handed-back run is blocked, all true is done")
+    func verdicts() {
+        let yes = CheckOutcome(check: "a", passes: true), no = CheckOutcome(check: "b", passes: false), unsure = CheckOutcome(check: "c", passes: nil)
+        #expect(Verifier.verdict([yes, yes], handedBack: false) == .done)
+        #expect(Verifier.verdict([yes, unsure], handedBack: false) == .needsUser)
+        #expect(Verifier.verdict([unsure, no], handedBack: false) == .continue)
+        #expect(Verifier.verdict([yes], handedBack: true) == .blocked)
+        #expect(Verifier.report(.done, [yes, yes]) == "✓ Checked on screen: 2 of 2 true.")
+        #expect(Verifier.report(.continue, [yes, no]) == "I could not finish this. Still not true on screen: b.")
+    }
+
+    @Test("The judge's request has the check and the screen, and no transcript or closing words")
+    func judgeRequest() throws {
+        let request = try ScreenJudge.request(check: "INV-31 is paid", screen: "Paid: INV-31", baseURL: URL(string: "http://127.0.0.1:1")!, key: "k")
+        let body = String(decoding: request.httpBody ?? Data(), as: UTF8.self)
+        #expect(body.contains("INV-31 is paid") && body.contains("Paid: INV-31"))
+        #expect(!body.contains("Last words") && !body.contains("Steps"))
+        #expect(body.contains(#"\"unsure\""#))
+        func reply(_ word: String) -> Data { Data(#"{"choices":[{"message":{"content":"\#(word)"}}]}"#.utf8) }
+        #expect(ScreenJudge.verdict(from: reply("yes")) == true)
+        #expect(ScreenJudge.verdict(from: reply("no")) == false)
+        #expect(ScreenJudge.verdict(from: reply("unsure")) == nil)
+    }
+
+    @Test("The apps a job worked in, newest first")
+    func apps() {
+        func turn(_ args: String) -> AgentMessage { .assistant(text: "", calls: [ToolCall(id: UUID().uuidString, name: "ui_click", arguments: args)], rawAnthropic: nil) }
+        let messages = [turn(#"{"app":"Calculator"}"#), turn(#"{"app":"Suite Desk"}"#), turn(#"{"ref":"s1:e2"}"#), turn(#"{"app":"calculator"}"#)]
+        #expect(Verifier.apps(in: messages) == ["calculator", "Suite Desk"])
+    }
+
+    func provider(_ backend: AgentBackend, screen: ScreenTool) -> (AgentChatProvider, JobStore) {
+        let jobs = JobStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("chirkut-jobs-\(UUID().uuidString)", isDirectory: true))
+        let provider = AgentChatProvider(id: "t", displayName: "t", isOnDevice: false, tools: [screen], status: { .ready }) { backend }
+        provider.approve = { _, _ in true }
+        provider.jobs = jobs
+        return (provider, jobs)
+    }
+
+    func run(_ provider: AgentChatProvider, _ prompt: String) async throws -> String {
+        var last = ""
+        for try await text in provider.reply(to: prompt) { last = text }
+        return last
+    }
+
+    @Test("\"Done!\" with the screen saying otherwise: sent back twice, then reported unfinished, never claimed")
+    func falseDone() async throws {
+        let screen = ScreenTool("Suite Desk\nAmount: 0")
+        let backend = ScriptedBackend([AgentTurn(text: "Done! I saved the total.", calls: [], rawAnthropic: nil, stopReason: "end_turn"),
+                                       AgentTurn(text: "Done now.", calls: [], rawAnthropic: nil, stopReason: "end_turn"),
+                                       AgentTurn(text: "Saved it.", calls: [], rawAnthropic: nil, stopReason: "end_turn")])
+        let (provider, jobs) = provider(backend, screen: screen)
+        let text = try await run(provider, "job: Save the invoice total\ndone when: Suite Desk shows \"4,650\"")
+        #expect(provider.lastVerdict == .continue)
+        #expect(text.hasSuffix(#"I could not finish this. Still not true on screen: Suite Desk shows "4,650"."#))
+        #expect(backend.seen.count == 3, "the job was sent back twice")
+        guard case .user(let sentBack)? = backend.seen[1].last else { Issue.record("no send-back"); return }
+        #expect(sentBack.hasPrefix("I checked the screen. These are not true yet:\n- Suite Desk shows \"4,650\""))
+        let files = try FileManager.default.contentsOfDirectory(at: jobs.folder, includingPropertiesForKeys: nil)
+        let state = JobState(events: try JobLog(url: files[0]).load())
+        #expect(state.checklist.map(\.passes) == [false])
+    }
+
+    @Test("When the screen agrees, the job is confirmed and its checklist ticked")
+    func confirmed() async throws {
+        let screen = ScreenTool("Suite Desk\nAmount: 4650")
+        let backend = ScriptedBackend([AgentTurn(text: "Saved 4,650.", calls: [], rawAnthropic: nil, stopReason: "end_turn")])
+        let (provider, jobs) = provider(backend, screen: screen)
+        let text = try await run(provider, "job: Save the invoice total\ndone when: Suite Desk shows \"4,650\"")
+        #expect(provider.lastVerdict == .done)
+        #expect(text.hasSuffix("Saved 4,650.\n\n✓ Checked on screen: 1 of 1 true."))
+        #expect(screen.reads == ["Suite Desk"])
+        let files = try FileManager.default.contentsOfDirectory(at: jobs.folder, includingPropertiesForKeys: nil)
+        #expect(JobState(events: try JobLog(url: files[0]).load()).checklist.map(\.passes) == [true])
+    }
+
+    @Test("A job with no checks is judged on its outcome; with no judge it says it could not confirm")
+    func noChecks() async throws {
+        let screen = ScreenTool("Suite Desk")
+        let backend = ScriptedBackend([AgentTurn(text: "All done.", calls: [], rawAnthropic: nil, stopReason: "end_turn")])
+        let (provider, _) = provider(backend, screen: screen)
+        let text = try await run(provider, "job: Tidy the board")
+        #expect(provider.lastVerdict == .needsUser)
+        #expect(text.hasSuffix("I could not confirm this is done. Please check: Tidy the board."))
+    }
+
+    @Test("Ordinary requests are not checked")
+    func ordinary() async throws {
+        let screen = ScreenTool("x")
+        let (provider, _) = provider(ScriptedBackend([]), screen: screen)
+        _ = try await run(provider, "what time is it?")
+        #expect(provider.lastVerdict == nil)
+        #expect(screen.reads.isEmpty)
+    }
+}

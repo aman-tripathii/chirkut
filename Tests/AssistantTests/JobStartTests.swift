@@ -53,7 +53,7 @@ struct JobStartTests {
         ])
         let provider = provider(backend, tools: [EchoTool()], jobs: jobs)
         let text = try await answer(provider, "job: Pay both invoices\ndone when: INV-31 is paid")
-        #expect(text.hasSuffix("Paid both."))
+        #expect(text.contains("Paid both.\n\nI could not confirm this is done"), "no checker here, so it says so")
         #expect(provider.activeJob == nil)
         let files = try FileManager.default.contentsOfDirectory(at: jobs.folder, includingPropertiesForKeys: nil)
         #expect(files.count == 1)
@@ -100,7 +100,7 @@ struct JobStartTests {
         let provider = provider(backend, tools: [JobPressTool(world)], jobs: jobs)
         provider.resumeJob(id)
         let text = try await answer(provider, "Continue the job: Reply to Ravi")
-        #expect(text.hasSuffix("It looks sent already."))
+        #expect(text.contains("It looks sent already."))
         #expect(world.runs["Send"] == nil, "the Send was neither redone nor sent again")
         // The model first heard that the Send may have happened, then was refused when it tried again.
         let firstLook = backend.seen.first ?? []

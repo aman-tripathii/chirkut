@@ -62,6 +62,13 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     /// The job running now, if any.
     public private(set) var activeJob: UUID?
 
+    /// What the screen check of the last job came to (slice 7.3), for the task suite.
+    public private(set) var lastVerdict: Verdict?
+    /// A judge for checks no text match can decide. Nil uses the local model (`mind`), when there is one.
+    var screenJudge: ((_ check: String, _ screen: String) async -> Bool?)?
+    /// Rounds of "these are not true yet" a job is sent back with before it is reported unfinished.
+    static let verifyRounds = 2
+
     /// The next `reply` resumes this job from its log.
     public func resumeJob(_ id: UUID) { resuming = id }
 
@@ -248,7 +255,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         let stopped = handedBack || (Self.endedOnALook(lastTool) && !checking)
                         // Acted and said nothing amiss: is every part of the request done? ("I typed Asha Rao into the
                         // Name field." and stop, on a form with a city, a box and Submit, 2026-12-16.)
-                        let unfinished = !stopped && acted ? await self.isUnfinished(prompt, steps: done, answer: answer) : false
+                        // A job is checked against the screen after it ends (slice 7.3), not against its own transcript.
+                        let unfinished = !stopped && acted && journal == nil ? await self.isUnfinished(prompt, steps: done, answer: answer) : false
                         let retry = failed.values.sorted().first
                         guard stopped || unfinished || retry != nil else { break }
                         steps.append(claimedOnly || unfinished || retry != nil ? "› Not done yet, doing it…" : "› Doing it myself…")
@@ -262,6 +270,36 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         else { nudge = Self.actYourself(browser: browser) }
                         answer = try await runner.send(nudge, system: system + about,
                                                        only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
+                    }
+                    if let journal {
+                        // A job is done when its checks are true on screen. False ones send it back, at most twice.
+                        self.lastVerdict = nil
+                        let verifier = Verifier(observe: { [weak self] app in await self?.screen(of: app) }, judge: self.judgeForScreen())
+                        var outcomes: [CheckOutcome] = []
+                        var verdict = Verdict.needsUser
+                        for round in 0...Self.verifyRounds {
+                            let checklist = journal.state.checklist
+                            let checks = checklist.isEmpty ? [journal.state.goal?.outcome ?? prompt] : checklist.map(\.check)
+                            steps.append("› Checking the screen…")
+                            show()
+                            outcomes = await verifier.verify(checks, apps: Verifier.apps(in: runner.messages))
+                            steps.removeLast()
+                            if !checklist.isEmpty {
+                                for (index, outcome) in outcomes.enumerated() {
+                                    if let passes = outcome.passes { try? journal.record(.verdict(index: index, passes: passes)) }
+                                }
+                            }
+                            verdict = Verifier.verdict(outcomes, handedBack: Self.asksUserToAct(answer) || runner.stoppedBy == .failures)
+                            guard verdict == .continue, round < Self.verifyRounds else { break }
+                            steps.append("› Not true on screen yet, doing it…")
+                            backend.mustCall = true
+                            answer = try await runner.send(Verifier.sendBack(outcomes), system: system + about,
+                                                           only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
+                        }
+                        self.lastVerdict = verdict
+                        let line = Verifier.report(verdict, outcomes)
+                        text = line.isEmpty ? answer : answer.isEmpty ? line : answer + "\n\n" + line
+                        show()
                     }
                     continuation.finish()
                 } catch {
@@ -365,6 +403,24 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     public var canJudge: Bool { mind != nil }
 
     static let finishTheRest = "(Not said by the user: not every part of the request is done yet. Read the request again, do the steps still missing with the tools, then say in one sentence what you did.)"
+
+    /// The text of an app's front window now, through the reading tool only: checking never acts.
+    func screen(of app: String?) async -> String? {
+        guard let tool = tools.first(where: { $0.spec.name == "ui_snapshot" && $0.spec.effect == .read }) else { return nil }
+        return try? await tool.run(app.map { ["app": $0] } ?? [:])
+    }
+
+    /// The fresh-context judge: the one set for tests, else the local model when there is one.
+    func judgeForScreen() -> ((String, String) async -> Bool?)? {
+        if let screenJudge { return screenJudge }
+        guard let mind else { return nil }
+        return { check, screen in
+            guard let place = try? await mind(),
+                  let request = try? ScreenJudge.request(check: check, screen: screen, baseURL: place.baseURL, key: place.key),
+                  let (data, _) = try? await URLSession.shared.data(for: request) else { return nil }
+            return ScreenJudge.verdict(from: data)
+        }
+    }
 
     /// The done check (DoneCheck): true only when the model answered no. Without a local judge, or no answer, it passes.
     func isUnfinished(_ task: String, steps: [String], answer: String) async -> Bool {
