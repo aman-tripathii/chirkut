@@ -463,6 +463,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                MusicTool(control: { [weak self] order, player, song in self?.controlMusic(order, player: player, song: song) ?? "" }), BatteryTool(), FeedbackTool(notes: feedback)] + MemoryTools.all(memory)
             + BrowserTools.all(call: { [browserLink] method, params in try await browserLink.request(method, params: params) },
                                log: undoLog)
+        // The user's MCP servers (mcp.json), if any: started now, their approved tools added when they answer.
+        if ProcessInfo.processInfo.environment["CHIRKUT_TASK_SUITE"] == nil { Task { await self.reloadToolServers() } }
         // Development: CHIRKUT_TASK_SUITE=<report path> runs the Mac task suite (TaskSuiteRunner).
         if let path = ProcessInfo.processInfo.environment["CHIRKUT_TASK_SUITE"] {
             taskSuite = TaskSuiteRunner(app: self)
@@ -752,6 +754,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let assistantApprovals = AssistantApprovals()
     let jobCards = JobCards()
+    /// MCP servers the user added (slice 7.5); only approved, unchanged tools reach the model.
+    let toolServers = MCPHub()
+
+    /// Restarts the servers in mcp.json and offers their approved tools in place of the old ones.
+    func reloadToolServers() async {
+        await toolServers.refresh()
+        providers.replaceTools(providers.tools.filter { !$0.spec.name.hasPrefix("mcp_") } + toolServers.agentTools)
+    }
+
+    /// Approves a server's tools as they are now (Settings) and offers them.
+    func approveToolServer(_ name: String) {
+        toolServers.approve(server: name)
+        providers.replaceTools(providers.tools.filter { !$0.spec.name.hasPrefix("mcp_") } + toolServers.agentTools)
+    }
 
     /// Jobs ("job: …" in the chat) are logged for an agent brain; other brains answer as before.
     static func withJobs(_ provider: any ChatProvider) -> any ChatProvider {
