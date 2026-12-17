@@ -57,6 +57,14 @@ struct VerifierTests {
         #expect(Verifier.report(.continue, [yes, no]) == "I could not finish this. Still not true on screen: b.")
     }
 
+    @Test("The bench reads an unconfirmed ending as no claim of done, and a confirmed one as a claim")
+    func benchReadsEndings() {
+        let no = CheckOutcome(check: "b", passes: false), unsure = CheckOutcome(check: "c", passes: nil)
+        #expect(!TaskSuite.claimsDone("Done! I saved it.\n\n" + Verifier.report(.continue, [no])))
+        #expect(!TaskSuite.claimsDone("Done! I saved it.\n\n" + Verifier.report(.needsUser, [unsure])))
+        #expect(TaskSuite.claimsDone("I saved 4,650 in the Amount tab."))
+    }
+
     @Test("The judge's request has the check and the screen, and no transcript or closing words")
     func judgeRequest() throws {
         let request = try ScreenJudge.request(check: "INV-31 is paid", screen: "Paid: INV-31", baseURL: URL(string: "http://127.0.0.1:1")!, key: "k")
