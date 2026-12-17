@@ -49,7 +49,8 @@ public final class JobScope {
 
     /// The tools the job's goal opened, to offer them whatever else was picked for the request.
     var toolNames: [String] {
-        (domains.isEmpty ? [] : ["http_request"]) + (readable.isEmpty ? [] : ["sqlite_query"]) + (writable.isEmpty ? [] : ["sqlite_execute"])
+        // Exact compute is useful in any job (totals, dates, reshaping), and it can touch nothing.
+        ["run_javascript"] + (domains.isEmpty ? [] : ["http_request"]) + (readable.isEmpty ? [] : ["sqlite_query"]) + (writable.isEmpty ? [] : ["sqlite_execute"])
     }
 }
 
@@ -228,5 +229,5 @@ final class SQLiteExecuteTool: AgentTool {
 }
 
 public enum JobTools {
-    @MainActor public static func all() -> [AgentTool] { [HTTPRequestTool(), SQLiteQueryTool(), SQLiteExecuteTool()] }
+    @MainActor public static func all() -> [AgentTool] { [HTTPRequestTool(), SQLiteQueryTool(), SQLiteExecuteTool(), RunJavaScriptTool()] }
 }

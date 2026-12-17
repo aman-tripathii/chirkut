@@ -88,6 +88,11 @@ ENGINE=$(scripts/fetch-llama.sh)
 mkdir -p "$APP/Contents/Resources/llama"
 cp "$ENGINE"/* "$APP/Contents/Resources/llama/"
 
+echo "==> JavaScript sandbox (QuickJS-ng MIT, run on WasmKit MIT)"
+QJS=$(scripts/fetch-quickjs.sh)
+mkdir -p "$APP/Contents/Resources/quickjs"
+cp "$QJS" "$(dirname "$QJS")/LICENSE" "$APP/Contents/Resources/quickjs/"
+
 echo "==> Second ear (transcribe.cpp MIT, sherpa-onnx Apache-2.0, ONNX Runtime MIT)"
 EAR=$(scripts/fetch-ear.sh)
 mkdir -p "$APP/Contents/Frameworks/Ear"
