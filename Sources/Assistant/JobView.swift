@@ -1,0 +1,99 @@
+import Foundation
+
+/// Phase 7, slice 7.2: what a job sends at each step. A 4B model loses track of a long chain when
+/// every reading stays in its context, and the prompt grows with each step until it no longer fits.
+/// Instead the view is rebuilt every step:
+/// - the job's goal first, the same at every step, so the model server can reuse its cached prefix;
+/// - the last `keep` steps in full (the newest snapshot, the result just returned);
+/// - every step as one line in the recap, failures with the first line of what went wrong;
+/// - a recap at the very end, where a small model reads best: the steps so far, the notes the model
+///   wrote down, and the checks still unticked (Strands' todo re-surfacing, Manus' recitation).
+/// Old readings leave the view, so the model is told to write what it needs later as "Note:" lines
+/// in its own words, which are carried forward (OpenClaw's flush before compaction, without the extra turn).
+enum JobView {
+    static let keep = 2
+    static let shownSteps = 8
+    static let shownNotes = 8
+    static let noteLength = 200
+
+    static let instructions = "This is a job with several steps. Readings from more than two steps ago are removed from what you see. Before you act on something you read, write each fact you will need later on its own line starting with \"Note:\", for example \"Note: INV-31 is 1,250 rupees\". Your notes, the steps so far and what is still to check are listed after the latest result."
+
+    static func build(_ messages: [AgentMessage], goal: String, checklist: [ChecklistItem], describe: (ToolCall) -> String) -> [AgentMessage] {
+        // The job starts at its goal; anything before it (earlier chat) is not part of the job.
+        let start = messages.lastIndex { if case .user(let text) = $0 { text == goal } else { false } } ?? messages.startIndex
+        let job = Array(messages[start...])
+        let turns = job.indices.filter { if case .assistant(_, let calls, _) = job[$0] { !calls.isEmpty } else { false } }
+        guard turns.count > keep else { return job.isEmpty ? messages : withRecap(job, lines: lines(job, upTo: job.endIndex, describe: describe), notes: notes(job), checklist: checklist) }
+        let cut = turns[turns.count - keep]
+        var view = [job[0]]
+        // The user's latest word inside the job (a nudge) stays, before the steps it led to.
+        if let nudge = job[1..<cut].last(where: { if case .user = $0 { true } else { false } }) {
+            view.append(.assistant(text: "Working on it.", calls: [], rawAnthropic: nil))
+            view.append(nudge)
+        }
+        view += job[cut...]
+        return withRecap(view, lines: lines(job, upTo: job.endIndex, describe: describe), notes: notes(job), checklist: checklist)
+    }
+
+    /// One line per step before `end`: what it was and how it went.
+    static func lines(_ job: [AgentMessage], upTo end: Int, describe: (ToolCall) -> String) -> [String] {
+        var results: [String: ToolResult] = [:]
+        for case .results(let list) in job { list.forEach { results[$0.callID] = $0 } }
+        var lines: [String] = []
+        for case .assistant(_, let calls, _) in job[..<end] {
+            for call in calls {
+                let outcome: String
+                if let result = results[call.id] {
+                    let first = result.content.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+                    outcome = result.isError || result.content.hasPrefix("The user declined") ? "failed: " + String(first.prefix(100)) : "worked"
+                } else {
+                    outcome = "no result"
+                }
+                lines.append(describe(call) + ": " + outcome)
+            }
+        }
+        return lines
+    }
+
+    /// The model's own "Note:" lines, newest last, each kept short.
+    static func notes(_ job: [AgentMessage]) -> [String] {
+        var notes: [String] = []
+        for case .assistant(let text, _, _) in job {
+            for line in text.split(whereSeparator: \.isNewline) {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                guard trimmed.lowercased().hasPrefix("note:") else { continue }
+                let note = String(trimmed.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                if !note.isEmpty, !notes.contains(note) { notes.append(String(note.prefix(noteLength))) }
+            }
+        }
+        return Array(notes.suffix(shownNotes))
+    }
+
+    static func recap(lines: [String], notes: [String], checklist: [ChecklistItem]) -> String {
+        var parts: [String] = []
+        if !lines.isEmpty {
+            let shown = lines.suffix(shownSteps)
+            let first = lines.count - shown.count + 1
+            var block = "Steps so far:"
+            if first > 1 { block += "\n(\(first - 1) earlier steps)" }
+            for (offset, line) in shown.enumerated() { block += "\n\(first + offset). \(line)" }
+            parts.append(block)
+        }
+        if !notes.isEmpty { parts.append("Your notes:\n" + notes.map { "- " + $0 }.joined(separator: "\n")) }
+        let open = checklist.filter { !$0.passes }.map(\.check)
+        if !open.isEmpty { parts.append("Still to check:\n" + open.map { "- " + $0 }.joined(separator: "\n")) }
+        return parts.isEmpty ? "" : "[Job progress, from Chirkut, not from the tool]\n" + parts.joined(separator: "\n\n")
+    }
+
+    /// The recap goes at the end of the newest result, the last thing the model reads.
+    static func withRecap(_ view: [AgentMessage], lines: [String], notes: [String], checklist: [ChecklistItem]) -> [AgentMessage] {
+        let text = recap(lines: lines, notes: notes, checklist: checklist)
+        guard !text.isEmpty, case .results(var results)? = view.last, let last = results.last else { return view }
+        var updated = ToolResult(callID: last.callID, name: last.name, content: last.content + "\n\n" + text, isError: last.isError)
+        updated.image = last.image
+        results[results.count - 1] = updated
+        var out = view
+        out[out.count - 1] = .results(results)
+        return out
+    }
+}

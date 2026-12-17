@@ -144,6 +144,8 @@ public protocol AgentBackend: AnyObject {
 @MainActor
 public final class AgentRunner {
     public static let maxSteps = 25
+    /// A job's step cap (Phase 7): long chains need more than a request's 25.
+    public static let jobSteps = 50
     public static let maxToolOutput = 20_000
     public static let toolTimeout: Duration = .seconds(20)
     /// This many failed or declined calls in a row end the tool use: the model answers with what it has.
@@ -163,6 +165,8 @@ public final class AgentRunner {
     /// Characters sent to the model over the last request, every turn counted (system, examples,
     /// conversation, tool definitions): about four to a token. For the task suite.
     public private(set) var sentCharacters = 0
+    /// Characters sent at each step of the last run, for the flat-context check of slice 7.2.
+    public private(set) var stepSizes: [Int] = []
     /// Asked before every action tool. With none set, actions are refused.
     public var approve: ActionApprover?
     /// A job's log (Phase 7). With one set, every turn, result, approval and action is written down
@@ -209,7 +213,8 @@ public final class AgentRunner {
     /// system prompt it makes a local model read the whole conversation again.
     public func send(_ prompt: String, system: String, only: [String]? = nil, window: Int? = nil, note: String = "", examples: [(String, String)] = [], onEvent: @escaping (AgentEvent) -> Void) async throws -> String {
         messages = Self.repaired(messages)
-        if let window { messages = Self.fitted(messages, to: window) }
+        // A job rebuilds its own short view every step (JobView); fitting here could cut its goal.
+        if let window, journal == nil { messages = Self.fitted(messages, to: window) }
         messages.append(.user(prompt))
         journalFailure = nil
         write(.said(.user(prompt)))
@@ -258,11 +263,18 @@ public final class AgentRunner {
             return text
         }
         messages = Self.repaired(messages)
-        if let window { messages = Self.fitted(messages, to: window) }
         let answer = try await loop(prompt, system: system, only: only, window: window, note: note, examples: examples, onEvent: onEvent)
         // Even the last line (the stop) has to reach the log, or the job would look unfinished.
         if let journalFailure { throw journalFailure }
         return answer
+    }
+
+    /// A step in plain words for the job's recap: an action's own summary, or the reading it was.
+    func describe(_ call: ToolCall) -> String {
+        guard let tool = toolsByName[call.name] else { return call.name }
+        guard tool.spec.effect == .action else { return "Looked with \(call.name)" }
+        let parsed = (try? JSONSerialization.jsonObject(with: Data(call.arguments.utf8))) as? [String: Any] ?? [:]
+        return tool.summary(parsed)
     }
 
     /// What the model hears for an action that was running when the job died.
@@ -276,12 +288,14 @@ public final class AgentRunner {
     private func loop(_ prompt: String, system: String, only: [String]?, window: Int?, note: String, examples: [(String, String)], onEvent: @escaping (AgentEvent) -> Void) async throws -> String {
         let specs = only.map { names in names.compactMap { name in self.specs.first { $0.name == name } } } ?? self.specs
         stoppedBy = nil
+        stepSizes = []
+        let steps = journal == nil ? Self.maxSteps : Self.jobSteps
         var answer = ""
         sentCharacters = 0
         (backend as? ResilientBackend)?.onNotice = { onEvent(.notice($0)) }
         let cap = Self.outputCap(window: window)
         var guardrail = LoopGuard()
-        for step in 0..<Self.maxSteps {
+        for step in 0..<steps {
             if let journalFailure { throw journalFailure }
             if Task.isCancelled {
                 stoppedBy = .userStop
@@ -293,18 +307,23 @@ public final class AgentRunner {
             let note = amendments.isEmpty ? note : ([note, "Changes since the job started:\n" + amendments.map { "- " + $0 }.joined(separator: "\n")].filter { !$0.isEmpty }.joined(separator: "\n\n"))
             // The last step, or tools that keep failing: no tools are offered, so the model has to
             // answer in words with what it has (AnythingLLM's final turn) instead of stopping silently.
-            let lastWord = step == Self.maxSteps - 1 || guardrail.failures >= Self.failureLimit
-            var sent = messages
+            let lastWord = step == steps - 1 || guardrail.failures >= Self.failureLimit
+            // A job sends a short view rebuilt every step: its goal, the last steps in full, one line for each
+            // older step and a recap at the end, so step 40 costs what step 10 did.
+            var sent = journal.map { JobView.build(messages, goal: $0.state.goal?.prompt ?? prompt, checklist: $0.state.checklist, describe: describe) } ?? messages
             if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }) { sent[asked] = .user(prompt + "\n\n" + note) }
             sent = examples.flatMap { [AgentMessage.user($0.0), .assistant(text: $0.1, calls: [], rawAnthropic: nil)] } + sent
             // The tools stay defined (Claude refuses tool history without them); the model is told
             // to call none, and a call it makes anyway is not run.
             let offered = specs
             (backend as? ToolChoosing)?.forbidTools = lastWord
-            sentCharacters += system.count + sent.reduce(0) { $0 + Self.size($1) }
+            let size = system.count + sent.reduce(0) { $0 + Self.size($1) }
                 + offered.reduce(0) { $0 + $1.name.count + $1.description.count + $1.parameters.reduce(0) { $0 + $1.name.count + $1.description.count } }
+            sentCharacters += size
+            stepSizes.append(size)
+            let jobSystem = journal == nil ? system : system + "\n\n" + JobView.instructions
             let turn = try await backend.turn(messages: sent, tools: offered,
-                                              system: lastWord ? system + "\n\n" + Self.finalWord : system) { onEvent(.text($0)) }
+                                              system: lastWord ? jobSystem + "\n\n" + Self.finalWord : jobSystem) { onEvent(.text($0)) }
             // Claude's own blocks go back untouched; other models' text loses a "Chirkut:" label, so
             // the next turn has none to copy.
             let said = turn.rawAnthropic == nil ? SpeakerLabel.removed(turn.text) : turn.text
