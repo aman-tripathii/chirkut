@@ -224,7 +224,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     // A job's own tools (an API, a database it names) are offered whatever else was picked.
                     if journal != nil, var names = only {
                         let hidden = self.hidden()
-                        for name in JobScope.shared.toolNames where !names.contains(name) && !hidden.contains(name)
+                        // Approved MCP tools too: the router does not know them, and a job is where they are for.
+                        for name in JobScope.shared.toolNames + self.tools.map(\.spec.name).filter({ $0.hasPrefix("mcp_") }) where !names.contains(name) && !hidden.contains(name)
                             && self.tools.contains(where: { $0.spec.name == name }) { names.append(name) }
                         only = names
                     }
