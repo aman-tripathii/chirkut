@@ -7,6 +7,9 @@ import Testing
 final class World {
     var runs: [String: Int] = [:]
     var asked: [String] = []
+    /// Call ids whose result the model has seen. Only the last two steps are shown in full (JobView),
+    /// so this stands in for the model reading its recap.
+    var seen: Set<String> = []
 }
 
 /// A control press. "Send" and "Delete" cannot be taken back; the commit gate decides that from the summary.
@@ -34,17 +37,16 @@ final class JobLookTool: AgentTool {
 @MainActor
 final class JobPlanModel: AgentBackend {
     let plan: [[(String, String)]]
-    init(_ plan: [[(String, String)]]) { self.plan = plan }
+    let world: World
+    init(_ plan: [[(String, String)]], world: World) { self.plan = plan; self.world = world }
     func turn(messages: [AgentMessage], tools: [ToolSpec], system: String, onText: @escaping (String) -> Void) async throws -> AgentTurn {
-        var answered: Set<String> = []
-        for case .results(let results) in messages { results.forEach { answered.insert($0.callID) } }
-        var issued = 0
-        for case .assistant(_, let calls, _) in messages { issued += calls.count }
+        for case .results(let results) in messages { results.forEach { world.seen.insert($0.callID) } }
+        let answered = world.seen
         for (index, group) in plan.enumerated() {
             let done = group.indices.allSatisfy { item in answered.contains { $0.hasPrefix("p\(index).\(item)-") } }
             guard !done else { continue }
             let calls = group.enumerated().map { item, call in
-                ToolCall(id: "p\(index).\(item)-\(issued + item)", name: call.0, arguments: call.1)
+                ToolCall(id: "p\(index).\(item)-" + UUID().uuidString.prefix(8), name: call.0, arguments: call.1)
             }
             return AgentTurn(text: "", calls: calls, rawAnthropic: nil, stopReason: "tool_use")
         }
@@ -78,7 +80,7 @@ struct JobRecordTests {
     }
 
     func runner(_ world: World, _ journal: JobJournal) -> AgentRunner {
-        let runner = AgentRunner(backend: JobPlanModel(Self.plan), tools: [JobPressTool(world), JobLookTool()])
+        let runner = AgentRunner(backend: JobPlanModel(Self.plan, world: world), tools: [JobPressTool(world), JobLookTool()])
         runner.journal = journal
         runner.approve = { [world] _, detail in world.asked.append(detail); return true }
         return runner

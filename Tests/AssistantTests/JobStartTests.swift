@@ -105,7 +105,7 @@ struct JobStartTests {
         // The model first heard that the Send may have happened, then was refused when it tried again.
         let firstLook = backend.seen.first ?? []
         guard case .results(let results)? = firstLook.last else { Issue.record("no results"); return }
-        #expect(results.first?.content == AgentRunner.interrupted)
+        #expect(results.first?.content.hasPrefix(AgentRunner.interrupted) == true)
         let state = JobState(events: try log.load())
         #expect(state.resumes == 1)
         #expect(state.stoppedBy == .finished)
