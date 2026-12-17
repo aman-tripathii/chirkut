@@ -146,8 +146,10 @@ scripts/package.sh                             # dist/Chirkut.app and a DMG (fir
 CHIRKUT_SIGN_IDENTITY=dev scripts/package.sh   # a DMG for testers (see below)
 ```
 
-`scripts/package.sh` signs with the "Chirkut Local Signing" certificate when it finds one,
-otherwise ad-hoc. Notarized builds: set `CHIRKUT_SIGN_IDENTITY` to a Developer ID Application
+`scripts/package.sh` signs with your Apple Development certificate when it finds one, else the
+"Chirkut Local Signing" certificate, else ad-hoc. Apple Development is preferred because it has a
+team ID: macOS then lets each new build read Chirkut's saved API keys without asking for the login
+password again (it ties Keychain items to a build's hash when there is no team). Notarized builds: set `CHIRKUT_SIGN_IDENTITY` to a Developer ID Application
 identity and `CHIRKUT_NOTARY_PROFILE` to a `xcrun notarytool store-credentials` profile.
 
 ### Local signing
@@ -159,7 +161,8 @@ A self-signed certificate keeps them on your own Mac:
    `Chirkut Local Signing`, type Code Signing.
 2. Trust it for code signing only, so macOS's permission service accepts it:
    `sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain <exported .pem>`
-3. `scripts/package.sh` finds and uses it. If a permission switch shows on but Chirkut is not
+3. `scripts/package.sh` uses it when there is no Apple Development certificate, or always with
+   `CHIRKUT_SIGN_IDENTITY=local`. If a permission switch shows on but Chirkut is not
    trusted, run `tccutil reset Accessibility app.chirkut.Chirkut` and grant it again.
 
 ### Builds for testers

@@ -4,8 +4,9 @@ Things deferred until Chirkut is signed with a paid Apple Developer ID, and othe
 anyone but the owner installs it. Update this file whenever something new is deferred, and tick items off when they
 are done and verified.
 
-Started 2026-12-09. Local builds today are signed with the self-made "Chirkut Local Signing" certificate, which has
-no Apple team.
+Started 2026-12-09. Since 2026-12-17 local builds are signed with the free Apple Development certificate, which has
+a team, so the Keychain stops asking for the login password after each rebuild. The self-made "Chirkut Local
+Signing" certificate (no team) is the fallback.
 
 ## Signing and the hardened runtime
 

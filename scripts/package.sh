@@ -4,8 +4,9 @@
 #   scripts/package.sh
 #
 # Environment:
-#   CHIRKUT_SIGN_IDENTITY   codesign identity, e.g. "Developer ID Application: Name (TEAMID)".
-#                           Default "-" (ad-hoc): runs on this Mac; Gatekeeper warns elsewhere.
+#   CHIRKUT_SIGN_IDENTITY   codesign identity, e.g. "Developer ID Application: Name (TEAMID)", or dev
+#                           or local. Default: Apple Development, else the local certificate, else
+#                           ad-hoc (see below).
 #   CHIRKUT_NOTARY_PROFILE  notarytool keychain profile (xcrun notarytool store-credentials).
 #                           When set, the DMG is notarized and stapled. Needs a Developer ID.
 #   CHIRKUT_BUNDLE_ID       default app.chirkut.Chirkut. Permissions and settings are tied to it:
@@ -18,22 +19,32 @@ VERSION=$(cat VERSION)
 # and RunnableCopy reuses a helper copy with the same build number.)
 BUILD=$(date -u +%Y%m%d.%H%M)
 BUNDLE_ID=${CHIRKUT_BUNDLE_ID:-app.chirkut.Chirkut}
-# The local self-signed certificate, when this Mac has one: macOS then keeps permissions
-# (Accessibility, Microphone, Automation) across rebuilds, which ad-hoc signing does not.
-# CHIRKUT_SIGN_IDENTITY=dev: the first valid "Apple Development" identity (free Personal Team
-# in Xcode). Use it for testers' builds: their macOS keeps permissions across updates, because
-# the designated requirement names the certificate instead of the build's hash (ad-hoc).
-if [ "${CHIRKUT_SIGN_IDENTITY:-}" = "dev" ]; then
-    CHIRKUT_SIGN_IDENTITY=$(security find-identity -v -p codesigning | awk '/"Apple Development/ {print $2; exit}')
-    if [ -z "$CHIRKUT_SIGN_IDENTITY" ]; then
+# Which certificate signs, when CHIRKUT_SIGN_IDENTITY names none:
+#   1. the first valid "Apple Development" identity (a free Personal Team in Xcode is enough);
+#   2. else the self-signed "Chirkut Local Signing" certificate;
+#   3. else ad-hoc ("-"), which loses permissions on every rebuild.
+# Apple Development comes first because it carries a team ID. macOS ties Keychain items to the
+# signing team when there is one, and to each build's hash when there is none: with the local
+# certificate every rebuild asked for the login password before reading the saved API keys (six
+# build hashes had piled up on one item, 2026-12-17). Permissions (Accessibility, Microphone,
+# Screen Recording) follow the designated requirement, which a team keeps across certificate renewals.
+# CHIRKUT_SIGN_IDENTITY=dev forces Apple Development (an error if there is none); =local forces the
+# local certificate.
+LOCAL_IDENTITY="Chirkut Local Signing"
+DEV_IDENTITY=$(security find-identity -v -p codesigning | awk '/"Apple Development/ {print $2; exit}')
+case "${CHIRKUT_SIGN_IDENTITY:-}" in
+dev)
+    if [ -z "$DEV_IDENTITY" ]; then
         echo "error: no valid Apple Development identity (Xcode, Settings, Accounts, Manage Certificates)" >&2
         exit 1
     fi
-fi
-LOCAL_IDENTITY="Chirkut Local Signing"
-if [ -z "${CHIRKUT_SIGN_IDENTITY:-}" ] && security find-certificate -c "$LOCAL_IDENTITY" >/dev/null 2>&1; then
-    CHIRKUT_SIGN_IDENTITY="$LOCAL_IDENTITY"
-fi
+    CHIRKUT_SIGN_IDENTITY=$DEV_IDENTITY ;;
+local) CHIRKUT_SIGN_IDENTITY=$LOCAL_IDENTITY ;;
+"")
+    if [ -n "$DEV_IDENTITY" ]; then CHIRKUT_SIGN_IDENTITY=$DEV_IDENTITY
+    elif security find-certificate -c "$LOCAL_IDENTITY" >/dev/null 2>&1; then CHIRKUT_SIGN_IDENTITY=$LOCAL_IDENTITY
+    fi ;;
+esac
 IDENTITY=${CHIRKUT_SIGN_IDENTITY:--}
 NOTARY_PROFILE=${CHIRKUT_NOTARY_PROFILE:-}
 
@@ -46,6 +57,7 @@ DIST=dist
 APP="$DIST/Chirkut.app"
 DMG="$DIST/Chirkut-$VERSION.dmg"
 
+echo "==> Signing with: $IDENTITY"
 echo "==> Building release (arm64)"
 swift build -c release --arch arm64 >/dev/null
 BIN=$(swift build -c release --arch arm64 --show-bin-path)
