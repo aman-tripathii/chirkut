@@ -145,6 +145,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     self.runner = runner
                     runner.journal = journal
                     runner.escalation = journal == nil ? nil : self.escalation
+                    // What the job allows (domains, databases) holds while it runs, and only then.
+                    if let journal { JobScope.shared.use(journal.state.goal) }
+                    defer { if journal != nil { JobScope.shared.clear() } }
                     defer { runner.journal = nil; if journal != nil { self.activeJob = nil } }
                     var steps: [String] = []
                     var text = ""
@@ -217,6 +220,17 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     if only == nil {
                         let hidden = self.hidden()
                         if !hidden.isEmpty { only = self.tools.map(\.spec.name).filter { !hidden.contains($0) } }
+                    }
+                    // A job's own tools (an API, a database it names) are offered whatever else was picked.
+                    if journal != nil, var names = only {
+                        let hidden = self.hidden()
+                        for name in JobScope.shared.toolNames where !names.contains(name) && !hidden.contains(name)
+                            && self.tools.contains(where: { $0.spec.name == name }) { names.append(name) }
+                        only = names
+                    }
+                    // Outside a job they would only refuse: not offered at all.
+                    if journal == nil, self.tools.contains(where: { JobScope.jobOnly.contains($0.spec.name) }) {
+                        only = (only ?? self.tools.map(\.spec.name)).filter { !JobScope.jobOnly.contains($0) }
                     }
                     // With nothing to offer, the prompt must not describe tools, or the model makes calls up.
                     let handle: (AgentEvent) -> Void = { event in

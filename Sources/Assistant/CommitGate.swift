@@ -12,6 +12,7 @@ public enum CommitGate {
         "ui_click", "ui_type", "ui_press_keys", "ui_menu_choose", "click_text", "ui_drag", "ui_hover", "scroll", "click_at",
         "browser_click", "browser_type", "create_note", "create_reminder", "copy_to_clipboard", "open_app", "open_url",
         "open_file", "compose_email", "undo_last_action", "music_control", "move_character", "chirkut_setting",
+        "http_request",
     ]
 
     /// Words on a control that commit something (English and the Hindi a Hindi interface shows).
@@ -49,6 +50,9 @@ public enum CommitGate {
             if keys.contains("⌘↩") || keys.contains("⌘⌫") || keys.contains("cmd+return") || keys.contains("cmd+delete") { return true }
             if keys.contains("↩") || keys.contains("return") || keys.contains("enter") { return messaging.contains(where: says) }
             return false
+        case "http_request":
+            // A GET to an allowed API reads; any other method may change something on the other side.
+            return !text.hasPrefix("read ")
         case "ui_drag":
             return ["trash", "bin"].contains(where: says)
         case "open_url":

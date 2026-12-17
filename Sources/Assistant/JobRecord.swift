@@ -43,6 +43,10 @@ public struct GoalContract: Codable, Equatable, Sendable {
             else if let value = Self.after(["rule:", "rules:"], in: line) { goal.constraints += items(value) }
             else if let value = Self.after(["never:"], in: line) { goal.boundaries += items(value) }
             else if let value = Self.after(["stop if:", "stop when:"], in: line) { goal.stopWhen += items(value) }
+            // What the job may reach (slice 7.5) is kept with its label, so JobScope can read it back.
+            else if let label = ["allow:", "db write:", "db:"].first(where: { line.lowercased().hasPrefix($0) }) {
+                goal.constraints.append(label + " " + line.dropFirst(label.count).trimmingCharacters(in: .whitespaces))
+            }
             else { rest.append(line) }
         }
         if !rest.isEmpty { goal.outcome += "\n" + rest.joined(separator: "\n") }
