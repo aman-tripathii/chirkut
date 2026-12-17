@@ -129,4 +129,23 @@ struct JobViewTests {
         #expect(runner.stepSizes.count == AgentRunner.jobSteps)
         #expect(runner.stoppedBy == .stepLimit)
     }
+
+    @Test("Each step is described once, when it runs: describing must not touch the tool again every step")
+    func describedOnce() async throws {
+        // The click tool's summary resolves its ref, and a stale ref used to make it take a new snapshot. Re-describing
+        // earlier clicks at every step invalidated the model's fresh refs, and every click of a job failed (iMac, 2026-12-17).
+        final class CountingPress: AgentTool {
+            let spec = ToolSpec(name: "ui_click", description: "Press", parameters: [ToolParameter("label", .string, "Label"), ToolParameter("ref", .string, "Ref")], effect: .action)
+            var summaries = 0
+            func run(_ arguments: [String: Any]) async throws -> String { "Pressed." }
+            func summary(_ arguments: [String: Any]) -> String { summaries += 1; return "Click “\(arguments["label"] as? String ?? "")”" }
+        }
+        let press = CountingPress()
+        let runner = AgentRunner(backend: ScriptedBackend(reads(20)), tools: [BigReadTool(), press])
+        runner.approve = { _, _ in true }
+        runner.journal = try journal()
+        _ = try await runner.send(Self.goal.prompt, system: "s") { _ in }
+        // 10 clicks: once when described as it starts, once for the approval card, nothing more.
+        #expect(press.summaries <= 20, "summaries: \(press.summaries)")
+    }
 }

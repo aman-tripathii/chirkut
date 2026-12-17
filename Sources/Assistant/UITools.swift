@@ -270,12 +270,16 @@ final class UISnapshotStore {
     }
 
     /// The entry a ref names, or why it cannot be used.
-    func entry(_ text: String?) -> Result<(Snapshot, UIEntry), ToolFailure> {
+    /// `refresh`: on a bad ref, take a fresh snapshot and list it in the failure. Only a real action may: describing a
+    /// step must never snapshot, or it invalidates the refs the model was just given (every click of a job failed as
+    /// "from an older snapshot" because the job view described earlier clicks each step, 2026-12-17).
+    func entry(_ text: String?, refresh: Bool = true) -> Result<(Snapshot, UIEntry), ToolFailure> {
         // A made-up ref ("name:recipient", "Suite Desk:to", Gemma 2026-12-16) or an old one: the answer brings a fresh
         // snapshot along, so the next try has real refs instead of giving up and asking the user for one.
-        guard let text, let ref = UIRef(text) else { return .failure(ToolFailure("That is not a ref; refs look like s7k2:e3." + freshListing())) }
+        let fresh = { refresh ? self.freshListing() : "" }
+        guard let text, let ref = UIRef(text) else { return .failure(ToolFailure("That is not a ref; refs look like s7k2:e3." + fresh())) }
         guard let current, current.id == ref.snapshot else {
-            return .failure(ToolFailure("\(ref.text) is from an older snapshot." + freshListing()))
+            return .failure(ToolFailure("\(ref.text) is from an older snapshot." + fresh()))
         }
         guard ref.index <= current.entries.count else { return .failure(ToolFailure("\(ref.text) is not in the snapshot.")) }
         return .success((current, current.entries[ref.index - 1]))
@@ -320,7 +324,7 @@ final class UISnapshotStore {
 
     /// "the button "Send" in Mail", for approval cards.
     func describe(_ text: String?) -> String {
-        guard case .success(let (snapshot, entry)) = entry(text) else { return "an element (\(text ?? "no ref"))" }
+        guard case .success(let (snapshot, entry)) = entry(text, refresh: false) else { return "an element (\(text ?? "no ref"))" }
         let label = entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}"
         return "the \(entry.kind)\(label) in \(snapshot.appName)"
     }

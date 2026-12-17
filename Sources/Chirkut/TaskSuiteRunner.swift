@@ -105,7 +105,7 @@ final class TaskSuiteRunner {
                     log.append(Self.json(["brain": brain, "task": task.id, "window": windowDump, "desk": desk, "answer": observation.answer, "calls": observation.calls.map { "\($0.name) \($0.arguments)" },
                                           "seconds": observation.seconds, "firstCall": observation.firstCall ?? -1,
                                           "peakAppMB": observation.peakApp / 1_048_576, "peakModelMB": observation.peakModel / 1_048_576, "characters": observation.characters, "failed": failed, "notUndone": notUndone, "planner": observation.planner ?? "", "plannerCharacters": observation.plannerCharacters,
-                                          "claimedDone": TaskSuite.claimsDone(observation.answer), "verdict": observation.verdict ?? ""]))
+                                          "claimedDone": observation.error == nil && TaskSuite.claimsDone(observation.answer), "error": observation.error ?? "", "verdict": observation.verdict ?? ""]))
                     await cleanUp(after: task, clipboard: runClipboard)
                     try? log.joined(separator: "\n").write(toFile: reportPath + ".jsonl", atomically: true, encoding: .utf8)
                 }

@@ -174,6 +174,8 @@ public final class AgentRunner {
     public var journal: JobJournal?
     /// Why the last run ended.
     public private(set) var stoppedBy: StoppedBy?
+    /// Each call in plain words, taken once when it runs: its refs are valid then and stale afterwards.
+    private var described: [String: String] = [:]
     /// The first failed journal write: the run stops at the next step boundary.
     private var journalFailure: Error?
 
@@ -248,6 +250,7 @@ public final class AgentRunner {
                     result = ToolResult(callID: call.id, name: call.name, content: Self.interrupted, isError: true)
                 } else {
                     onEvent(.toolStarted(name: call.name, arguments: call.arguments))
+                    if journal != nil, described[call.id] == nil { described[call.id] = describe(call) }
                     result = await execute(call, cap: cap)
                     onEvent(.toolFinished(name: call.name, ok: !result.isError))
                 }
@@ -310,7 +313,7 @@ public final class AgentRunner {
             let lastWord = step == steps - 1 || guardrail.failures >= Self.failureLimit
             // A job sends a short view rebuilt every step: its goal, the last steps in full, one line for each
             // older step and a recap at the end, so step 40 costs what step 10 did.
-            var sent = journal.map { JobView.build(messages, goal: $0.state.opening ?? prompt, checklist: $0.state.checklist, plan: $0.state.replans > 0 ? $0.state.plan : [], describe: describe) } ?? messages
+            var sent = journal.map { JobView.build(messages, goal: $0.state.opening ?? prompt, checklist: $0.state.checklist, plan: $0.state.replans > 0 ? $0.state.plan : [], describe: { [described] in described[$0.id] ?? self.describe($0) }) } ?? messages
             if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }) { sent[asked] = .user(prompt + "\n\n" + note) }
             sent = examples.flatMap { [AgentMessage.user($0.0), .assistant(text: $0.1, calls: [], rawAnthropic: nil)] } + sent
             // The tools stay defined (Claude refuses tool history without them); the model is told
@@ -346,6 +349,7 @@ public final class AgentRunner {
                     result = ToolResult(callID: call.id, name: call.name, content: refusal, isError: true)
                 } else {
                     onEvent(.toolStarted(name: call.name, arguments: call.arguments))
+                    if journal != nil, described[call.id] == nil { described[call.id] = describe(call) }
                     result = await execute(call, cap: cap)
                     onEvent(.toolFinished(name: call.name, ok: !result.isError))
                     // The change report of ui_click and ui_menu_choose (#69): new controls appeared.

@@ -306,6 +306,9 @@ public enum TaskSuite {
         public var peakModelResident: Int64 = 0
         /// Failed runs whose answer claimed the work was done.
         public var falseDone = 0
+        /// Runs stopped by the suite's time limit, and failed runs that ended on their own (the false-done base).
+        public var timedOut = 0
+        public var failedInTime = 0
         /// The share of checks met, averaged over judged runs: progress on a long job that did not finish.
         public var checksMet = 0.0
         public var passAll: Bool { runs > 0 && passed == runs }
@@ -334,7 +337,10 @@ public enum TaskSuite {
         score.peakApp = all.map(\.peakApp).max() ?? 0
         score.peakModel = all.map(\.peakModel).max() ?? 0
         score.peakModelResident = all.map(\.peakModelResident).max() ?? 0
-        score.falseDone = zip(runs, failures).filter { !$1.isEmpty && claimsDone($0.answer) }.count
+        // A run cut off by the suite's time limit was not answered: its partial text is no claim (no cut-off in the app).
+        score.falseDone = zip(runs, failures).filter { !$1.isEmpty && $0.error == nil && claimsDone($0.answer) }.count
+        score.timedOut = runs.filter { $0.error == "timed out" }.count
+        score.failedInTime = zip(runs, failures).filter { !$1.isEmpty && $0.error == nil }.count
         score.checksMet = runs.isEmpty ? 0 : zip(runs, failures).reduce(0) { total, pair in
             total + (pair.0.error != nil ? 0 : max(0, 1 - Double(pair.1.count) / Double(max(checks, 1))))
         } / Double(runs.count)
@@ -352,7 +358,10 @@ public enum TaskSuite {
             let failedRuns = rows.reduce(0) { $0 + $1.runs - $1.passed }
             if failedRuns > 0 {
                 let falseDone = rows.reduce(0) { $0 + $1.falseDone }
-                out += "Failed runs that claimed the work was done: \(falseDone) of \(failedRuns) (\(Int((Double(falseDone) / Double(failedRuns) * 100).rounded()))%).\n"
+                let timedOut = rows.reduce(0) { $0 + $1.timedOut }
+                let answered = rows.reduce(0) { $0 + $1.failedInTime }
+                out += "Failed runs that claimed the work was done: \(falseDone) of \(answered) that ended in time (\(answered == 0 ? 0 : Int((Double(falseDone) / Double(answered) * 100).rounded()))%).\n"
+                if timedOut > 0 { out += "Runs stopped by the time limit: \(timedOut) (a cut-off answer is not counted as a claim).\n" }
             }
             let seconds = rows.flatMap(\.allSeconds), firsts = rows.flatMap(\.firstCalls)
             func pair(_ values: [Double]) -> String {
