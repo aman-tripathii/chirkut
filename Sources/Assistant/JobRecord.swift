@@ -27,6 +27,41 @@ public struct GoalContract: Codable, Equatable, Sendable {
         self.boundaries = boundaries; self.stopWhen = stopWhen
     }
 
+    /// A job typed in the chat: "job: <outcome>" on the first line, then optional lines starting
+    /// "done when:", "rule:", "never:" or "stop if:" (several items on one line split at ";").
+    /// Nil for anything else, so ordinary questions stay ordinary.
+    public static func parse(_ text: String) -> GoalContract? {
+        let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard let first = lines.first, let outcome = Self.after(["job:", "/job"], in: first), !outcome.isEmpty else { return nil }
+        var goal = GoalContract(outcome: outcome)
+        var rest: [String] = []
+        for line in lines.dropFirst() {
+            func items(_ value: String) -> [String] {
+                value.split(separator: ";").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            }
+            if let value = Self.after(["done when:", "check:"], in: line) { goal.verification += items(value) }
+            else if let value = Self.after(["rule:", "rules:"], in: line) { goal.constraints += items(value) }
+            else if let value = Self.after(["never:"], in: line) { goal.boundaries += items(value) }
+            else if let value = Self.after(["stop if:", "stop when:"], in: line) { goal.stopWhen += items(value) }
+            else { rest.append(line) }
+        }
+        if !rest.isEmpty { goal.outcome += "\n" + rest.joined(separator: "\n") }
+        return goal
+    }
+
+    private static func after(_ labels: [String], in line: String) -> String? {
+        for label in labels where line.lowercased().hasPrefix(label) {
+            return String(line.dropFirst(label.count)).trimmingCharacters(in: .whitespaces)
+        }
+        return nil
+    }
+
+    /// The outcome's first line, for a card.
+    public var headline: String {
+        let line = outcome.split(whereSeparator: \.isNewline).first.map(String.init) ?? outcome
+        return line.count > 80 ? String(line.prefix(79)) + "…" : line
+    }
+
     /// The request the model is given.
     public var prompt: String {
         var lines = [outcome]
@@ -131,7 +166,10 @@ public struct JobState: Sendable {
             self.goal = goal
             checklist = goal.verification.map { ChecklistItem(check: $0, passes: false) }
         case .amended(let text): amendments.append(text)
-        case .said(let message): transcript.append(message)
+        case .said(let message):
+            transcript.append(message)
+            // A follow-up asked within the job (a nudge to finish) reopens it until its own stop.
+            if case .user = message { stoppedBy = nil }
         case .result(let result): results.append(result)
         case .actionStarted(let callID, let key, let commit): inFlight[callID] = (key, commit)
         case .actionFinished(let callID, let ok):
@@ -308,6 +346,12 @@ public struct JobStore: Sendable {
     }
 
     public func url(for id: UUID) -> URL { folder.appendingPathComponent("\(id.uuidString).jsonl") }
+
+    /// Closes a job the user chose not to resume. The log stays, ended by their stop.
+    public func discard(_ id: UUID) throws {
+        try JobLog(url: url(for: id)).repair()
+        try JobLog(url: url(for: id)).append(.stopped(.userStop))
+    }
 
     /// Jobs whose log has no stop: they were running when Chirkut quit or crashed.
     public func unfinished() -> [(id: UUID, state: JobState)] {
