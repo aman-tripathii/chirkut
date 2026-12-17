@@ -423,6 +423,11 @@ struct AssistantPage: View {
                 SKLine(label: "Use tools", info: "Lets the assistant look things up on this Mac and act in your apps: the time, your calendar, the song playing, clicking and typing for you.") {
                     SKSwitch(isOn: Binding(get: { tools }, set: { tools = $0; settings.toolsEnabled = $0 }), id: "settings-tools")
                 }
+                SKLine(label: "Plan jobs with", info: "Before a job (a message starting \u{201C}job:\u{201D}) starts, a model writes its steps and the checks that prove it is done, and writes them again if a check fails. The steps still run on this Mac. A cloud planner receives the job's goal and, when planning again, the one-line list of steps taken and the checks still false, never the screen. Off by default.") {
+                    SKPopup(selection: Binding(get: { settings.plannerChoice }, set: { settings.plannerChoice = $0 }),
+                            options: settings.plannerChoices)
+                        .accessibilityIdentifier("settings-job-planner")
+                }
                 SKLine(label: "Ask before every action", info: "Off: Chirkut clicks and types on its own, showing where with an outline and a Stop button, and asks you only before something that cannot be undone, such as sending, deleting, paying or buying. On: it asks before every action.") {
                     SKSwitch(isOn: Binding(get: { askEvery }, set: { askEvery = $0; UserDefaults.standard.set($0, forKey: CommitGate.askEveryKey) }), id: "settings-ask-every-action")
                 }

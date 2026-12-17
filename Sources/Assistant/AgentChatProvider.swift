@@ -66,6 +66,10 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     public private(set) var lastVerdict: Verdict?
     /// A judge for checks no text match can decide. Nil uses the local model (`mind`), when there is one.
     var screenJudge: ((_ check: String, _ screen: String) async -> Bool?)?
+    /// Plans a new job before its first step, and again after a failed screen check (slice 7.4). Nil: no plan.
+    /// A cloud planner is set only when the user switched it on (Settings, Assistant).
+    public var planner: JobPlanner?
+
     /// Rounds of "these are not true yet" a job is sent back with before it is reported unfinished.
     static let verifyRounds = 2
 
@@ -234,6 +238,17 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         }
                         show()
                     }
+                    // A new job gets a plan first. Its checks fill an empty checklist; the planner is named while it
+                    // works, so a cloud call is never silent. A failed plan is no reason to stop: the job runs without.
+                    if let journal, !resumes, let planner = self.planner, let goal = journal.state.goal {
+                        steps.append("› Planning with \(planner.name)…")
+                        show()
+                        if let plan = try? await planner.plan(goal) {
+                            try? journal.record(.planned(plan, by: planner.name))
+                            prompt = goal.prompt + "\n\n" + plan.text
+                        }
+                        steps.removeLast()
+                    }
                     var answer = resumes
                         ? try await runner.resume(system: system + about, only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: examples, onEvent: handle)
                         : try await runner.send(prompt, system: system + about, only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: examples, onEvent: handle)
@@ -293,7 +308,18 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                             guard verdict == .continue, round < Self.verifyRounds else { break }
                             steps.append("› Not true on screen yet, doing it…")
                             backend.mustCall = true
-                            answer = try await runner.send(Verifier.sendBack(outcomes), system: system + about,
+                            var sendBack = Verifier.sendBack(outcomes)
+                            if let planner = self.planner, let goal = journal.state.goal {
+                                steps.append("› Planning again with \(planner.name)…")
+                                show()
+                                let stillFalse = outcomes.filter { $0.passes == false }.map(\.check)
+                                if let plan = try? await planner.replan(goal, done: done, stillFalse: stillFalse) {
+                                    try? journal.record(.planned(plan, by: planner.name))
+                                    sendBack += "\n\n" + plan.text
+                                }
+                                steps.removeLast()
+                            }
+                            answer = try await runner.send(sendBack, system: system + about,
                                                            only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
                         }
                         self.lastVerdict = verdict

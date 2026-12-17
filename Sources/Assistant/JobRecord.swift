@@ -126,6 +126,8 @@ public enum JobEvent: Codable, Equatable, Sendable {
     case actionFinished(callID: String, ok: Bool)
     case approvalAsked(callID: String, title: String, detail: String)
     case approvalAnswered(callID: String, allow: Bool)
+    /// A plan, from the planner named `by` (slice 7.4). Its checks fill an empty checklist, once.
+    case planned(JobPlan, by: String)
     /// A checker's verdict on one checklist line (slice 7.3).
     case verdict(index: Int, passes: Bool)
     case resumed(at: Date)
@@ -143,6 +145,9 @@ public struct JobState: Sendable {
     public private(set) var goal: GoalContract?
     public private(set) var checklist: [ChecklistItem] = []
     public private(set) var amendments: [String] = []
+    /// The latest plan's steps, and how many times the job was planned again after a failed check.
+    public private(set) var plan: [String] = []
+    public private(set) var replans = 0
     public private(set) var transcript: [JobMessage] = []
     public private(set) var results: [JobResult] = []
     public private(set) var stoppedBy: StoppedBy?
@@ -159,6 +164,12 @@ public struct JobState: Sendable {
     public init(events: [JobEvent] = []) { events.forEach { apply($0) } }
 
     public var isFinished: Bool { stoppedBy != nil }
+
+    /// The job's first request (the goal, with its plan when it had one): what every step's view opens with.
+    public var opening: String? {
+        for case .user(let text) in transcript { return text }
+        return nil
+    }
 
     public mutating func apply(_ event: JobEvent) {
         switch event {
@@ -177,6 +188,11 @@ public struct JobState: Sendable {
         case .approvalAsked(let callID, let title, let detail):
             pendingApprovals.append(Approval(callID: callID, title: title, detail: detail))
         case .approvalAnswered(let callID, _): pendingApprovals.removeAll { $0.callID == callID }
+        case .planned(let plan, _):
+            if !self.plan.isEmpty { replans += 1 }
+            self.plan = plan.steps
+            // Frozen once set: the user's checks, or the first plan's, are the finish line for good.
+            if checklist.isEmpty { checklist = plan.checks.map { ChecklistItem(check: $0, passes: false) } }
         case .verdict(let index, let passes): if checklist.indices.contains(index) { checklist[index].passes = passes }
         case .resumed:
             resumes += 1

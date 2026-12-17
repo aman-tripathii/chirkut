@@ -310,7 +310,7 @@ public final class AgentRunner {
             let lastWord = step == steps - 1 || guardrail.failures >= Self.failureLimit
             // A job sends a short view rebuilt every step: its goal, the last steps in full, one line for each
             // older step and a recap at the end, so step 40 costs what step 10 did.
-            var sent = journal.map { JobView.build(messages, goal: $0.state.goal?.prompt ?? prompt, checklist: $0.state.checklist, describe: describe) } ?? messages
+            var sent = journal.map { JobView.build(messages, goal: $0.state.opening ?? prompt, checklist: $0.state.checklist, plan: $0.state.replans > 0 ? $0.state.plan : [], describe: describe) } ?? messages
             if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }) { sent[asked] = .user(prompt + "\n\n" + note) }
             sent = examples.flatMap { [AgentMessage.user($0.0), .assistant(text: $0.1, calls: [], rawAnthropic: nil)] } + sent
             // The tools stay defined (Claude refuses tool history without them); the model is told

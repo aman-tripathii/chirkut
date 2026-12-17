@@ -81,6 +81,9 @@ public struct SuiteObservation: Sendable {
     public var peakModelResident: Int64 = 0
     /// What the screen check said, when the task ran as a job (CHIRKUT_TASK_AS_JOBS=1).
     public var verdict: String?
+    /// Who planned the job, and the characters sent to and from the planner (about four to a token).
+    public var planner: String?
+    public var plannerCharacters = 0
     public init() {}
 }
 
