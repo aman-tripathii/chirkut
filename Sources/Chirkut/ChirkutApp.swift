@@ -457,7 +457,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         UserDefaults.standard.register(defaults: [WebTools.searchKey: true, WebTools.wikipediaKey: true])
-        providers.tools = webTools() + ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog)
+        providers.tools = webTools() + ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog) + JobTools.all()
             + UITools.all(log: undoLog, vision: true) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
             + [OwnStatusTool(status: { [weak self] in self?.ownStatus() ?? "" }), OwnSettingTool(set: { [weak self] name, value in try self?.setOwn(name, to: value) ?? "" }),
                MusicTool(control: { [weak self] order, player, song in self?.controlMusic(order, player: player, song: song) ?? "" }), BatteryTool(), FeedbackTool(notes: feedback)] + MemoryTools.all(memory)
