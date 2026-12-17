@@ -165,6 +165,13 @@ public final class AgentRunner {
     public private(set) var sentCharacters = 0
     /// Asked before every action tool. With none set, actions are refused.
     public var approve: ActionApprover?
+    /// A job's log (Phase 7). With one set, every turn, result, approval and action is written down
+    /// before the next thing happens, and `resume` can pick the job up after a crash.
+    public var journal: JobJournal?
+    /// Why the last run ended.
+    public private(set) var stoppedBy: StoppedBy?
+    /// The first failed journal write: the run stops at the next step boundary.
+    private var journalFailure: Error?
 
     public init(backend: AgentBackend, tools: [AgentTool]) {
         self.backend = backend
@@ -201,17 +208,89 @@ public final class AgentRunner {
     /// `note` goes with the question and is not kept; `examples` go before the conversation, and are not kept either. What changes every time belongs there: in the
     /// system prompt it makes a local model read the whole conversation again.
     public func send(_ prompt: String, system: String, only: [String]? = nil, window: Int? = nil, note: String = "", examples: [(String, String)] = [], onEvent: @escaping (AgentEvent) -> Void) async throws -> String {
-        let specs = only.map { names in names.compactMap { name in self.specs.first { $0.name == name } } } ?? self.specs
         messages = Self.repaired(messages)
         if let window { messages = Self.fitted(messages, to: window) }
         messages.append(.user(prompt))
+        journalFailure = nil
+        write(.said(.user(prompt)))
+        if let journalFailure { throw journalFailure }
+        let answer = try await loop(prompt, system: system, only: only, window: window, note: note, examples: examples, onEvent: onEvent)
+        // Even the last line (the stop) has to reach the log, or the job would look unfinished.
+        if let journalFailure { throw journalFailure }
+        return answer
+    }
+
+    /// Picks up the journal's job where its log ends: the last turn's calls that never got a result
+    /// are finished first (an approval nobody answered is asked again; an action that was running
+    /// when the job died is reported as unknown, never redone), then the loop goes on.
+    public func resume(system: String, only: [String]? = nil, window: Int? = nil, note: String = "", examples: [(String, String)] = [], onEvent: @escaping (AgentEvent) -> Void) async throws -> String {
+        guard let journal else { throw CocoaError(.featureUnsupported) }
+        journalFailure = nil
+        let before = journal.state
+        write(.resumed(at: Date()))
+        if let journalFailure { throw journalFailure }
+        messages = before.messages
+        let prompt = before.transcript.last { if case .user = $0 { true } else { false } }
+            .flatMap { if case .user(let text) = $0 { text } else { nil } } ?? before.goal?.prompt ?? ""
+        let pending = before.unansweredCalls
+        if !pending.isEmpty {
+            let cap = Self.outputCap(window: window)
+            var results: [ToolResult] = []
+            if case .results(let partial)? = messages.last { results = partial; messages.removeLast() }
+            for call in pending {
+                let result: ToolResult
+                if before.inFlight[call.id] != nil {
+                    result = ToolResult(callID: call.id, name: call.name, content: Self.interrupted, isError: true)
+                } else {
+                    onEvent(.toolStarted(name: call.name, arguments: call.arguments))
+                    result = await execute(call, cap: cap)
+                    onEvent(.toolFinished(name: call.name, ok: !result.isError))
+                }
+                write(.result(JobResult(callID: result.callID, name: result.name, content: result.content, isError: result.isError)))
+                if let journalFailure { throw journalFailure }
+                results.append(result)
+            }
+            messages.append(.results(results))
+        } else if case .assistant(let text, let calls, _)? = messages.last, calls.isEmpty {
+            // The answer was written; only the stop was not.
+            stoppedBy = .finished
+            write(.stopped(.finished))
+            return text
+        }
+        messages = Self.repaired(messages)
+        if let window { messages = Self.fitted(messages, to: window) }
+        let answer = try await loop(prompt, system: system, only: only, window: window, note: note, examples: examples, onEvent: onEvent)
+        // Even the last line (the stop) has to reach the log, or the job would look unfinished.
+        if let journalFailure { throw journalFailure }
+        return answer
+    }
+
+    /// What the model hears for an action that was running when the job died.
+    static let interrupted = "Chirkut stopped while this was running, so it may or may not have happened. Look at the screen before doing anything else."
+
+    private func write(_ event: JobEvent) {
+        guard let journal, journalFailure == nil else { return }
+        do { try journal.record(event) } catch { journalFailure = error }
+    }
+
+    private func loop(_ prompt: String, system: String, only: [String]?, window: Int?, note: String, examples: [(String, String)], onEvent: @escaping (AgentEvent) -> Void) async throws -> String {
+        let specs = only.map { names in names.compactMap { name in self.specs.first { $0.name == name } } } ?? self.specs
+        stoppedBy = nil
         var answer = ""
         sentCharacters = 0
         (backend as? ResilientBackend)?.onNotice = { onEvent(.notice($0)) }
         let cap = Self.outputCap(window: window)
         var guardrail = LoopGuard()
         for step in 0..<Self.maxSteps {
-            try Task.checkCancellation()
+            if let journalFailure { throw journalFailure }
+            if Task.isCancelled {
+                stoppedBy = .userStop
+                write(.stopped(.userStop))
+                throw CancellationError()
+            }
+            // Changes the user made to a running job go with the request, every step.
+            let amendments = journal?.state.amendments ?? []
+            let note = amendments.isEmpty ? note : ([note, "Changes since the job started:\n" + amendments.map { "- " + $0 }.joined(separator: "\n")].filter { !$0.isEmpty }.joined(separator: "\n\n"))
             // The last step, or tools that keep failing: no tools are offered, so the model has to
             // answer in words with what it has (AnythingLLM's final turn) instead of stopping silently.
             let lastWord = step == Self.maxSteps - 1 || guardrail.failures >= Self.failureLimit
@@ -228,13 +307,16 @@ public final class AgentRunner {
                                               system: lastWord ? system + "\n\n" + Self.finalWord : system) { onEvent(.text($0)) }
             // Claude's own blocks go back untouched; other models' text loses a "Chirkut:" label, so
             // the next turn has none to copy.
-            messages.append(.assistant(text: turn.rawAnthropic == nil ? SpeakerLabel.removed(turn.text) : turn.text,
-                                       calls: turn.calls, rawAnthropic: turn.rawAnthropic))
+            let said = turn.rawAnthropic == nil ? SpeakerLabel.removed(turn.text) : turn.text
+            messages.append(.assistant(text: said, calls: turn.calls, rawAnthropic: turn.rawAnthropic))
             answer = turn.text
-            guard !turn.calls.isEmpty else { return answer }
+            write(.said(.assistant(text: said, calls: turn.calls.map { JobCall(id: $0.id, name: $0.name, arguments: $0.arguments) }, rawAnthropic: turn.rawAnthropic)))
+            if let journalFailure { throw journalFailure }
+            guard !turn.calls.isEmpty else { return stop(.finished, answer) }
             if lastWord {
                 messages = Self.repaired(messages)
-                return answer.isEmpty ? "I could not finish that. Tell me what to try differently." : answer
+                let reason: StoppedBy = guardrail.failures >= Self.failureLimit ? .failures : .stepLimit
+                return stop(reason, answer.isEmpty ? "I could not finish that. Tell me what to try differently." : answer)
             }
             var results: [ToolResult] = []
             for call in turn.calls {
@@ -250,6 +332,8 @@ public final class AgentRunner {
                     // The change report of ui_click and ui_menu_choose (#69): new controls appeared.
                     if !result.isError, result.content.contains("Now showing") { onEvent(.revealed) }
                 }
+                write(.result(JobResult(callID: result.callID, name: result.name, content: result.content, isError: result.isError)))
+                if let journalFailure { throw journalFailure }
                 guardrail.record(result)
                 results.append(result)
                 if Task.isCancelled { break }
@@ -258,7 +342,13 @@ public final class AgentRunner {
             messages = Self.repaired(messages)
             if lastWord { break }
         }
-        return answer.isEmpty ? "I could not finish that. Tell me what to try differently." : answer
+        return stop(.stepLimit, answer.isEmpty ? "I could not finish that. Tell me what to try differently." : answer)
+    }
+
+    private func stop(_ reason: StoppedBy, _ answer: String) -> String {
+        stoppedBy = reason
+        write(.stopped(reason))
+        return answer
     }
 
     /// Added to the system prompt when no tools are offered any more.
@@ -272,25 +362,43 @@ public final class AgentRunner {
         guard let arguments = parsed as? [String: Any] else { return failure("The arguments were not valid JSON; send a JSON object.") }
         if let problem = tool.spec.validate(arguments) { return failure("Invalid arguments: \(problem).") }
         if let problem = tool.precheck(arguments) { return failure(problem) }
+        var started = false
         if tool.spec.effect == .action {
+            let title = Self.title(for: tool.spec), detail = tool.summary(arguments)
+            let key = JobJournal.key(tool: call.name, arguments: call.arguments, summary: detail)
+            if let refusal = journal?.refusal(forKey: key) { return failure(refusal) }
             // Outside the tool timeout: the user may take their time to decide.
             guard let approve else { return failure("Actions need the user's approval, which is not available here.") }
-            guard await approve(Self.title(for: tool.spec), tool.summary(arguments)) else {
+            write(.approvalAsked(callID: call.id, title: title, detail: detail))
+            guard journalFailure == nil else { return failure(Self.unrecorded) }
+            let allowed = await approve(title, detail)
+            write(.approvalAnswered(callID: call.id, allow: allowed))
+            guard allowed else {
                 return ToolResult(callID: call.id, name: call.name,
                                   content: "The user declined. Do not retry; ask what they want instead.", isError: false)
             }
+            // Written, and on disk, before the action runs: a crash after this line leaves it unknown, never repeated.
+            write(.actionStarted(callID: call.id, key: key, commit: CommitGate.needsAsking(tool: call.name, detail: detail)))
+            guard journalFailure == nil else { return failure(Self.unrecorded) }
+            started = true
         }
+        let result: ToolResult
         do {
             let output = try await Self.withTimeout(Self.toolTimeout) { try await tool.run(arguments) }
-            var result = ToolResult(callID: call.id, name: call.name, content: Self.truncate(output, to: cap), isError: false)
-            result.image = (tool as? ShowsPicture)?.takePicture()
-            return result
+            var done = ToolResult(callID: call.id, name: call.name, content: Self.truncate(output, to: cap), isError: false)
+            done.image = (tool as? ShowsPicture)?.takePicture()
+            result = done
         } catch is TimeoutError {
-            return failure("The tool took too long and was stopped.")
+            result = failure("The tool took too long and was stopped.")
         } catch {
-            return failure((error as? LocalizedError)?.errorDescription ?? "\(error)")
+            result = failure((error as? LocalizedError)?.errorDescription ?? "\(error)")
         }
+        if started { write(.actionFinished(callID: call.id, ok: !result.isError)) }
+        return result
     }
+
+    /// The job's log could not be written, so the action was not run.
+    static let unrecorded = "Chirkut could not write this job's log, so it did not run the action."
 
     /// The card's headline for an action tool, e.g. "create_note" -> "Create note".
     public static func title(for spec: ToolSpec) -> String {
