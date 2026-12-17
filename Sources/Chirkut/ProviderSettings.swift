@@ -144,6 +144,48 @@ final class ProviderSettings {
     var observeCall: ((_ name: String, _ arguments: String) -> Void)?
     /// Tools not to offer now. Set by the app.
     var hiddenTools: () -> Set<String> = { [] }
+    /// Who plans jobs (slice 7.4): "off", "local" (the model on this Mac) or "cloud-<service>". Off by default:
+    /// a cloud planner is used only after the user picks it here, which is the consent for sending it job goals.
+    static let plannerKey = "jobs.planner"
+
+    var plannerChoice: String {
+        get { UserDefaults.standard.string(forKey: Self.plannerKey) ?? "off" }
+        set { UserDefaults.standard.set(newValue, forKey: Self.plannerKey); onProviderChange?(makeProvider()) }
+    }
+
+    /// Off, this Mac's model when one is installed, and each cloud service with a key.
+    var plannerChoices: [(id: String, name: String)] {
+        [("off", "No plan")]
+            + (installedModels.isEmpty ? [] : [("local", "The model on this Mac")])
+            + CloudService.allCases.filter { state($0).hasKey }.map { ("cloud-\($0.rawValue)", $0.displayName + " (cloud)") }
+    }
+
+    /// The planner for `choice` (the saved one when nil). `localFile`: the model file the brain runs on, when local.
+    func jobPlanner(_ choice: String? = nil, localFile: URL?, localModel: String?) -> JobPlanner? {
+        let choice = choice ?? plannerChoice
+        if choice == "local" {
+            // The brain's own model, or the first installed one, through the same local server.
+            guard let file = localFile ?? installedModels.first.map(store.installedURL),
+                  let model = localModel ?? installedModels.first?.id else { return nil }
+            return JobPlanner(name: "the model on this Mac", isCloud: false) { system, user in
+                let endpoint = try await LlamaServer.shared.endpoint(for: file)
+                return try await OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model)
+                    .turn(messages: [.user(user)], tools: [], system: system) { _ in }.text
+            }
+        }
+        guard choice.hasPrefix("cloud-"), let service = CloudService(rawValue: String(choice.dropFirst(6))),
+              state(service).hasKey, let model = state(service).model else { return nil }
+        let keychain = keychain
+        return JobPlanner(name: service.displayName + " in the cloud", isCloud: true) { system, user in
+            let account = service.rawValue
+            guard let key = try await Task.detached(operation: { try keychain.readChecked(account) }).value else { throw ProviderError.missingKey }
+            let backend: AgentBackend = service == .anthropic
+                ? AnthropicAgentBackend(key: key, model: model)
+                : OpenAIAgentBackend(baseURL: service.baseURL, key: key, model: model)
+            return try await backend.turn(messages: [.user(user)], tools: [], system: system) { _ in }.text
+        }
+    }
+
     static let toolsKey = "assistant.toolsEnabled"
     var toolsEnabled: Bool {
         get { UserDefaults.standard.object(forKey: Self.toolsKey) as? Bool ?? true }
@@ -169,6 +211,7 @@ final class ProviderSettings {
             provider.hidden = hiddenTools
             provider.observeCall = observeCall
             provider.fallback = localFallback()
+            provider.planner = jobPlanner(localFile: nil, localModel: nil)
             return provider
         }
         if let model = installedModels.first(where: { LocalModelProvider.id(for: $0) == id }) {
@@ -190,6 +233,7 @@ final class ProviderSettings {
             provider.approve = approve
             provider.hidden = hiddenTools
             provider.observeCall = observeCall
+            provider.planner = jobPlanner(localFile: file, localModel: model.id)
             return provider
         }
         if let model = foundChoices.first(where: { $0.id == id }) {

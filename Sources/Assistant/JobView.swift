@@ -18,12 +18,12 @@ enum JobView {
 
     static let instructions = "This is a job with several steps. Readings from more than two steps ago are removed from what you see. Before you act on something you read, write each fact you will need later on its own line starting with \"Note:\", for example \"Note: INV-31 is 1,250 rupees\". Your notes, the steps so far and what is still to check are listed after the latest result."
 
-    static func build(_ messages: [AgentMessage], goal: String, checklist: [ChecklistItem], describe: (ToolCall) -> String) -> [AgentMessage] {
+    static func build(_ messages: [AgentMessage], goal: String, checklist: [ChecklistItem], plan: [String] = [], describe: (ToolCall) -> String) -> [AgentMessage] {
         // The job starts at its goal; anything before it (earlier chat) is not part of the job.
         let start = messages.lastIndex { if case .user(let text) = $0 { text == goal } else { false } } ?? messages.startIndex
         let job = Array(messages[start...])
         let turns = job.indices.filter { if case .assistant(_, let calls, _) = job[$0] { !calls.isEmpty } else { false } }
-        guard turns.count > keep else { return job.isEmpty ? messages : withRecap(job, lines: lines(job, upTo: job.endIndex, describe: describe), notes: notes(job), checklist: checklist) }
+        guard turns.count > keep else { return job.isEmpty ? messages : withRecap(job, lines: lines(job, upTo: job.endIndex, describe: describe), notes: notes(job), checklist: checklist, plan: plan) }
         let cut = turns[turns.count - keep]
         var view = [job[0]]
         // The user's latest word inside the job (a nudge) stays, before the steps it led to.
@@ -32,7 +32,7 @@ enum JobView {
             view.append(nudge)
         }
         view += job[cut...]
-        return withRecap(view, lines: lines(job, upTo: job.endIndex, describe: describe), notes: notes(job), checklist: checklist)
+        return withRecap(view, lines: lines(job, upTo: job.endIndex, describe: describe), notes: notes(job), checklist: checklist, plan: plan)
     }
 
     /// One line per step before `end`: what it was and how it went.
@@ -69,8 +69,10 @@ enum JobView {
         return Array(notes.suffix(shownNotes))
     }
 
-    static func recap(lines: [String], notes: [String], checklist: [ChecklistItem]) -> String {
+    static func recap(lines: [String], notes: [String], checklist: [ChecklistItem], plan: [String] = []) -> String {
         var parts: [String] = []
+        // A plan written again after a failed check: the opening still has the old one.
+        if !plan.isEmpty { parts.append("Updated plan:\n" + plan.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")) }
         if !lines.isEmpty {
             let shown = lines.suffix(shownSteps)
             let first = lines.count - shown.count + 1
@@ -86,8 +88,8 @@ enum JobView {
     }
 
     /// The recap goes at the end of the newest result, the last thing the model reads.
-    static func withRecap(_ view: [AgentMessage], lines: [String], notes: [String], checklist: [ChecklistItem]) -> [AgentMessage] {
-        let text = recap(lines: lines, notes: notes, checklist: checklist)
+    static func withRecap(_ view: [AgentMessage], lines: [String], notes: [String], checklist: [ChecklistItem], plan: [String] = []) -> [AgentMessage] {
+        let text = recap(lines: lines, notes: notes, checklist: checklist, plan: plan)
         guard !text.isEmpty, case .results(var results)? = view.last, let last = results.last else { return view }
         var updated = ToolResult(callID: last.callID, name: last.name, content: last.content + "\n\n" + text, isError: last.isError)
         updated.image = last.image
