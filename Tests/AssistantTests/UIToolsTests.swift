@@ -123,8 +123,8 @@ struct UIToolsTests {
         var asked = 0
         let runner = AgentRunner(backend: ScriptedBackend([]), tools: [UIKeysTool(log: AssistantUndoLog())])
         runner.approve = { _, _ in asked += 1; return true }
-        let blocked = await runner.execute(ToolCall(id: "a", name: "ui_press_keys", arguments: #"{"keys":"cmd+q"}"#))
-        let unknown = await runner.execute(ToolCall(id: "b", name: "ui_press_keys", arguments: #"{"keys":"cmd+banana"}"#))
+        let blocked = await runner.execute(ToolCall(id: "a", name: "ui_press_keys", arguments: #"{"keys":"cmd+q","app":"Finder"}"#))
+        let unknown = await runner.execute(ToolCall(id: "b", name: "ui_press_keys", arguments: #"{"keys":"cmd+banana","app":"Finder"}"#))
         #expect(blocked.isError && blocked.content.contains("never presses"))
         #expect(unknown.isError)
         #expect(asked == 0)

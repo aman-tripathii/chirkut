@@ -38,6 +38,16 @@ struct ActDontAskTests {
         }
     }
 
+    @Test("A look after acting goes to the judge; before acting, without a judge, or after a revealing click it is a stop")
+    func checkAfterActing() {
+        #expect(AgentChatProvider.isCheckAfterActing(lastTool: "ui_snapshot", acted: true, canJudge: true))
+        #expect(AgentChatProvider.isCheckAfterActing(lastTool: "look_at_window", acted: true, canJudge: true))
+        #expect(!AgentChatProvider.isCheckAfterActing(lastTool: "ui_snapshot", acted: false, canJudge: true))
+        #expect(!AgentChatProvider.isCheckAfterActing(lastTool: "ui_snapshot", acted: true, canJudge: false))
+        #expect(!AgentChatProvider.isCheckAfterActing(lastTool: "revealed", acted: true, canJudge: true))
+        #expect(!AgentChatProvider.isCheckAfterActing(lastTool: "ui_click", acted: true, canJudge: true))
+    }
+
     @Test("A failed step is named in the reminder to do it again")
     func doItAgain() {
         let said = AgentChatProvider.doItAgain("Press 1234*5= in the front app (failed)")
