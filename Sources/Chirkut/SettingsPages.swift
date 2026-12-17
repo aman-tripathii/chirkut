@@ -448,6 +448,7 @@ struct AssistantPage: View {
                 }
             }
             WebCard(app: app)
+            ToolServersCard(app: app)
             MemoryCard(memory: app.memory)
             ChatsCard(store: app.chatStore)
             // The extension is not in the shared app yet: the section appears once a browser was
@@ -994,5 +995,53 @@ private struct CloudItem: View {
         case .gemini: .logo("gemini")
         case .openRouter: .symbol("arrow.triangle.branch")
         }
+    }
+}
+
+
+/// MCP servers from mcp.json (slice 7.5). A tool is offered only once approved here, and again after any change to
+/// what it says it does: a changed description is how a server could slip new instructions in.
+private struct ToolServersCard: View {
+    let app: AppDelegate
+    @State private var loading = false
+    @State private var version = 0
+
+    var body: some View {
+        let hub = app.toolServers
+        let servers = Set(hub.listed.map(\.server)).union(hub.problems.keys).sorted()
+        SKCard(title: "Tool servers") {
+            SKLine(label: "MCP servers", sub: servers.isEmpty ? "None. Add them to mcp.json." : "\(servers.count) \(servers.count == 1 ? "server" : "servers")",
+                   info: "Programs that give Chirkut extra tools, which you add yourself in mcp.json in Chirkut's Application Support folder. A tool is offered only after you approve it here, and again whenever its description changes. Chirkut asks before every use, and treats what a server returns as data, never instructions.") {
+                Button("Open mcp.json") { openConfig() }.buttonStyle(.skOutline).accessibilityIdentifier("settings-mcp-open")
+                Button(loading ? "Loading…" : "Reload") { reload() }.buttonStyle(.skOutline).disabled(loading)
+                    .accessibilityIdentifier("settings-mcp-reload")
+            }
+            ForEach(servers, id: \.self) { server in
+                let tools = hub.listed.filter { $0.server == server }
+                let waiting = hub.waiting.filter { $0.server == server }
+                SKLine(label: server, sub: hub.problems[server] ?? (waiting.isEmpty ? "\(tools.count) tools approved"
+                    : waiting.map { "\($0.name) (\(hub.pins.state(of: $0) == .changed ? "changed" : "new"))" }.joined(separator: ", "))) {
+                    if !waiting.isEmpty {
+                        Button("Approve \(waiting.count)") { app.approveToolServer(server); version += 1 }.buttonStyle(.skDark)
+                            .accessibilityIdentifier("settings-mcp-approve-\(server)")
+                    }
+                }
+            }
+        }
+        .id(version)
+    }
+
+    private func openConfig() {
+        let file = MCPServerConfig.file
+        if !FileManager.default.fileExists(atPath: file.path) {
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data(#"{"servers": {}}"#.utf8).write(to: file)
+        }
+        NSWorkspace.shared.open(file)
+    }
+
+    private func reload() {
+        loading = true
+        Task { await app.reloadToolServers(); loading = false; version += 1 }
     }
 }
