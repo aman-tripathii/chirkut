@@ -55,6 +55,15 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     public var fallback: ResilientBackend.Fallback?
     /// Turns a raw error into one that says what to do (a closed Ollama).
     public var explainError: ((Error) -> Error)?
+    /// Where jobs are logged (Phase 7). Without it, "job:" is an ordinary request.
+    public var jobs: JobStore?
+    /// The job the next request picks up instead of starting anew (the island's Resume).
+    private var resuming: UUID?
+    /// The job running now, if any.
+    public private(set) var activeJob: UUID?
+
+    /// The next `reply` resumes this job from its log.
+    public func resumeJob(_ id: UUID) { resuming = id }
 
     public init(id: String, displayName: String, isOnDevice: Bool, tools: [AgentTool],
                 status: @escaping () -> ProviderStatus, backend: @escaping () async throws -> AgentBackend) {
@@ -87,7 +96,25 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         AsyncThrowingStream { continuation in
             let task = Task { @MainActor [weak self] in
                 guard let self else { return }
+                var prompt = prompt
                 do {
+                    // A job: typed as "job: …", or one the island asked to resume. Its log is written as it runs.
+                    var journal: JobJournal?
+                    var resumes = false
+                    if let jobs = self.jobs, let id = self.resuming {
+                        self.resuming = nil
+                        let opened = try JobJournal(log: JobLog(url: jobs.url(for: id)))
+                        guard let goal = opened.state.goal else { throw CocoaError(.fileReadCorruptFile) }
+                        journal = opened
+                        resumes = true
+                        prompt = goal.prompt
+                        self.activeJob = id
+                    } else if let jobs = self.jobs, let goal = GoalContract.parse(prompt) {
+                        let id = UUID()
+                        journal = try JobJournal.start(goal, at: jobs.url(for: id))
+                        prompt = goal.prompt
+                        self.activeJob = id
+                    }
                     let backend = ResilientBackend(primary: try await self.makeBackend(), fallback: self.isOnDevice ? nil : self.fallback, isLocal: self.isOnDevice)
                     backend.explain = self.explainError
                     // A local model may restart on a new port: keep the conversation, swap the link.
@@ -101,6 +128,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     }
                     runner.approve = self.approve
                     self.runner = runner
+                    runner.journal = journal
+                    defer { runner.journal = nil; if journal != nil { self.activeJob = nil } }
                     var steps: [String] = []
                     var text = ""
                     func show() {
@@ -198,7 +227,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         }
                         show()
                     }
-                    var answer = try await runner.send(prompt, system: system + about, only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: examples, onEvent: handle)
+                    var answer = resumes
+                        ? try await runner.resume(system: system + about, only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: examples, onEvent: handle)
+                        : try await runner.send(prompt, system: system + about, only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: examples, onEvent: handle)
                     // Handed the work back ("can you show me the window?") or stopped after announcing the next step:
                     // sent back, at most twice a request.
                     // A look and then nothing ("now I see the text area.") stopped mid-task too (Gemma, 2026-12-15).

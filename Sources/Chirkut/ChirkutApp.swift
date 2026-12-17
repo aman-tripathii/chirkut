@@ -257,6 +257,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.assistantApprovals.resolve(promptID, allow: actionID == "allow")
                 return
             }
+            if promptID.hasPrefix(JobCards.prefix) {
+                self?.answerJob(promptID, actionID)
+                return
+            }
             guard let id = UUID(uuidString: promptID),
                   let pending = approvals.pending.first(where: { $0.id == id }),
                   case .decide(let decision) = ApprovalPresenter.resolution(
@@ -589,8 +593,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return allowed
         }
         providers.observeCall = { [weak heyChirkut] name, _ in Task { @MainActor in heyChirkut?.acted(name) } }
-        providers.onProviderChange = { [weak self] provider in self?.chatStore.use(provider) }
-        chatStore.use(providers.makeProvider())
+        providers.onProviderChange = { [weak self] provider in self?.chatStore.use(Self.withJobs(provider)) }
+        chatStore.use(Self.withJobs(providers.makeProvider()))
+        jobCards.onChange = { [weak self] in self?.refreshPrompts() }
+        // The task suite runs its own requests: no job cards over it.
+        if ProcessInfo.processInfo.environment["CHIRKUT_TASK_SUITE"] == nil { jobCards.refresh() }
         notch.characterIsSpeaking = { [spokenReply] in spokenReply.isSpeaking }
         notch.characterVoiceLevel = { [spokenReply, voiceSettings] in voiceSettings.spokenReplies ? spokenReply.voiceLevel : nil }
         chatStore.onVoiceProgress = { [weak self] text in self?.characterThinks(text); self?.speak(text, isComplete: false) }
@@ -744,6 +751,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     let assistantApprovals = AssistantApprovals()
+    let jobCards = JobCards()
+
+    /// Jobs ("job: …" in the chat) are logged for an agent brain; other brains answer as before.
+    static func withJobs(_ provider: any ChatProvider) -> any ChatProvider {
+        (provider as? AgentChatProvider)?.jobs = .standard
+        return provider
+    }
+
+    /// Resume or Discard on an unfinished job's card.
+    private func answerJob(_ promptID: String, _ actionID: String) {
+        guard let job = jobCards.take(promptID) else { return }
+        guard actionID == "resume" else {
+            jobCards.discard(job.id)
+            notch.flash("Job discarded", for: .seconds(3))
+            return
+        }
+        guard let agent = chatStore.provider as? AgentChatProvider, chatStore.status.isReady, !chatStore.isResponding else {
+            // Put the card back: the brain cannot take it now.
+            jobCards.refresh()
+            notch.flash(chatStore.isResponding ? "Chirkut is busy, resume it in a moment" : "Pick a brain that can use tools to resume this job", for: .seconds(4))
+            return
+        }
+        agent.resumeJob(job.id)
+        notch.open(tab: .chat)
+        chatStore.draft = "Continue the job: " + job.goal.headline
+        chatStore.send()
+    }
     let undoLog = AssistantUndoLog()
     private var taskSuite: TaskSuiteRunner?
     private var clickRehearsal: ClickRehearsal?
@@ -876,7 +910,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Every card the island shows: the assistant's approvals, then the coding agents'.
     private func currentPrompts() -> [IslandPrompt] {
-        assistantApprovals.prompts + approvals.pending.map { pending in
+        assistantApprovals.prompts + jobCards.prompts + approvals.pending.map { pending in
             var prompt = ApprovalPresenter.prompt(for: pending, waitLimit: approvals.waitLimit)
             prompt.muted = SessionStore.isMuted(sessions.tracker.sessions[pending.envelope.sessionID])
             return prompt
