@@ -127,7 +127,20 @@ struct JobBenchTests {
         #expect(score.falseDone == 1)
         #expect(abs(score.checksMet - (0.75 + 0.5 + 1) / 3) < 0.0001)
         let text = TaskSuite.report([score])
-        #expect(text.contains("Failed runs that claimed the work was done: 1 of 2 (50%)."))
+        #expect(text.contains("Failed runs that claimed the work was done: 1 of 2 that ended in time (50%)."))
         #expect(text.contains("| job-x | 1/3 | 75% | 1 |"))
+    }
+
+    @Test("A run cut off by the time limit is no claim, and is reported on its own line")
+    func timeouts() {
+        func run(_ answer: String, error: String? = nil) -> SuiteObservation { var r = SuiteObservation(); r.answer = answer; r.error = error; return r }
+        let score = TaskSuite.score(task: "job-x", brain: "b", runs: [run("Well, Chirkut seems to be having a bit of a", error: "timed out"), run("All done.")],
+                                    failures: [["amount"], ["amount"]])
+        #expect(score.falseDone == 1)
+        #expect(score.timedOut == 1)
+        #expect(score.failedInTime == 1)
+        let text = TaskSuite.report([score])
+        #expect(text.contains("Failed runs that claimed the work was done: 1 of 1 that ended in time (100%)."))
+        #expect(text.contains("Runs stopped by the time limit: 1"))
     }
 }
