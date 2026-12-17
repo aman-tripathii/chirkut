@@ -333,7 +333,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
 
     /// The answer hands the work back to the user: what Gemma did in 6 of 8 Suite Desk tasks (2026-12-15),
     /// "Can you give me another snapshot?", "Could you click on the Settings tab for me?".
-    static func asksUserToAct(_ text: String) -> Bool {
+    nonisolated static func asksUserToAct(_ text: String) -> Bool {
         let lower = text.lowercased()
         let asks = ["can you show", "could you show", "show me the", "give me another snapshot", "another snapshot", "which tab",
                     "can you click", "could you click", "click on the", "can you tell me which", "could you tell me which",

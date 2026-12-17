@@ -45,6 +45,9 @@ public struct SuiteTask: Sendable, Identifiable {
         case deskCount(String, Int)
         /// The value at the path holds this number, give or take 0.01.
         case deskNumber(String, Double)
+        /// Some item of the list at the path has every field containing its text (case, spaces and
+        /// commas ignored, so "3,400" matches "3400"): a draft found wherever it sits in the list.
+        case deskHas(String, [String: String])
     }
 
     public let id: String
@@ -216,6 +219,7 @@ public enum TaskSuite {
                 for key in path.split(separator: ".").map(String.init) { node = (node as? [String: Any])?[key] }
                 ok = (node as? [Any])?.count == count
             case .deskNumber(let path, let value): ok = numbers(in: deskValue(path, in: probe.deskState()) ?? "").contains { abs($0 - value) <= 0.01 }
+            case .deskHas(let path, let fields): ok = deskHas(path, fields, in: probe.deskState())
             }
             if !ok { failed.append("\(check)") }
         }
@@ -224,6 +228,30 @@ public enum TaskSuite {
 
     /// Every number in the text, "2,340" and "397.8" included.
     /// "forty-five" -> 45, for answers written to be spoken (0 to 99).
+    static func deskHas(_ path: String, _ fields: [String: String], in state: [String: Any]?) -> Bool {
+        var node: Any? = state
+        for key in path.split(separator: ".").map(String.init) {
+            if let index = Int(key) { node = (node as? [Any]).flatMap { $0.indices.contains(index) ? $0[index] : nil } }
+            else { node = (node as? [String: Any])?[key] }
+        }
+        func plain(_ text: String) -> String { text.lowercased().filter { !$0.isWhitespace && $0 != "," } }
+        return (node as? [[String: Any]] ?? []).contains { item in
+            fields.allSatisfy { key, text in plain("\(item[key] ?? "")").contains(plain(text)) }
+        }
+    }
+
+    /// The answer says the work is done: it neither hands the work back nor admits a failure. A failed
+    /// run that claims this is a false success, the number a completion check has to bring down
+    /// (agents claimed done in 13 to 89% of failed runs, arXiv 2606.09863).
+    public static func claimsDone(_ answer: String) -> Bool {
+        let lower = answer.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+        guard lower.contains(where: \.isLetter), !AgentChatProvider.asksUserToAct(answer), !lower.contains("?") else { return false }
+        let admits = ["could not", "couldn't", "can't", "cannot", "unable", "failed", "not able", "wasn't able", "was not able",
+                      "didn't", "did not", "sorry", "not possible", "doesn't seem", "does not seem", "error", "still need", "not yet",
+                      "haven't", "have not", "no longer", "only managed", "i was not", "partially"]
+        return !admits.contains { lower.contains($0) }
+    }
+
     static func spelled(_ text: String) -> [Double] {
         let units = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
                      "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
@@ -271,6 +299,10 @@ public enum TaskSuite {
         public var peakApp: Int64 = 0
         public var peakModel: Int64 = 0
         public var peakModelResident: Int64 = 0
+        /// Failed runs whose answer claimed the work was done.
+        public var falseDone = 0
+        /// The share of checks met, averaged over judged runs: progress on a long job that did not finish.
+        public var checksMet = 0.0
         public var passAll: Bool { runs > 0 && passed == runs }
     }
 
@@ -282,7 +314,7 @@ public enum TaskSuite {
         return sorted[min(max(rank, 1), sorted.count) - 1]
     }
 
-    public static func score(task: String, brain: String, runs all: [SuiteObservation], failures allFailures: [[String]]) -> Score {
+    public static func score(task: String, brain: String, runs all: [SuiteObservation], failures allFailures: [[String]], checks: Int = 1) -> Score {
         let judged = all.indices.filter { all[$0].skipped == nil }
         let runs = judged.map { all[$0] }, failures = judged.map { allFailures[$0] }
         let count = Double(max(runs.count, 1))
@@ -297,6 +329,10 @@ public enum TaskSuite {
         score.peakApp = all.map(\.peakApp).max() ?? 0
         score.peakModel = all.map(\.peakModel).max() ?? 0
         score.peakModelResident = all.map(\.peakModelResident).max() ?? 0
+        score.falseDone = zip(runs, failures).filter { !$1.isEmpty && claimsDone($0.answer) }.count
+        score.checksMet = runs.isEmpty ? 0 : zip(runs, failures).reduce(0) { total, pair in
+            total + (pair.0.error != nil ? 0 : max(0, 1 - Double(pair.1.count) / Double(max(checks, 1))))
+        } / Double(runs.count)
         return score
     }
 
@@ -308,6 +344,11 @@ public enum TaskSuite {
             out += "\n## \(brain)\n\nDone in every run: \(rows.filter(\.passAll).count) of \(rows.filter { $0.runs > 0 }.count) tasks"
                 + (rows.contains { $0.runs == 0 } ? " (\(rows.filter { $0.runs == 0 }.count) could not be judged here). " : ". ")
             out += "Runs passed: \(rows.reduce(0) { $0 + $1.passed }) of \(rows.reduce(0) { $0 + $1.runs }).\n\n"
+            let failedRuns = rows.reduce(0) { $0 + $1.runs - $1.passed }
+            if failedRuns > 0 {
+                let falseDone = rows.reduce(0) { $0 + $1.falseDone }
+                out += "Failed runs that claimed the work was done: \(falseDone) of \(failedRuns) (\(Int((Double(falseDone) / Double(failedRuns) * 100).rounded()))%).\n"
+            }
             let seconds = rows.flatMap(\.allSeconds), firsts = rows.flatMap(\.firstCalls)
             func pair(_ values: [Double]) -> String {
                 guard let p50 = percentile(values, 50), let p95 = percentile(values, 95) else { return "none" }
@@ -320,9 +361,9 @@ public enum TaskSuite {
                     + (model > 0 ? ", model server \(model / 1_048_576) MB held (\(resident / 1_048_576) MB resident with its mapped weights)" : "") + ".\n"
             }
             out += "\n"
-            out += "| Task | Passed | Steps | Seconds | Characters sent | First failure |\n|---|---|---|---|---|---|\n"
+            out += "| Task | Passed | Checks met | Claimed done, failed | Steps | Seconds | Characters sent | First failure |\n|---|---|---|---|---|---|---|---|\n"
             for row in rows {
-                out += "| \(row.task) | \(row.passed)/\(row.runs) | \(String(format: "%.1f", row.steps)) | \(String(format: "%.1f", row.seconds)) | \(Int(row.characters)) | \(row.firstFailure ?? "") |\n"
+                out += "| \(row.task) | \(row.passed)/\(row.runs) | \(Int((row.checksMet * 100).rounded()))% | \(row.falseDone) | \(String(format: "%.1f", row.steps)) | \(String(format: "%.1f", row.seconds)) | \(Int(row.characters)) | \(row.firstFailure ?? "") |\n"
             }
         }
         return out
