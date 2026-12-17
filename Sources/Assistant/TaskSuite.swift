@@ -79,6 +79,8 @@ public struct SuiteObservation: Sendable {
     /// The model server's footprint (what it holds), and its resident size (with the mapped weights macOS can drop).
     public var peakModel: Int64 = 0
     public var peakModelResident: Int64 = 0
+    /// What the screen check said, when the task ran as a job (CHIRKUT_TASK_AS_JOBS=1).
+    public var verdict: String?
     public init() {}
 }
 

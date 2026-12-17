@@ -11,6 +11,7 @@ import Foundation
 ///   CHIRKUT_TASK_ONLY=time,note            some tasks only
 ///   CHIRKUT_TASK_SET=jobs                  the long-job bench (TaskSuite.jobs) instead of the standing set
 ///   CHIRKUT_TASK_CLOUD=1                   allow cloud brains (they cost money; off by default)
+///   CHIRKUT_TASK_AS_JOBS=1                 run each task as a job ("job: …"), checked on screen at the end
 ///   CHIRKUT_SUITE_DESK=<path to Suite Desk.app>   the stand-in app for the multi-step tasks
 ///                                          (scripts/suite-desk.sh builds it); without it they are skipped
 ///
@@ -103,7 +104,7 @@ final class TaskSuiteRunner {
                     log.append(Self.json(["brain": brain, "task": task.id, "window": windowDump, "desk": desk, "answer": observation.answer, "calls": observation.calls.map { "\($0.name) \($0.arguments)" },
                                           "seconds": observation.seconds, "firstCall": observation.firstCall ?? -1,
                                           "peakAppMB": observation.peakApp / 1_048_576, "peakModelMB": observation.peakModel / 1_048_576, "characters": observation.characters, "failed": failed, "notUndone": notUndone,
-                                          "claimedDone": TaskSuite.claimsDone(observation.answer)]))
+                                          "claimedDone": TaskSuite.claimsDone(observation.answer), "verdict": observation.verdict ?? ""]))
                     await cleanUp(after: task, clipboard: runClipboard)
                     try? log.joined(separator: "\n").write(toFile: reportPath + ".jsonl", atomically: true, encoding: .utf8)
                 }
@@ -168,8 +169,11 @@ final class TaskSuiteRunner {
         // (run_shortcut is an action, so the approver declines it; hiding it also hid list_shortcuts,
         // which the picker offers only with it.)
         let blocked: Set<String> = ["remember", "forget", "write_feedback", "chirkut_setting", "undo_last_action"]
+        let asJob = environment["CHIRKUT_TASK_AS_JOBS"] == "1"
         if let agent = provider as? AgentChatProvider {
             agent.approve = approve
+            // Jobs run in a folder of their own, never among the user's jobs.
+            if asJob { agent.jobs = JobStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("ChirkutSuiteJobs", isDirectory: true)) }
             agent.observeCall = { calls.append(($0, $1)); firstCall = firstCall ?? Date() }
             let hidden = agent.hidden
             agent.hidden = { hidden().union(blocked) }
@@ -183,10 +187,11 @@ final class TaskSuiteRunner {
         let began = Date()
         var last = ""
         let work = Task { @MainActor in
-            for try await chunk in provider.reply(to: task.prompt) { last = chunk }
+            for try await chunk in provider.reply(to: asJob ? "job: " + task.prompt : task.prompt) { last = chunk }
         }
         let timer = Task { @MainActor in
-            try? await Task.sleep(for: Self.runTimeout)
+            // A job may be sent back twice by its screen check: it gets twice as long.
+            try? await Task.sleep(for: asJob ? Self.runTimeout * 2 : Self.runTimeout)
             work.cancel()
         }
         // Memory twice a second while the run goes on: Chirkut, and the local model server.
@@ -214,6 +219,7 @@ final class TaskSuiteRunner {
             .filter { !($0.hasPrefix("› ") || $0.hasPrefix("✓ ") || $0.hasPrefix("✗ ")) }
             .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         observation.calls = calls.map { (name: $0.0, arguments: $0.1) }
+        observation.verdict = (provider as? AgentChatProvider)?.lastVerdict?.rawValue
         observation.characters = (provider as? AgentChatProvider)?.lastSentCharacters ?? (provider as? AppleIntelligenceProvider)?.lastSentCharacters ?? 0
         return observation
     }
