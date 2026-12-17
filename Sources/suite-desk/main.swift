@@ -54,7 +54,7 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
         buildMenu()
         tabs = NSTabView()
         for (title, view) in [("Mail", mailPane()), ("Files", filesPane()), ("Note", notePane()), ("Sign-up", formPane()),
-                              ("Canvas", canvasPane()), ("Amount", amountPane()), ("Settings", settingsPane()), ("Raw", rawPane()), ("Board", boardPane())] {
+                              ("Canvas", canvasPane()), ("Amount", amountPane()), ("Settings", settingsPane()), ("Raw", rawPane()), ("Board", boardPane()), ("Inbox", inboxPane())] {
             let item = NSTabViewItem(identifier: title)
             item.label = title
             item.view = view
@@ -128,6 +128,20 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
         board.widthAnchor.constraint(equalToConstant: 560).isActive = true
         board.heightAnchor.constraint(equalToConstant: 240).isActive = true
         return stack([board])
+    }
+
+    /// Messages to read, for the long jobs (Phase 7): a job reads a fact here and acts on it in another tab.
+    /// Read-only, so the facts are the same in every run. One line each, under 60 characters, because
+    /// the snapshot lists only short shown text (UIWalk.shownText).
+    static let inbox = [
+        "meera@example.com: INV-31, please pay 1,250 rupees",
+        "kabir@example.com: INV-32, design work, 3,400 rupees",
+        "ravi@example.com: Lunch Friday, can we move it to 2 pm?",
+        "office@example.com: our office has moved to Nagpur",
+    ]
+
+    func inboxPane() -> NSView {
+        stack([NSTextField(labelWithString: "Messages")] + Self.inbox.map { NSTextField(labelWithString: $0) })
     }
 
     func rawPane() -> NSView {

@@ -9,6 +9,7 @@ import Foundation
 ///   CHIRKUT_TASK_RUNS=5                    runs per task and brain
 ///   CHIRKUT_TASK_BRAINS=apple-intelligence,local-…   brain ids (Settings' ids); default Apple's
 ///   CHIRKUT_TASK_ONLY=time,note            some tasks only
+///   CHIRKUT_TASK_SET=jobs                  the long-job bench (TaskSuite.jobs) instead of the standing set
 ///   CHIRKUT_TASK_CLOUD=1                   allow cloud brains (they cost money; off by default)
 ///   CHIRKUT_SUITE_DESK=<path to Suite Desk.app>   the stand-in app for the multi-step tasks
 ///                                          (scripts/suite-desk.sh builds it); without it they are skipped
@@ -49,7 +50,9 @@ final class TaskSuiteRunner {
         let allowCloud = environment["CHIRKUT_TASK_CLOUD"] == "1"
         let brains = (environment["CHIRKUT_TASK_BRAINS"] ?? "apple-intelligence").split(separator: ",").map(String.init)
             .filter { allowCloud || !$0.hasPrefix("cloud-") }
-        var tasks = TaskSuite.standard.filter { only?.contains($0.id) ?? true }
+        // jobs: the long-job bench (Phase 7); anything else, the standing set.
+        let set = environment["CHIRKUT_TASK_SET"] == "jobs" ? TaskSuite.jobs : TaskSuite.standard
+        var tasks = set.filter { only?.contains($0.id) ?? true }
         // Never disturb a Calculator the user has open.
         calculatorWasOpen = isRunning(Self.calculator)
         if calculatorWasOpen { tasks.removeAll(where: Self.touchesCalculator) }
@@ -99,11 +102,12 @@ final class TaskSuiteRunner {
                     let desk = Self.needsDesk(task) ? (try? String(contentsOf: deskStateFile, encoding: .utf8)) ?? "" : ""
                     log.append(Self.json(["brain": brain, "task": task.id, "window": windowDump, "desk": desk, "answer": observation.answer, "calls": observation.calls.map { "\($0.name) \($0.arguments)" },
                                           "seconds": observation.seconds, "firstCall": observation.firstCall ?? -1,
-                                          "peakAppMB": observation.peakApp / 1_048_576, "peakModelMB": observation.peakModel / 1_048_576, "characters": observation.characters, "failed": failed, "notUndone": notUndone]))
+                                          "peakAppMB": observation.peakApp / 1_048_576, "peakModelMB": observation.peakModel / 1_048_576, "characters": observation.characters, "failed": failed, "notUndone": notUndone,
+                                          "claimedDone": TaskSuite.claimsDone(observation.answer)]))
                     await cleanUp(after: task, clipboard: runClipboard)
                     try? log.joined(separator: "\n").write(toFile: reportPath + ".jsonl", atomically: true, encoding: .utf8)
                 }
-                scores.append(TaskSuite.score(task: task.id, brain: brain, runs: observations, failures: failures))
+                scores.append(TaskSuite.score(task: task.id, brain: brain, runs: observations, failures: failures, checks: task.checks.count))
                 try? TaskSuite.report(scores).write(toFile: reportPath, atomically: true, encoding: .utf8)
             }
         }
