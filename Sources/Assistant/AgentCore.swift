@@ -174,6 +174,16 @@ public final class AgentRunner {
     public var journal: JobJournal?
     /// Why the last run ended.
     public private(set) var stoppedBy: StoppedBy?
+    /// A stronger model for a single stuck step of a job (slice 7.4): after `stuckAfter` failed or declined calls in
+    /// a row, the next turn goes to it, at most `escalationLimit` times a job. It sees the same short view the local
+    /// model does, screen readings included, so it is set only when the user switched it on.
+    public var escalation: (name: String, make: () async throws -> AgentBackend)?
+    public static let escalationLimit = 3
+    static let stuckAfter = 2
+    /// Turns the stronger model took in the last run, and the characters sent to it (about four to a token).
+    public private(set) var escalations = 0
+    public private(set) var escalatedCharacters = 0
+
     /// Each call in plain words, taken once when it runs: its refs are valid then and stale afterwards.
     private var described: [String: String] = [:]
     /// The first failed journal write: the run stops at the next step boundary.
@@ -250,7 +260,7 @@ public final class AgentRunner {
                     result = ToolResult(callID: call.id, name: call.name, content: Self.interrupted, isError: true)
                 } else {
                     onEvent(.toolStarted(name: call.name, arguments: call.arguments))
-                    if journal != nil, described[call.id] == nil { described[call.id] = describe(call) }
+                    if described[call.id] == nil { described[call.id] = describe(call) }
                     result = await execute(call, cap: cap)
                     onEvent(.toolFinished(name: call.name, ok: !result.isError))
                 }
@@ -292,6 +302,8 @@ public final class AgentRunner {
         let specs = only.map { names in names.compactMap { name in self.specs.first { $0.name == name } } } ?? self.specs
         stoppedBy = nil
         stepSizes = []
+        escalations = 0
+        escalatedCharacters = 0
         let steps = journal == nil ? Self.maxSteps : Self.jobSteps
         var answer = ""
         sentCharacters = 0
@@ -325,8 +337,23 @@ public final class AgentRunner {
             sentCharacters += size
             stepSizes.append(size)
             let jobSystem = journal == nil ? system : system + "\n\n" + JobView.instructions
-            let turn = try await backend.turn(messages: sent, tools: offered,
-                                              system: lastWord ? jobSystem + "\n\n" + Self.finalWord : jobSystem) { onEvent(.text($0)) }
+            let turnSystem = lastWord ? jobSystem + "\n\n" + Self.finalWord : jobSystem
+            var turn: AgentTurn?
+            // Stuck: one step from the stronger model, then the local one carries on. A cloud error is no reason to
+            // stop the job; the local model takes the turn as it would have.
+            if journal != nil, !lastWord, let escalation, escalations < Self.escalationLimit, guardrail.failures >= Self.stuckAfter {
+                onEvent(.notice("Asking \(escalation.name) for this step"))
+                if let stronger = try? await escalation.make() {
+                    (stronger as? ToolChoosing)?.mustCall = true
+                    turn = try? await stronger.turn(messages: sent, tools: offered, system: turnSystem) { onEvent(.text($0)) }
+                    escalations += 1
+                    escalatedCharacters += size + (turn.map { $0.text.count + $0.calls.reduce(0) { $0 + $1.arguments.count } } ?? 0)
+                }
+            }
+            if turn == nil {
+                turn = try await backend.turn(messages: sent, tools: offered, system: turnSystem) { onEvent(.text($0)) }
+            }
+            guard let turn else { throw CancellationError() }
             // Claude's own blocks go back untouched; other models' text loses a "Chirkut:" label, so
             // the next turn has none to copy.
             let said = turn.rawAnthropic == nil ? SpeakerLabel.removed(turn.text) : turn.text
@@ -349,7 +376,7 @@ public final class AgentRunner {
                     result = ToolResult(callID: call.id, name: call.name, content: refusal, isError: true)
                 } else {
                     onEvent(.toolStarted(name: call.name, arguments: call.arguments))
-                    if journal != nil, described[call.id] == nil { described[call.id] = describe(call) }
+                    if described[call.id] == nil, journal != nil { described[call.id] = describe(call) }
                     result = await execute(call, cap: cap)
                     onEvent(.toolFinished(name: call.name, ok: !result.isError))
                     // The change report of ui_click and ui_menu_choose (#69): new controls appeared.
@@ -499,6 +526,25 @@ public final class AgentRunner {
     }
 
     struct TimeoutError: Error {}
+
+    /// A model turn, cancelled after `limit` (the same shape as `withTimeout`).
+    static func withTimeoutTurn(_ limit: Duration, _ work: @escaping @MainActor () async throws -> AgentTurn) async throws -> AgentTurn {
+        let fired = Flag()
+        let task = Task { @MainActor in try await work() }
+        let timer = Task { @MainActor in
+            try? await Task.sleep(for: limit)
+            guard !Task.isCancelled else { return }
+            fired.raised = true
+            task.cancel()
+        }
+        defer { timer.cancel() }
+        do {
+            return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+        } catch {
+            if fired.raised { throw TimeoutError() }
+            throw error
+        }
+    }
 
     final class Flag { var raised = false }
 

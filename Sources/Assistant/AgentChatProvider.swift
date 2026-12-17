@@ -69,6 +69,10 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     /// Plans a new job before its first step, and again after a failed screen check (slice 7.4). Nil: no plan.
     /// A cloud planner is set only when the user switched it on (Settings, Assistant).
     public var planner: JobPlanner?
+    /// A stronger model for one stuck step of a job (AgentRunner.escalation). Set only when the user switched it on.
+    public var escalation: (name: String, make: () async throws -> AgentBackend)?
+    /// The last job's escalated turns and the characters sent for them, for the task suite.
+    public var lastEscalations: (turns: Int, characters: Int) { (runner?.escalations ?? 0, runner?.escalatedCharacters ?? 0) }
 
     /// Rounds of "these are not true yet" a job is sent back with before it is reported unfinished.
     static let verifyRounds = 2
@@ -140,6 +144,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     runner.approve = self.approve
                     self.runner = runner
                     runner.journal = journal
+                    runner.escalation = journal == nil ? nil : self.escalation
                     defer { runner.journal = nil; if journal != nil { self.activeJob = nil } }
                     var steps: [String] = []
                     var text = ""
@@ -429,6 +434,37 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     public var canJudge: Bool { mind != nil }
 
     static let finishTheRest = "(Not said by the user: not every part of the request is done yet. Read the request again, do the steps still missing with the tools, then say in one sentence what you did.)"
+
+    /// One small request with one tool, which the model must call: a model that cannot make a working tool call
+    /// should not become the brain that acts (slice 7.4; OpenClaw checks the same on a model switch). Nil when it
+    /// passed, else what went wrong in a few words.
+    public func checkToolCalls(timeout: Duration = .seconds(90)) async -> String? {
+        let clock = ToolSpec(name: "current_time", description: "Returns the current date and time.")
+        do {
+            let backend = try await makeBackend()
+            (backend as? ToolChoosing)?.mustCall = true
+            let turn = try await AgentRunner.withTimeoutTurn(timeout) {
+                try await backend.turn(messages: [.user("What time is it? Use your tool.")], tools: [clock],
+                                       system: "You are an assistant that answers by calling tools.") { _ in }
+            }
+            return Self.toolCallProblem(turn)
+        } catch is AgentRunner.TimeoutError {
+            return "no answer within \(timeout.components.seconds) seconds"
+        } catch {
+            return (error as? LocalizedError)?.errorDescription ?? "\(error)"
+        }
+    }
+
+    /// What is wrong with a test turn that should call current_time, or nil.
+    nonisolated static func toolCallProblem(_ turn: AgentTurn) -> String? {
+        guard let call = turn.calls.first else { return "it answered in words instead of calling the tool" }
+        guard call.name == "current_time" else { return "it called a tool that does not exist (\(call.name))" }
+        let text = call.arguments.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.isEmpty || (try? JSONSerialization.jsonObject(with: Data(text.utf8))) is [String: Any] else {
+            return "its tool call was not valid JSON"
+        }
+        return nil
+    }
 
     /// The text of an app's front window now, through the reading tool only: checking never acts.
     func screen(of app: String?) async -> String? {

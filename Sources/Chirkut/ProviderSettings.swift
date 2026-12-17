@@ -186,6 +186,38 @@ final class ProviderSettings {
         }
     }
 
+    /// Who takes a job's stuck step (slice 7.4): "off" or "cloud-<service>". Off by default. Unlike the planner,
+    /// the stronger model sees the job's short view, screen readings included: picking one is the consent for that.
+    static let escalationKey = "jobs.escalation"
+
+    var escalationChoice: String {
+        get { UserDefaults.standard.string(forKey: Self.escalationKey) ?? "off" }
+        set { UserDefaults.standard.set(newValue, forKey: Self.escalationKey); onProviderChange?(makeProvider()) }
+    }
+
+    var escalationChoices: [(id: String, name: String)] {
+        [("off", "Nobody")] + CloudService.allCases.filter { state($0).hasKey }.map { ("cloud-\($0.rawValue)", $0.displayName + " (cloud)") }
+    }
+
+    func jobEscalation(_ choice: String? = nil) -> (name: String, make: () async throws -> AgentBackend)? {
+        let choice = choice ?? escalationChoice
+        guard choice.hasPrefix("cloud-"), let service = CloudService(rawValue: String(choice.dropFirst(6))),
+              state(service).hasKey, let model = state(service).model else { return nil }
+        let keychain = keychain
+        return (service.displayName + " in the cloud", {
+            let account = service.rawValue
+            guard let key = try await Task.detached(operation: { try keychain.readChecked(account) }).value else { throw ProviderError.missingKey }
+            return service == .anthropic
+                ? AnthropicAgentBackend(key: key, model: model)
+                : OpenAIAgentBackend(baseURL: service.baseURL, key: key, model: model)
+        })
+    }
+
+    /// What the tool-call check said about the last pick, shown under the brain in Settings.
+    private(set) var selectionNote: String?
+    /// A pick that failed the check, which the user may still choose ("Use anyway").
+    private(set) var failedPick: String?
+
     static let toolsKey = "assistant.toolsEnabled"
     var toolsEnabled: Bool {
         get { UserDefaults.standard.object(forKey: Self.toolsKey) as? Bool ?? true }
@@ -234,6 +266,7 @@ final class ProviderSettings {
             provider.hidden = hiddenTools
             provider.observeCall = observeCall
             provider.planner = jobPlanner(localFile: file, localModel: model.id)
+            provider.escalation = jobEscalation()
             return provider
         }
         if let model = foundChoices.first(where: { $0.id == id }) {
@@ -245,6 +278,7 @@ final class ProviderSettings {
                 return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: endpoint.model)
             }
             provider.explainError = { FoundModelProvider.explain($0, model) }
+            provider.escalation = jobEscalation()
             provider.approve = approve
             provider.hidden = hiddenTools
             provider.observeCall = observeCall
@@ -279,7 +313,39 @@ final class ProviderSettings {
         return nil
     }
 
-    func select(_ id: String) {
+    /// Switches the brain. A brain that will act (tools on) must first make one working tool call (slice 7.4): if it
+    /// cannot, the previous brain comes back and Settings says why, with "Use anyway". `checked: false` skips the test.
+    func select(_ id: String, checked: Bool = true) {
+        guard id != selectedID else { return }
+        let previous = selectedID
+        switchTo(id)
+        selectionNote = nil
+        failedPick = nil
+        guard checked, toolsEnabled, let agent = makeProvider(id) as? AgentChatProvider else { return }
+        let name = choices.first { $0.id == id }?.name ?? id
+        selectionNote = "Checking that \(name) can use tools…"
+        Task { @MainActor [weak self] in
+            let problem = await agent.checkToolCalls()
+            guard let self, self.selectedID == id else { return }
+            if let problem {
+                self.switchTo(previous)
+                self.failedPick = id
+                self.selectionNote = "\(name) did not make a working tool call in a test (\(problem)), so Chirkut kept its previous brain."
+            } else {
+                self.selectionNote = "✓ \(name) made a working tool call."
+            }
+        }
+    }
+
+    /// Takes the pick that failed the check anyway.
+    func useFailedPick() {
+        guard let id = failedPick else { return }
+        failedPick = nil
+        select(id, checked: false)
+        selectionNote = "Using it anyway: it may answer, but acting in apps may fail."
+    }
+
+    private func switchTo(_ id: String) {
         guard id != selectedID else { return }
         // Leaving a downloaded model: give its memory back now, not after the idle timeout.
         if selectedID.hasPrefix("local-") || selectedID.hasPrefix("found-file:") { LlamaServer.shared.stop() }
