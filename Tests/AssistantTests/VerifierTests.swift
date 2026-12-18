@@ -127,7 +127,7 @@ struct VerifierTests {
         #expect(text.hasSuffix(#"I could not finish this. Still not true on screen: Suite Desk shows "4,650"."#))
         #expect(backend.seen.count == 3, "the job was sent back twice")
         guard case .user(let sentBack)? = backend.seen[1].last else { Issue.record("no send-back"); return }
-        #expect(sentBack.hasPrefix("(Not said by the user: Chirkut's own check of the screen could not see these as true yet:\n- Suite Desk shows \"4,650\""))
+        #expect(sentBack.hasPrefix("(Not said by the user: Chirkut's own check of the screen found these not done yet:\n- Suite Desk shows \"4,650\""))
         let files = try FileManager.default.contentsOfDirectory(at: jobs.folder, includingPropertiesForKeys: nil)
         let state = JobState(events: try JobLog(url: files[0]).load())
         #expect(state.checklist.map(\.passes) == [false])
@@ -163,6 +163,25 @@ struct VerifierTests {
         #expect(provider.lastVerdict == .done)
         #expect(backend.seen.count == 2)
         #expect(text.hasSuffix("✓ Checked on screen: 1 of 1 true."))
+    }
+
+    @Test("Announcing the next step and stopping is unfinished, not handed back: it is sent on; a question still hands back")
+    func announced() async throws {
+        let screen = ScreenTool("Suite Desk\nAmount: 0")
+        let backend = ScriptedBackend([AgentTurn(text: "I have the total, 4,650. I will now switch to the Amount tab to save that total.", calls: [], rawAnthropic: nil, stopReason: "end_turn"),
+                                       AgentTurn(text: "Saved 4,650.", calls: [], rawAnthropic: nil, stopReason: "end_turn")])
+        let (provider, _) = provider(backend, screen: screen)
+        var answers = [false, true]
+        provider.screenJudge = { _, _ in answers.removeFirst() }
+        _ = try await run(provider, "job: Add up the two invoices and save the total in the Amount tab.")
+        #expect(backend.seen.count == 2, "the announcement was sent back to be carried out")
+        #expect(provider.lastVerdict == .done)
+        let asking = ScriptedBackend([AgentTurn(text: "Could you click on the Amount tab for me?", calls: [], rawAnthropic: nil, stopReason: "end_turn")])
+        let (handed, _) = self.provider(asking, screen: screen)
+        handed.screenJudge = { _, _ in false }
+        _ = try await run(handed, "job: Add up the two invoices and save the total in the Amount tab.")
+        #expect(asking.seen.count == 1 && handed.lastVerdict == .blocked)
+        #expect(AgentChatProvider.asksUserAQuestion("I will now click Save.") == false)
     }
 
     @Test("When the screen agrees, the job is confirmed and its checklist ticked")
@@ -205,7 +224,8 @@ struct VerifierTests {
         #expect(text.hasPrefix("(Not said by the user:"))
         #expect(text.contains("- Suite Desk shows \"4650\""))
         #expect(!text.contains("the note is saved") && !text.contains("the card is in Done"))
-        #expect(text.contains("ui_snapshot") && text.contains("do not do it again"))
+        #expect(text.contains("ui_snapshot") && text.contains("use the tools to do what is still missing"))
+        #expect(!text.contains("already"), "no way out: with one, Gemma looked once and stopped, finished or not")
         #expect(text.hasSuffix(")"))
     }
 }
