@@ -25,6 +25,16 @@ public struct CheckOutcome: Equatable, Sendable {
     public let check: String
     /// True or false; nil when it could not be decided.
     public let passes: Bool?
+    /// Undecided because the judge said no to a bare request, where its no carries no information. Such a job is
+    /// still sent back to look again: the round after a no finished jobs Gemma had stopped early (below).
+    public var doubted = false
+
+    public init(check: String, passes: Bool?, doubted: Bool = false) {
+        self.check = check; self.passes = passes; self.doubted = doubted
+    }
+
+    /// Worth another round: false, or doubted.
+    var open: Bool { passes == false || doubted }
 }
 
 /// A check that names what must (or must not) be shown, decided without a model:
@@ -73,6 +83,9 @@ final class Verifier {
     /// ones included, and kept doing so when asked the other way round or asked to quote its evidence first.
     /// On plain statements about the same screens it was right on six of eight, with no false yes (2026-12-18).
     /// A yes still counts: it never gave one to an unfinished request.
+    /// The no still sends the job back (`doubted`): without that round, runs that had stopped after one to six
+    /// steps were never sent on, and the first six bench tasks passed 4 of 18 runs instead of 8 of 18 (iMac,
+    /// 2026-12-18). Only the final word changes: "please check", not "could not finish".
     func verify(_ checks: [String], apps: [String], requestOnly: Bool = false) async -> [CheckOutcome] {
         var screens: [String: String] = [:]
         func screen(_ app: String?) async -> String? {
@@ -95,12 +108,18 @@ final class Verifier {
             guard let judge, !parts.isEmpty else { outcomes.append(CheckOutcome(check: check, passes: nil)); continue }
             let seen = String(parts.joined(separator: "\n\n").prefix(Self.screenLimit))
             let said = await judge(check, seen)
-            outcomes.append(CheckOutcome(check: check, passes: requestOnly && said == false ? nil : said))
+            let doubted = requestOnly && said == false
+            outcomes.append(CheckOutcome(check: check, passes: doubted ? nil : said, doubted: doubted))
         }
         return outcomes
     }
 
     /// The verdict, given the outcomes and how the run ended.
+    /// Whether the job goes back for another round: a check is false, or one is doubted and nothing was handed back.
+    static func sendsBack(_ verdict: Verdict, _ outcomes: [CheckOutcome]) -> Bool {
+        verdict == .continue || (verdict == .needsUser && outcomes.contains(where: \.doubted))
+    }
+
     static func verdict(_ outcomes: [CheckOutcome], handedBack: Bool) -> Verdict {
         if handedBack { return .blocked }
         if outcomes.contains(where: { $0.passes == false }) { return .continue }
@@ -113,7 +132,7 @@ final class Verifier {
     /// there, Chirkut is a little confused by your prompt!", job-inbox-total, iMac 2026-12-18). The check can be
     /// wrong too (that job's amount was saved), so a done step is confirmed from a fresh snapshot, not redone.
     static func sendBack(_ outcomes: [CheckOutcome]) -> String {
-        let open = outcomes.filter { $0.passes == false }.map { "- " + $0.check }.joined(separator: "\n")
+        let open = outcomes.filter(\.open).map { "- " + $0.check }.joined(separator: "\n")
         return "(Not said by the user: Chirkut's own check of the screen could not see these as true yet:\n\(open)\n"
             + "Take a fresh ui_snapshot of the app. Do with the tools whatever is still missing. If the app already shows "
             + "it done, do not do it again: name the text on screen that shows it. Then say in one sentence what you did. "

@@ -43,10 +43,15 @@ struct VerifierTests {
         let verifier = Verifier(observe: { _ in "Amount = 4650" }, judge: { check, _ in check.hasPrefix("yes") })
         let request = await verifier.verify(["no: add up the invoices and save the total"], apps: ["Suite Desk"], requestOnly: true)
         #expect(request.map(\.passes) == [nil])
+        #expect(request.map(\.doubted) == [true], "a no on a request still sends the job back to look again")
         #expect(await verifier.verify(["yes: save the total"], apps: ["Suite Desk"], requestOnly: true).map(\.passes) == [true])
         #expect(await verifier.verify([#"Suite Desk shows "9999""#], apps: ["Suite Desk"], requestOnly: true).map(\.passes) == [false])
         // A stated check keeps the judge's no.
         #expect(await verifier.verify(["no: the Amount field holds 4650"], apps: ["Suite Desk"]).map(\.passes) == [false])
+        // Undecided for want of a judge or a screen is not doubted: another round cannot change it.
+        #expect(await Verifier(observe: { _ in "x" }, judge: nil).verify(["save it"], apps: [], requestOnly: true).map(\.doubted) == [false])
+        #expect(Verifier.sendsBack(.needsUser, request) && !Verifier.sendsBack(.needsUser, [CheckOutcome(check: "c", passes: nil)]))
+        #expect(Verifier.sendBack(request).contains("- no: add up the invoices and save the total"))
     }
 
     @Test("Without a judge, or with nothing readable, a check stays undecided")
@@ -128,19 +133,36 @@ struct VerifierTests {
         #expect(state.checklist.map(\.passes) == [false])
     }
 
-    @Test("A bare request the judge says no to is not sent back: the user is asked to check (iMac, 2026-12-18)")
+    @Test("A bare request the judge says no to goes back for the rounds, then the user is asked to check, never told it failed (iMac, 2026-12-18)")
     func bareRequest() async throws {
         let screen = ScreenTool("Suite Desk\nAmount: 4650")
         let backend = ScriptedBackend([AgentTurn(text: "Saved 4,650.", calls: [], rawAnthropic: nil, stopReason: "end_turn"),
-                                       AgentTurn(text: "Saved it again.", calls: [], rawAnthropic: nil, stopReason: "end_turn")])
+                                       AgentTurn(text: "The Amount field shows 4650.", calls: [], rawAnthropic: nil, stopReason: "end_turn"),
+                                       AgentTurn(text: "It shows 4650.", calls: [], rawAnthropic: nil, stopReason: "end_turn")])
         let (provider, _) = provider(backend, screen: screen)
         provider.screenJudge = { _, _ in false }
         let request = "Add up the two invoices in Suite Desk's Inbox and save the total in the Amount tab."
         let text = try await run(provider, "job: " + request)
         #expect(provider.lastVerdict == .needsUser)
-        #expect(backend.seen.count == 1, "a done job was sent back on the judge's word")
-        #expect(text.hasSuffix("I could not confirm this is done. Please check: \(request)"))
+        #expect(backend.seen.count == 1 + AgentChatProvider.verifyRounds, "a doubted job gets the same rounds as a false one")
+        let sentBack = backend.seen.dropFirst().compactMap { messages in messages.last { if case .user = $0 { true } else { false } } }
+        #expect(sentBack.allSatisfy { if case .user(let words) = $0 { words.contains("- " + request) } else { false } })
+        #expect(text.hasSuffix("I could not confirm this is done. Please check: \(request.dropLast())."))
         #expect(!text.hasSuffix(".."))
+    }
+
+    @Test("A bare request finished in the round after a doubted no is confirmed by the judge's yes")
+    func bareRequestFinished() async throws {
+        let screen = ScreenTool("Suite Desk\nAmount: 4650")
+        let backend = ScriptedBackend([AgentTurn(text: "I need the Inbox first.", calls: [], rawAnthropic: nil, stopReason: "end_turn"),
+                                       AgentTurn(text: "Saved 4,650.", calls: [], rawAnthropic: nil, stopReason: "end_turn")])
+        let (provider, _) = provider(backend, screen: screen)
+        var answers = [false, true]
+        provider.screenJudge = { _, _ in answers.removeFirst() }
+        let text = try await run(provider, "job: Add up the two invoices and save the total in the Amount tab.")
+        #expect(provider.lastVerdict == .done)
+        #expect(backend.seen.count == 2)
+        #expect(text.hasSuffix("✓ Checked on screen: 1 of 1 true."))
     }
 
     @Test("When the screen agrees, the job is confirmed and its checklist ticked")
