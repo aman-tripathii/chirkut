@@ -80,9 +80,13 @@ struct ScheduleTextTests {
         let text = try await reply(provider, "job: Add up the invoices in Suite Desk\nevery: weekday at 9:30")
         #expect(text.hasPrefix("Scheduled \u{201C}Add up the invoices in Suite Desk\u{201D}: Every weekday at 9:30. Next run: "))
         #expect(text.contains("will not send, delete, pay or submit"))
+        #expect(text.contains("It has no \u{201C}done when:\u{201D} line"), "a schedule nobody can confirm says so")
+        let checked = try await reply(provider, "job: Save the invoice total\nevery: day at 9\ndone when: Suite Desk shows \"4,650\"")
+        #expect(checked.hasPrefix("Scheduled") && !checked.contains("done when:"))
         #expect(backend.seen.isEmpty, "a scheduled job does not run when it is written")
         let saved = try store.load()
-        #expect(saved.count == 1 && saved[0].goal == "job: Add up the invoices in Suite Desk" && told == 1)
+        #expect(saved.count == 2 && saved[0].goal == "job: Add up the invoices in Suite Desk" && told == 2)
+        #expect(saved[1].goal == "job: Save the invoice total\ndone when: Suite Desk shows \"4,650\"", "the check stays in the goal each run gets")
     }
 
     @Test("A scheduled run cannot schedule; a bad schedule is explained; a plain job still runs")
