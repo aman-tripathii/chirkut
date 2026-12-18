@@ -465,7 +465,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         UserDefaults.standard.register(defaults: [WebTools.searchKey: true, WebTools.wikipediaKey: true])
-        providers.tools = webTools() + ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog) + JobTools.all() + [JobMemoryTool(memory: jobMemory)]
+        providers.tools = webTools() + ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog) + JobTools.all() + [JobMemoryTool(memory: jobMemory), PastJobsTool(index: .standard)]
             + UITools.all(log: undoLog, vision: true) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
             + [OwnStatusTool(status: { [weak self] in self?.ownStatus() ?? "" }), OwnSettingTool(set: { [weak self] name, value in try self?.setOwn(name, to: value) ?? "" }),
                MusicTool(control: { [weak self] order, player, song in self?.controlMusic(order, player: player, song: song) ?? "" }), BatteryTool(), FeedbackTool(notes: feedback)] + MemoryTools.all(memory)
@@ -614,6 +614,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["CHIRKUT_TASK_SUITE"] == nil {
             jobCards.refresh()
             startScheduler()
+            // Jobs that ended before the index existed, or while it could not be written (slice 7.7).
+            Task.detached(priority: .background) {
+                do { try RunIndex.standard.catchUp(.standard) } catch { NSLog("Chirkut: could not index past jobs: \(error)") }
+            }
         }
         notch.characterIsSpeaking = { [spokenReply] in spokenReply.isSpeaking }
         notch.characterVoiceLevel = { [spokenReply, voiceSettings] in voiceSettings.spokenReplies ? spokenReply.voiceLevel : nil }
@@ -815,6 +819,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agent.scheduleOrigin = .scheduledRun
             agent.skills = self.scheduleList.book
             agent.jobMemory = self.jobMemory
+            agent.pastJobs = .standard
             agent.approve = UnattendedApproval.approver(refused: { [weak self] _, detail in
                 refused.append(detail)
                 self?.heyChirkut.log("scheduled job refused: \(detail)")
@@ -866,6 +871,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Steps from confirmed jobs wait for approval; approved ones go with jobs like theirs (slice 7.7).
             agent.skills = scheduleList.book
             agent.jobMemory = jobMemory
+            agent.pastJobs = .standard
             agent.onSkillStaged = { [weak self] _ in self?.notch.flash("Chirkut kept the steps of that job. Approve them in Settings, Jobs.", for: .seconds(5)) }
         }
         return provider
