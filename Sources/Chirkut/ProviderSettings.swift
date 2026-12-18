@@ -12,6 +12,9 @@ final class ProviderSettings {
         var hasKey = false
         var keyDraft = ""
         var model: String?
+        /// The model was typed by hand, so a refresh keeps it even when the provider's list lacks it.
+        var typed = false
+        var modelDraft = ""
         var models: [String] = []
         var loading = false
         var message: String?
@@ -20,6 +23,7 @@ final class ProviderSettings {
     static let appleID = "apple-intelligence"
     private static let selectedKey = "assistant.provider"
     private static func modelKey(_ service: CloudService) -> String { "assistant.model.\(service.rawValue)" }
+    private static func typedKey(_ service: CloudService) -> String { "assistant.model.\(service.rawValue).typed" }
 
     private(set) var services: [CloudService: ServiceState] = [:]
     private(set) var selectedID: String
@@ -34,7 +38,8 @@ final class ProviderSettings {
         for service in CloudService.allCases {
             services[service] = ServiceState(
                 hasKey: keychain.contains(service.rawValue),
-                model: UserDefaults.standard.string(forKey: Self.modelKey(service)) ?? service.defaultModel
+                model: UserDefaults.standard.string(forKey: Self.modelKey(service)) ?? service.defaultModel,
+                typed: UserDefaults.standard.bool(forKey: Self.typedKey(service))
             )
         }
         if let service = cloudService(for: selectedID), services[service]?.hasKey != true {
@@ -391,10 +396,10 @@ final class ProviderSettings {
                 let models = try await CloudChatProvider.availableModels(for: service, keychain: keychain)
                 services[service]?.models = models
                 services[service]?.message = models.isEmpty ? "No models returned for this key." : nil
-                if state(service).model == nil || !(models.contains(state(service).model ?? "")) {
-                    if let first = service.defaultModel.flatMap({ models.contains($0) ? $0 : nil }) ?? models.first {
-                        setModel(first, for: service)
-                    }
+                let current = state(service)
+                if let keep = TypedModel.afterRefresh(current: current.model, typed: current.typed, listed: models, fallback: service.defaultModel),
+                   keep != current.model {
+                    setModel(keep, for: service)
                 }
             } catch {
                 services[service]?.message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
@@ -403,9 +408,27 @@ final class ProviderSettings {
         }
     }
 
-    func setModel(_ model: String, for service: CloudService) {
+    func setModelDraft(_ text: String, for service: CloudService) {
+        services[service, default: ServiceState()].modelDraft = text
+    }
+
+    /// Uses the typed model id. Not checked against the list: the provider answers with an error
+    /// on the first message if it does not know the id.
+    func useTypedModel(_ service: CloudService) {
+        guard let id = TypedModel.normalize(state(service).modelDraft) else {
+            services[service]?.message = "A model id has no spaces, for example accounts/fireworks/models/name."
+            return
+        }
+        services[service]?.modelDraft = ""
+        setModel(id, for: service, typed: true)
+        services[service]?.message = "Using \(id). If the provider does not know it, the first reply says so."
+    }
+
+    func setModel(_ model: String, for service: CloudService, typed: Bool = false) {
         services[service]?.model = model
+        services[service]?.typed = typed
         UserDefaults.standard.set(model, forKey: Self.modelKey(service))
+        UserDefaults.standard.set(typed, forKey: Self.typedKey(service))
         if selectedID == "cloud-\(service.rawValue)" { onProviderChange?(makeProvider()) }
     }
 

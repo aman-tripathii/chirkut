@@ -965,12 +965,24 @@ private struct CloudItem: View {
         VStack(alignment: .leading, spacing: 0) {
             SKItem(tile: tile, name: service.displayName,
                    description: state.message ?? (state.hasKey ? "Key saved in your Keychain." : "Paste your API key to use it."),
-                   meta: state.hasKey ? state.model : nil) {
-                if state.hasKey {
+                   meta: state.hasKey ? state.model.map { state.typed ? $0 + "  •  typed by you" : $0 } : nil) {
+                if state.hasKey && typing {
+                    TextField("Model id", text: Binding(get: { state.modelDraft }, set: { settings.setModelDraft($0, for: service) }))
+                        .textFieldStyle(.roundedBorder).frame(width: 220)
+                        .onSubmit { use() }
+                        .help("Any model id the provider accepts, spelled as in its docs.")
+                        .accessibilityIdentifier("settings-model-id-\(service.rawValue)")
+                    Button("Use") { use() }.buttonStyle(.skDark)
+                        .disabled(state.modelDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .accessibilityIdentifier("settings-use-model-\(service.rawValue)")
+                    Button("Cancel") { typing = false }.buttonStyle(.skOutline)
+                } else if state.hasKey {
                     SKPopup(selection: Binding(get: { state.model ?? "" }, set: { settings.setModel($0, for: service) }),
-                            options: (state.models.isEmpty ? [state.model].compactMap { $0 } : state.models).map { ($0, $0) })
+                            options: TypedModel.options(listed: state.models, current: state.model).map { ($0, $0) })
                         .accessibilityIdentifier("settings-model-\(service.rawValue)")
                     SKMore {
+                        Button("Type a model id…") { typing = true }
+                            .accessibilityIdentifier("settings-type-model-\(service.rawValue)")
                         Button(state.loading ? "Loading…" : "Refresh models") { settings.loadModels(service) }.disabled(state.loading)
                         Button("Remove key", role: .destructive) { settings.removeKey(service) }
                             .accessibilityIdentifier("settings-remove-\(service.rawValue)")
@@ -988,12 +1000,20 @@ private struct CloudItem: View {
         }
     }
 
+    @State private var typing = false
+
+    private func use() {
+        settings.useTypedModel(service)
+        if settings.state(service).modelDraft.isEmpty { typing = false }
+    }
+
     private var tile: SKTileKind {
         switch service {
         case .anthropic: .logo("claude")
         case .openAI: .logo("openai")
         case .gemini: .logo("gemini")
         case .openRouter: .symbol("arrow.triangle.branch")
+        case .fireworks: .symbol("flame")
         }
     }
 }
