@@ -68,7 +68,12 @@ final class Verifier {
     }
 
     /// `apps`: the apps the job worked in, most recent first; their screens are what a plain check is judged on.
-    func verify(_ checks: [String], apps: [String]) async -> [CheckOutcome] {
+    /// `requestOnly`: the check is the user's request itself (no "done when" lines, no plan). A judge's no on a
+    /// request is read as unsure: on nine Suite Desk screens Gemma 4 E4B answered no to all nine, the four done
+    /// ones included, and kept doing so when asked the other way round or asked to quote its evidence first.
+    /// On plain statements about the same screens it was right on six of eight, with no false yes (2026-12-18).
+    /// A yes still counts: it never gave one to an unfinished request.
+    func verify(_ checks: [String], apps: [String], requestOnly: Bool = false) async -> [CheckOutcome] {
         var screens: [String: String] = [:]
         func screen(_ app: String?) async -> String? {
             let key = app ?? ""
@@ -89,7 +94,8 @@ final class Verifier {
             }
             guard let judge, !parts.isEmpty else { outcomes.append(CheckOutcome(check: check, passes: nil)); continue }
             let seen = String(parts.joined(separator: "\n\n").prefix(Self.screenLimit))
-            outcomes.append(CheckOutcome(check: check, passes: await judge(check, seen)))
+            let said = await judge(check, seen)
+            outcomes.append(CheckOutcome(check: check, passes: requestOnly && said == false ? nil : said))
         }
         return outcomes
     }
@@ -121,14 +127,21 @@ final class Verifier {
         case .done:
             return "✓ Checked on screen: \(total) of \(total) true."
         case .continue:
-            let open = outcomes.filter { $0.passes == false }.map(\.check)
+            let open = outcomes.filter { $0.passes == false }.map(\.check).map(Self.clause)
             return "I could not finish this. Still not true on screen: " + open.joined(separator: "; ") + "."
         case .needsUser:
-            let unsure = outcomes.filter { $0.passes == nil }.map(\.check)
+            let unsure = outcomes.filter { $0.passes == nil }.map(\.check).map(Self.clause)
             return "I could not confirm this is done. Please check: " + unsure.joined(separator: "; ") + "."
         case .blocked:
             return ""
         }
+    }
+
+    /// A check as part of a sentence: without its own closing full stop ("…Amount tab.." in the iMac run).
+    static func clause(_ check: String) -> String {
+        var text = check.trimmingCharacters(in: .whitespacesAndNewlines)
+        while text.hasSuffix(".") { text.removeLast() }
+        return text
     }
 
     /// The apps a job worked in, most recent first, from its calls' "app" arguments.

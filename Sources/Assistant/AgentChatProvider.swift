@@ -317,7 +317,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                             let checks = checklist.isEmpty ? [journal.state.goal?.outcome ?? prompt] : checklist.map(\.check)
                             steps.append("› Checking the screen…")
                             show()
-                            outcomes = await verifier.verify(checks, apps: Verifier.apps(in: runner.messages))
+                            outcomes = await verifier.verify(checks, apps: Verifier.apps(in: runner.messages), requestOnly: checklist.isEmpty)
                             steps.removeLast()
                             if !checklist.isEmpty {
                                 for (index, outcome) in outcomes.enumerated() {
