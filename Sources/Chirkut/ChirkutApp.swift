@@ -261,6 +261,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.answerJob(promptID, actionID)
                 return
             }
+            if promptID.hasPrefix(ScheduledNotices.prefix) {
+                self?.scheduledNotices.dismiss(promptID)
+                return
+            }
             guard let id = UUID(uuidString: promptID),
                   let pending = approvals.pending.first(where: { $0.id == id }),
                   case .decide(let decision) = ApprovalPresenter.resolution(
@@ -598,8 +602,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         providers.onProviderChange = { [weak self] provider in self?.chatStore.use(Self.withJobs(provider)) }
         chatStore.use(Self.withJobs(providers.makeProvider()))
         jobCards.onChange = { [weak self] in self?.refreshPrompts() }
-        // The task suite runs its own requests: no job cards over it.
-        if ProcessInfo.processInfo.environment["CHIRKUT_TASK_SUITE"] == nil { jobCards.refresh() }
+        scheduledNotices.onChange = { [weak self] in self?.refreshPrompts() }
+        // The task suite runs its own requests: no job cards over it, and no scheduled jobs beside it.
+        if ProcessInfo.processInfo.environment["CHIRKUT_TASK_SUITE"] == nil {
+            jobCards.refresh()
+            startScheduler()
+        }
         notch.characterIsSpeaking = { [spokenReply] in spokenReply.isSpeaking }
         notch.characterVoiceLevel = { [spokenReply, voiceSettings] in voiceSettings.spokenReplies ? spokenReply.voiceLevel : nil }
         chatStore.onVoiceProgress = { [weak self] text in self?.characterThinks(text); self?.speak(text, isComplete: false) }
@@ -754,6 +762,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     let assistantApprovals = AssistantApprovals()
     let jobCards = JobCards()
+    let scheduler = JobScheduler()
+    let scheduledNotices = ScheduledNotices()
     /// MCP servers the user added (slice 7.5); only approved, unchanged tools reach the model.
     let toolServers = MCPHub()
 
@@ -767,6 +777,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func approveToolServer(_ name: String) {
         toolServers.approve(server: name)
         providers.replaceTools(providers.tools.filter { !$0.spec.name.hasPrefix("mcp_") } + toolServers.agentTools)
+    }
+
+    /// Scheduled jobs (slice 7.6): checked every minute and on wake, each run in its own session with nobody to ask.
+    private func startScheduler() {
+        scheduler.idleSeconds = { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }
+        scheduler.isBusy = { [weak self] in self?.chatStore.isResponding ?? true }
+        scheduler.tell = { [weak self] job, text, isProblem in self?.scheduledNotices.add(job: job, text: text, isProblem: isProblem) }
+        scheduler.run = { [weak self] job, notes, missed in
+            guard let self, let agent = self.providers.makeProvider() as? AgentChatProvider else {
+                return (.error("The chosen brain cannot use tools. Pick one that can in Settings.", temporary: false), notes)
+            }
+            agent.jobs = .standard
+            agent.approve = UnattendedApproval.approver(refused: { [weak self] _, detail in self?.heyChirkut.log("scheduled job refused: \(detail)") })
+            let hidden = agent.hidden
+            agent.hidden = { hidden().union(ScheduledRun.noCapture) }
+            agent.context = ScheduledRun.context(notes: notes, missed: missed)
+            do {
+                for try await _ in agent.reply(to: job.goal) {}
+            } catch {
+                return (.error(error.localizedDescription, temporary: ScheduledRun.isTemporary(error)), notes)
+            }
+            let found = agent.lastJob.map { JobStore.standard.notes(for: $0) } ?? []
+            return (.finished(agent.lastVerdict ?? .needsUser, answer: agent.lastAnswer ?? ""), JobNotepad.merge(notes, found))
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in await self?.scheduler.tick() }
+        }
+        scheduler.start()
     }
 
     /// Jobs ("job: …" in the chat) are logged for an agent brain; other brains answer as before.
@@ -926,7 +964,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Every card the island shows: the assistant's approvals, then the coding agents'.
     private func currentPrompts() -> [IslandPrompt] {
-        assistantApprovals.prompts + jobCards.prompts + approvals.pending.map { pending in
+        assistantApprovals.prompts + jobCards.prompts + scheduledNotices.prompts + approvals.pending.map { pending in
             var prompt = ApprovalPresenter.prompt(for: pending, waitLimit: approvals.waitLimit)
             prompt.muted = SessionStore.isMuted(sessions.tracker.sessions[pending.envelope.sessionID])
             return prompt
