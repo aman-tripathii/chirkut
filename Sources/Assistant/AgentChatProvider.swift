@@ -56,6 +56,12 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     public var fallback: ResilientBackend.Fallback?
     /// Turns a raw error into one that says what to do (a closed Ollama).
     public var explainError: ((Error) -> Error)?
+    /// Said to the model with every request, not by the user: a scheduled run's situation and notes (slice 7.6).
+    public var context = ""
+    /// The last job this provider ran, and its final answer with the check's line: what a scheduled run reports.
+    public private(set) var lastJob: UUID?
+    public private(set) var lastAnswer: String?
+
     /// Where jobs are logged (Phase 7). Without it, "job:" is an ordinary request.
     public var jobs: JobStore?
     /// The job the next request picks up instead of starting anew (the island's Resume).
@@ -125,12 +131,15 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         resumes = true
                         prompt = goal.prompt
                         self.activeJob = id
+                        self.lastJob = id
                     } else if let jobs = self.jobs, let goal = GoalContract.parse(prompt) {
                         let id = UUID()
                         journal = try JobJournal.start(goal, at: jobs.url(for: id))
                         prompt = goal.prompt
                         self.activeJob = id
+                        self.lastJob = id
                     }
+                    if journal != nil { self.lastAnswer = nil }
                     let backend = ResilientBackend(primary: try await self.makeBackend(), fallback: self.isOnDevice ? nil : self.fallback, isLocal: self.isOnDevice)
                     backend.explain = self.explainError
                     // A local model may restart on a new port: keep the conversation, swap the link.
@@ -215,6 +224,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         self.offered = names
                         only = names
                         if names.isEmpty { system = AssistantInstructions.base }
+                    }
+                    if !self.context.isEmpty {
+                        note = [note, "(Not said by the user: " + self.context + ")"].filter { !$0.isEmpty }.joined(separator: "\n")
                     }
                     // Hidden tools stay hidden for every brain, cloud included (only the local paths used
                     // to apply them, so a cloud brain was offered the browser's tools with no browser).
@@ -350,6 +362,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         self.lastVerdict = verdict
                         let line = Verifier.report(verdict, outcomes)
                         text = line.isEmpty ? answer : answer.isEmpty ? line : answer + "\n\n" + line
+                        self.lastAnswer = SpeakerLabel.removed(text)
                         show()
                     }
                     continuation.finish()
