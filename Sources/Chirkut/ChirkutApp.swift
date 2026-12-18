@@ -811,6 +811,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agent.jobs = .standard
             agent.schedules = .standard
             agent.scheduleOrigin = .scheduledRun
+            agent.skills = self.scheduleList.book
             agent.approve = UnattendedApproval.approver(refused: { [weak self] _, detail in
                 refused.append(detail)
                 self?.heyChirkut.log("scheduled job refused: \(detail)")
@@ -859,6 +860,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // "job: … / every: …" in the chat saves a schedule (slice 7.6).
             agent.schedules = scheduleList.store
             agent.onScheduled = { [weak self] in self?.scheduleList.refresh() }
+            // Steps from confirmed jobs wait for approval; approved ones go with jobs like theirs (slice 7.7).
+            agent.skills = scheduleList.book
+            agent.onSkillStaged = { [weak self] _ in self?.notch.flash("Chirkut kept the steps of that job. Approve them in Settings, Jobs.", for: .seconds(5)) }
         }
         return provider
     }

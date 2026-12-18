@@ -62,6 +62,13 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     public private(set) var lastJob: UUID?
     public private(set) var lastAnswer: String?
 
+    /// Approved skills offered to jobs like the ones they came from, and drafts of new ones (slice 7.7). Nil: none.
+    public var skills: SkillBook?
+    /// Told when a confirmed job leaves a new skill waiting for approval.
+    public var onSkillStaged: ((Skill) -> Void)?
+    /// The skill the last job was given, if any.
+    public private(set) var lastSkill: UUID?
+
     /// Where a job with an "every:" line is saved instead of run (slice 7.6). Nil: such a job is refused.
     public var schedules: ScheduleStore?
     /// Who is asking: a provider made for a scheduled run is `.scheduledRun`, and may not schedule anything.
@@ -241,6 +248,14 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     if !self.context.isEmpty {
                         note = [note, "(Not said by the user: " + self.context + ")"].filter { !$0.isEmpty }.joined(separator: "\n")
                     }
+                    // A job like one done before, whose steps the user approved: those steps go with every request.
+                    var skill: Skill?
+                    if journal != nil { self.lastSkill = nil }
+                    if let journal, let skills = self.skills, let goal = journal.state.goal, let found = skills.match(goal.outcome) {
+                        skill = found
+                        self.lastSkill = found.id
+                        note = [note, "(Not said by the user: " + SkillBook.hint(found) + ")"].filter { !$0.isEmpty }.joined(separator: "\n")
+                    }
                     // Hidden tools stay hidden for every brain, cloud included (only the local paths used
                     // to apply them, so a cloud brain was offered the browser's tools with no browser).
                     if only == nil {
@@ -373,6 +388,15 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                                                            only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
                         }
                         self.lastVerdict = verdict
+                        if let skills = self.skills {
+                            if let skill {
+                                skills.used(skill.id, done: verdict == .done)
+                            } else if verdict == .done, let goal = journal.state.goal, let events = try? journal.log.load(),
+                                      let steps = SkillDraft.steps(from: events),
+                                      let staged = skills.stage(goal: goal.outcome, steps: steps, source: self.lastJob) {
+                                self.onSkillStaged?(staged)
+                            }
+                        }
                         let line = Verifier.report(verdict, outcomes)
                         text = line.isEmpty ? answer : answer.isEmpty ? line : answer + "\n\n" + line
                         self.lastAnswer = SpeakerLabel.removed(text)
