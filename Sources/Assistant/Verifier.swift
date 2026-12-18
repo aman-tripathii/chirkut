@@ -102,10 +102,16 @@ final class Verifier {
         return .done
     }
 
-    /// What the job is sent back with when checks are false.
+    /// What the job is sent back with when checks are false. Marked as not from the user, like the runner's other
+    /// nudges: sent as "I checked the screen…", Gemma took it for the user complaining and argued back ("Hold on
+    /// there, Chirkut is a little confused by your prompt!", job-inbox-total, iMac 2026-12-18). The check can be
+    /// wrong too (that job's amount was saved), so a done step is confirmed from a fresh snapshot, not redone.
     static func sendBack(_ outcomes: [CheckOutcome]) -> String {
         let open = outcomes.filter { $0.passes == false }.map { "- " + $0.check }.joined(separator: "\n")
-        return "I checked the screen. These are not true yet:\n\(open)\nLook at the app, finish them, then tell me what you did."
+        return "(Not said by the user: Chirkut's own check of the screen could not see these as true yet:\n\(open)\n"
+            + "Take a fresh ui_snapshot of the app. Do with the tools whatever is still missing. If the app already shows "
+            + "it done, do not do it again: name the text on screen that shows it. Then say in one sentence what you did. "
+            + "Do not answer the user about this check.)"
     }
 
     /// The line that ends the reply, so what the user is told matches what was checked.

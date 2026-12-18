@@ -111,7 +111,7 @@ struct VerifierTests {
         #expect(text.hasSuffix(#"I could not finish this. Still not true on screen: Suite Desk shows "4,650"."#))
         #expect(backend.seen.count == 3, "the job was sent back twice")
         guard case .user(let sentBack)? = backend.seen[1].last else { Issue.record("no send-back"); return }
-        #expect(sentBack.hasPrefix("I checked the screen. These are not true yet:\n- Suite Desk shows \"4,650\""))
+        #expect(sentBack.hasPrefix("(Not said by the user: Chirkut's own check of the screen could not see these as true yet:\n- Suite Desk shows \"4,650\""))
         let files = try FileManager.default.contentsOfDirectory(at: jobs.folder, includingPropertiesForKeys: nil)
         let state = JobState(events: try JobLog(url: files[0]).load())
         #expect(state.checklist.map(\.passes) == [false])
@@ -147,5 +147,17 @@ struct VerifierTests {
         _ = try await run(provider, "what time is it?")
         #expect(provider.lastVerdict == nil)
         #expect(screen.reads.isEmpty)
+    }
+
+    @Test("The send-back is marked as Chirkut's check, lists only the false checks, and asks to confirm before redoing")
+    func sendBack() {
+        let text = Verifier.sendBack([CheckOutcome(check: "Suite Desk shows \"4650\"", passes: false),
+                                      CheckOutcome(check: "the note is saved", passes: true),
+                                      CheckOutcome(check: "the card is in Done", passes: nil)])
+        #expect(text.hasPrefix("(Not said by the user:"))
+        #expect(text.contains("- Suite Desk shows \"4650\""))
+        #expect(!text.contains("the note is saved") && !text.contains("the card is in Done"))
+        #expect(text.contains("ui_snapshot") && text.contains("do not do it again"))
+        #expect(text.hasSuffix(")"))
     }
 }
