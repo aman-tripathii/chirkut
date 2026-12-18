@@ -174,7 +174,7 @@ final class ProviderSettings {
                   let model = localModel ?? installedModels.first?.id else { return nil }
             return JobPlanner(name: "the model on this Mac", isCloud: false) { system, user in
                 let endpoint = try await LlamaServer.shared.endpoint(for: file)
-                return try await OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model)
+                return try await OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model, callText: false)
                     .turn(messages: [.user(user)], tools: [], system: system) { _ in }.text
             }
         }
@@ -258,7 +258,7 @@ final class ProviderSettings {
             let provider = AgentChatProvider(id: plain.id, displayName: plain.displayName, isOnDevice: true, tools: tools,
                                      status: { plain.status() }) {
                 let endpoint = try await LlamaServer.shared.endpoint(for: file)
-                return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model.id)
+                return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model.id, callText: false)
             }
             // Smaller ones decide worse than the word matching they would replace.
             if model.sizeBytes > 4_000_000_000 {
@@ -280,7 +280,7 @@ final class ProviderSettings {
             let provider = AgentChatProvider(id: plain.id, displayName: plain.displayName, isOnDevice: true, tools: tools,
                                              status: { plain.status() }) {
                 let endpoint = try await FoundModelProvider.endpoint(model)
-                return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: endpoint.model)
+                return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: endpoint.model, callText: false)
             }
             provider.explainError = { FoundModelProvider.explain($0, model) }
             provider.escalation = jobEscalation()
@@ -306,13 +306,13 @@ final class ProviderSettings {
             let file = store.installedURL(model)
             return .init(name: model.name) {
                 let endpoint = try await LlamaServer.shared.endpoint(for: file)
-                return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model.id)
+                return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model.id, callText: false)
             }
         }
         if let found = found.first(where: { if case .file = $0.source, let bytes = $0.bytes { ModelFit.of(bytes: bytes, on: device) == .comfortable } else { false } }) {
             return .init(name: found.name) {
                 let endpoint = try await FoundModelProvider.endpoint(found)
-                return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: endpoint.model)
+                return OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: endpoint.model, callText: false)
             }
         }
         return nil
