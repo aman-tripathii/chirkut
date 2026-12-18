@@ -107,7 +107,7 @@ struct JobsPage: View {
             ForEach(list.skills) { skill in
                 SKItem(tile: .symbol(skill.status == .approved ? "checkmark.seal" : "hourglass"), name: Self.short(skill.name),
                        badge: skill.status == .approved ? nil : "Waiting for you",
-                       description: skill.goal + "\n" + skill.steps.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n"),
+                       description: (skill.name.count > 48 ? skill.goal + "\n" : "") + skill.steps.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n"),
                        meta: skill.uses == 0 ? nil : "Used \(skill.uses) time\(skill.uses == 1 ? "" : "s"), confirmed done \(skill.successes)") {
                     if skill.status == .staged {
                         Button("Approve") { list.book.approve(skill.id) }.buttonStyle(.skDark).accessibilityIdentifier("skill-\(skill.id.uuidString)-approve")
