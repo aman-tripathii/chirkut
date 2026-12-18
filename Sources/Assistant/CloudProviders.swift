@@ -7,6 +7,7 @@ public enum CloudService: String, CaseIterable, Sendable, Identifiable {
     case gemini
     case openRouter
     case fireworks
+    case bedrock
 
     public var id: String { rawValue }
 
@@ -17,6 +18,7 @@ public enum CloudService: String, CaseIterable, Sendable, Identifiable {
         case .gemini: "Google Gemini"
         case .openRouter: "OpenRouter"
         case .fireworks: "Fireworks AI"
+        case .bedrock: "Amazon Bedrock"
         }
     }
 
@@ -28,10 +30,12 @@ public enum CloudService: String, CaseIterable, Sendable, Identifiable {
         case .gemini: URL(string: "https://aistudio.google.com/apikey")!
         case .openRouter: URL(string: "https://openrouter.ai/keys")!
         case .fireworks: URL(string: "https://app.fireworks.ai/settings/users/api-keys")!
+        // AWS documents no deep link: Bedrock console, then API keys in the left pane.
+        case .bedrock: URL(string: "https://console.aws.amazon.com/bedrock")!
         }
     }
 
-    /// API root. OpenAI, Gemini, OpenRouter and Fireworks speak the OpenAI chat-completions format.
+    /// API root. OpenAI, Gemini, OpenRouter, Fireworks and Bedrock speak the OpenAI chat-completions format.
     public var baseURL: URL {
         switch self {
         case .anthropic: URL(string: "https://api.anthropic.com/v1")!
@@ -39,6 +43,7 @@ public enum CloudService: String, CaseIterable, Sendable, Identifiable {
         case .gemini: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")!
         case .openRouter: URL(string: "https://openrouter.ai/api/v1")!
         case .fireworks: URL(string: "https://api.fireworks.ai/inference/v1")!
+        case .bedrock: Bedrock.runtimeURL(region: Bedrock.region)
         }
     }
 
@@ -239,6 +244,49 @@ enum CloudRequests {
         return (ids, next)
     }
 
+    /// Bedrock's foundation models that answer on demand, from the control plane (`GET /foundation-models`).
+    static func bedrockModels(key: String, region: String) -> URLRequest {
+        var request = URLRequest(url: URL(string: "https://bedrock.\(region).amazonaws.com/foundation-models?byOutputModality=TEXT")!)
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    /// Bedrock's cross-region inference profiles (`us.anthropic.…`), which newer models are called through.
+    static func bedrockProfiles(key: String, region: String, nextToken: String? = nil) -> URLRequest {
+        var components = URLComponents(string: "https://bedrock.\(region).amazonaws.com/inference-profiles")!
+        components.queryItems = [URLQueryItem(name: "type", value: "SYSTEM_DEFINED"), URLQueryItem(name: "maxResults", value: "1000")]
+            + (nextToken.map { [URLQueryItem(name: "nextToken", value: $0)] } ?? [])
+        var request = URLRequest(url: components.url!)
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    /// Model ids from `modelSummaries`: on-demand text models that are not marked legacy.
+    static func bedrockModelIDs(_ data: Data) -> [String] {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = object["modelSummaries"] as? [[String: Any]]
+        else { return [] }
+        return items.compactMap { item in
+            guard let id = item["modelId"] as? String else { return nil }
+            if let kinds = item["inferenceTypesSupported"] as? [String], !kinds.contains("ON_DEMAND") { return nil }
+            if ((item["modelLifecycle"] as? [String: Any])?["status"] as? String) == "LEGACY" { return nil }
+            return id
+        }
+    }
+
+    /// Profile ids from one `inferenceProfileSummaries` page, skipping inactive ones, plus the next token.
+    static func bedrockProfileIDs(_ data: Data) -> (ids: [String], next: String?) {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = object["inferenceProfileSummaries"] as? [[String: Any]]
+        else { return ([], nil) }
+        let ids = items.compactMap { item -> String? in
+            if let status = item["status"] as? String, status != "ACTIVE" { return nil }
+            return item["inferenceProfileId"] as? String
+        }
+        let next = (object["nextToken"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return (ids, next)
+    }
+
     static func modelIDs(_ data: Data) -> [String] {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = object["data"] as? [[String: Any]]
@@ -246,11 +294,12 @@ enum CloudRequests {
         return items.compactMap { $0["id"] as? String }
     }
 
-    /// `error.message` from either provider family's error body.
+    /// `error.message` from either provider family's error body, or AWS's top-level `message`.
     static func errorMessage(_ object: [String: Any]) -> String? {
         if let error = object["error"] as? [String: Any] { return error["message"] as? String }
         if let error = object["error"] as? String { return error }
-        return nil
+        // AWS services answer `{"message": …}` (some with a capital M).
+        return (object["message"] ?? object["Message"]) as? String
     }
 
     static func errorMessage(_ data: Data) -> String {
@@ -375,6 +424,7 @@ public final class CloudChatProvider: ChatProvider {
     public static func availableModels(for service: CloudService, keychain: KeychainStore = KeychainStore(), session: URLSession = .shared) async throws -> [String] {
         let account = service.rawValue
         guard let key = try await Task.detached(operation: { try keychain.readChecked(account) }).value else { throw ProviderError.missingKey }
+        if service == .bedrock { return try await bedrockModels(key: key, region: Bedrock.region, session: session) }
         let (data, response) = try await session.data(for: CloudRequests.modelList(service: service, key: key))
         guard let http = response as? HTTPURLResponse else { throw ProviderError.badResponse }
         let listed = http.statusCode == 200 ? CloudRequests.modelIDs(data) : []
@@ -385,6 +435,33 @@ public final class CloudChatProvider: ChatProvider {
             throw ProviderError.http(status: http.statusCode, message: CloudRequests.errorMessage(data))
         }
         return listed.sorted()
+    }
+
+    /// Bedrock has no `/models` on its chat endpoint: models and inference profiles come from the control
+    /// plane. Either list alone is enough; only when both fail is the first error shown (a typed id still works).
+    static func bedrockModels(key: String, region: String, session: URLSession) async throws -> [String] {
+        func fetch(_ request: URLRequest) async throws -> Data {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw ProviderError.badResponse }
+            guard http.statusCode == 200 else {
+                throw ProviderError.http(status: http.statusCode, message: CloudRequests.errorMessage(data))
+            }
+            return data
+        }
+        var ids: [String] = []
+        var failure: Error?
+        do { ids += CloudRequests.bedrockModelIDs(try await fetch(CloudRequests.bedrockModels(key: key, region: region))) } catch { failure = error }
+        do {
+            var token: String?
+            for _ in 0..<10 {
+                let page = CloudRequests.bedrockProfileIDs(try await fetch(CloudRequests.bedrockProfiles(key: key, region: region, nextToken: token)))
+                ids += page.ids
+                guard let next = page.next else { break }
+                token = next
+            }
+        } catch { failure = failure ?? error }
+        if ids.isEmpty, let failure { throw failure }
+        return Array(Set(ids)).sorted()
     }
 
     /// Every page of the Fireworks serverless catalog, capped so a runaway token cannot loop forever.
@@ -427,5 +504,31 @@ public enum TypedModel {
     public static func options(listed: [String], current: String?) -> [String] {
         guard let current, !listed.contains(current) else { return listed }
         return [current] + listed
+    }
+}
+
+/// Amazon Bedrock's region. A Bedrock key is sent as a Bearer token to the OpenAI-format endpoint in that region;
+/// short-term keys only work in the region they were made in.
+public enum Bedrock {
+    public static let regionKey = "assistant.bedrock.region"
+    public static let defaultRegion = "us-east-1"
+    /// The regions offered in Settings. Any valid region name can also be stored.
+    public static let regions = ["us-east-1", "us-east-2", "us-west-2", "ca-central-1", "eu-central-1", "eu-west-1",
+                                 "eu-west-2", "eu-west-3", "eu-north-1", "ap-south-1", "ap-northeast-1", "ap-northeast-2",
+                                 "ap-southeast-1", "ap-southeast-2", "sa-east-1"]
+
+    public static var region: String {
+        get { valid(UserDefaults.standard.string(forKey: regionKey)) ?? defaultRegion }
+        set { UserDefaults.standard.set(valid(newValue) ?? defaultRegion, forKey: regionKey) }
+    }
+
+    /// A region name such as `us-east-1` or `us-gov-west-1`; anything else could put text into the host name.
+    public static func valid(_ text: String?) -> String? {
+        guard let text, text.range(of: #"^[a-z]{2}(-gov)?-[a-z]+-[0-9]$"#, options: .regularExpression) != nil else { return nil }
+        return text
+    }
+
+    public static func runtimeURL(region: String) -> URL {
+        URL(string: "https://bedrock-runtime.\(valid(region) ?? defaultRegion).amazonaws.com/openai/v1")!
     }
 }

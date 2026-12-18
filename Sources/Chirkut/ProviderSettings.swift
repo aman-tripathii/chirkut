@@ -408,6 +408,17 @@ final class ProviderSettings {
         }
     }
 
+    /// Bedrock's region: its chat endpoint and its model list both live there.
+    var bedrockRegion: String = Bedrock.region
+
+    func setBedrockRegion(_ region: String) {
+        guard region != Bedrock.region, Bedrock.valid(region) != nil else { return }
+        Bedrock.region = region
+        bedrockRegion = region
+        if state(.bedrock).hasKey { loadModels(.bedrock) }
+        if selectedID == "cloud-\(CloudService.bedrock.rawValue)" { onProviderChange?(makeProvider()) }
+    }
+
     func setModelDraft(_ text: String, for service: CloudService) {
         services[service, default: ServiceState()].modelDraft = text
     }

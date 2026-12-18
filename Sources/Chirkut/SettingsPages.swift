@@ -964,7 +964,9 @@ private struct CloudItem: View {
         let state = settings.state(service)
         VStack(alignment: .leading, spacing: 0) {
             SKItem(tile: tile, name: service.displayName,
-                   description: state.message ?? (state.hasKey ? "Key saved in your Keychain." : "Paste your API key to use it."),
+                   description: state.message ?? (state.hasKey ? "Key saved in your Keychain." : service == .bedrock
+                       ? "Paste a Bedrock API key. A short-term key works only in its own region and for 12 hours."
+                       : "Paste your API key to use it."),
                    meta: state.hasKey ? state.model.map { state.typed ? $0 + "  •  typed by you" : $0 } : nil) {
                 if state.hasKey && typing {
                     TextField("Model id", text: Binding(get: { state.modelDraft }, set: { settings.setModelDraft($0, for: service) }))
@@ -977,6 +979,7 @@ private struct CloudItem: View {
                         .accessibilityIdentifier("settings-use-model-\(service.rawValue)")
                     Button("Cancel") { typing = false }.buttonStyle(.skOutline)
                 } else if state.hasKey {
+                    if service == .bedrock { regionPicker }
                     SKPopup(selection: Binding(get: { state.model ?? "" }, set: { settings.setModel($0, for: service) }),
                             options: TypedModel.options(listed: state.models, current: state.model).map { ($0, $0) })
                         .accessibilityIdentifier("settings-model-\(service.rawValue)")
@@ -988,6 +991,7 @@ private struct CloudItem: View {
                             .accessibilityIdentifier("settings-remove-\(service.rawValue)")
                     }
                 } else {
+                    if service == .bedrock { regionPicker }
                     SecureField("API key", text: Binding(get: { state.keyDraft }, set: { settings.setDraft($0, for: service) }))
                         .textFieldStyle(.roundedBorder).frame(width: 180)
                         .onSubmit { settings.saveKey(service) }
@@ -1002,6 +1006,13 @@ private struct CloudItem: View {
 
     @State private var typing = false
 
+    private var regionPicker: some View {
+        SKPopup(selection: Binding(get: { settings.bedrockRegion }, set: { settings.setBedrockRegion($0) }),
+                options: Bedrock.regions.map { ($0, $0) })
+            .help("The AWS region your key and models are in.")
+            .accessibilityIdentifier("settings-bedrock-region")
+    }
+
     private func use() {
         settings.useTypedModel(service)
         if settings.state(service).modelDraft.isEmpty { typing = false }
@@ -1014,6 +1025,7 @@ private struct CloudItem: View {
         case .gemini: .logo("gemini")
         case .openRouter: .symbol("arrow.triangle.branch")
         case .fireworks: .symbol("flame")
+        case .bedrock: .symbol("cloud")
         }
     }
 }
