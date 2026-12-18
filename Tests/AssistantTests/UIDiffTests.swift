@@ -35,6 +35,15 @@ struct UIDiffTests {
     @Test("A click that changed nothing says it probably did not work, and what it may need first")
     func nothingChanged() {
         #expect(UIClickTool.nothingChanged.contains("probably did not work") && UIClickTool.nothingChanged.contains("selected"))
+        // A pressed button that changed nothing visible (Save, Submit, Star) is not called a failure, and not pressed again.
+        let saved = UIClickTool.noChangeText(kind: "button", pressed: true, rowHint: "")
+        #expect(saved.contains("do not press it again") && !saved.contains("probably did not work"))
+        // A button that needs a row first (Rename with none selected) keeps the warning and its hint.
+        let rename = UIClickTool.noChangeText(kind: "button", pressed: true, rowHint: " No row is selected (rows: “a.txt”): click the row it is for first, then click this again.")
+        #expect(rename.contains("probably did not work") && rename.hasSuffix("then click this again."))
+        // A tab, or a control clicked by pointer, keeps the warning.
+        #expect(UIClickTool.noChangeText(kind: "tab", pressed: true, rowHint: "").contains("probably did not work"))
+        #expect(UIClickTool.noChangeText(kind: "button", pressed: false, rowHint: "").contains("probably did not work"))
     }
 
     @Test("After a click that did nothing, rows with none selected are named; a selected row or no rows says nothing")

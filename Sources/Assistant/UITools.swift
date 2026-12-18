@@ -433,6 +433,18 @@ final class UIClickTool: AgentTool {
         return " No row is selected (rows: \(names)): click the row it is for first, then click this again."
     }
 
+    /// After a button was pressed (the app accepted the press) and nothing visible changed: usually it worked. Every
+    /// "Save Amount", "Submit", "Save Draft" and "Star" click of a 90-run bench (42 of 42) got "probably did not
+    /// work… click again", though those buttons save without changing the window; Gemma pressed again after 4 and
+    /// told the user the save failed after 4 more. Replayed with this text, the snapshots taken right after fell
+    /// from 15 to 8 of 48 (2026-12-18). A button with rows and none selected keeps the other text and its hint.
+    nonisolated static let pressedNoChange = "Nothing visible changed in the window. For a button that saves, sends or submits that is normal: it was pressed, do not press it again. If it was meant to open or change something on screen, it needs something first (a row or item selected, a field filled)."
+
+    /// What to say after a click that changed nothing visible.
+    nonisolated static func noChangeText(kind: String, pressed: Bool, rowHint: String) -> String {
+        (kind == "button" && pressed && rowHint.isEmpty ? pressedNoChange : nothingChanged) + rowHint
+    }
+
     nonisolated static let nothingChanged = "Nothing visible changed in the window, so it probably did not work. If it needs something first (a row or item selected, a field filled), do that, then click again."
 
     let spec = ToolSpec(name: "ui_click", description: "Clicks an element from ui_snapshot by its ref (presses a button, toggles a checkbox, selects a row or tab).",
@@ -484,7 +496,8 @@ final class UIClickTool: AgentTool {
         let before = AX.window(of: snapshot.pid).map { UIWalk(window: $0).seen } ?? []
         try await ActionStage.preview(AX.frame(element), "Click " + Self.named(entry))
         let how: String
-        if Self.pressable(element) {
+        let pressed = Self.pressable(element)
+        if pressed {
             how = try Self.click(element)
         } else if let frame = AX.frame(element), frame.width >= 2, frame.height >= 2 {
             // A custom control with no press action: a tagged pointer click on it, after checking nothing covers it.
@@ -496,7 +509,10 @@ final class UIClickTool: AgentTool {
         log.record("clicked \(store.describe(arguments["ref"] as? String))", undo: nil)
         let change = await UIWalk.change(in: snapshot.pid, since: before)
         let clicked = "Clicked the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}") in \(snapshot.appName) (\(how)). "
-        guard let change else { return clicked + Self.nothingChanged + (AX.window(of: snapshot.pid).map { Self.noneSelected(UIWalk(window: $0).seen) } ?? "") }
+        guard let change else {
+            let rowHint = AX.window(of: snapshot.pid).map { Self.noneSelected(UIWalk(window: $0).seen) } ?? ""
+            return clicked + Self.noChangeText(kind: entry.kind, pressed: pressed, rowHint: rowHint)
+        }
         // New controls appeared (a tab opened): a fresh snapshot now, with their refs, so the next step needs no extra
         // call and no guessed ref ("text field “Name”" was used as a ref, 2026-12-16).
         if change.contains("Now showing:"), let fresh = Self.refs(newSince: before, pid: snapshot.pid, appName: snapshot.appName, store: store) {
