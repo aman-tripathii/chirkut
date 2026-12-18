@@ -465,7 +465,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         UserDefaults.standard.register(defaults: [WebTools.searchKey: true, WebTools.wikipediaKey: true])
-        providers.tools = webTools() + ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog) + JobTools.all()
+        providers.tools = webTools() + ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog) + JobTools.all() + [JobMemoryTool(memory: jobMemory)]
             + UITools.all(log: undoLog, vision: true) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
             + [OwnStatusTool(status: { [weak self] in self?.ownStatus() ?? "" }), OwnSettingTool(set: { [weak self] name, value in try self?.setOwn(name, to: value) ?? "" }),
                MusicTool(control: { [weak self] order, player, song in self?.controlMusic(order, player: player, song: song) ?? "" }), BatteryTool(), FeedbackTool(notes: feedback)] + MemoryTools.all(memory)
@@ -770,7 +770,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let assistantApprovals = AssistantApprovals()
     let jobCards = JobCards()
     let scheduler = JobScheduler()
-    let scheduleList = ScheduleList()
+    /// What jobs learned (slice 7.7): one memory for the tool, every job's snapshot and the Jobs page.
+    let jobMemory = JobMemory(url: JobMemory.standardURL)
+    lazy var scheduleList = ScheduleList(memory: jobMemory)
     /// The scheduled run in progress, for its card's Stop.
     var scheduledRun: Task<Void, Error>?
     nonisolated static let scheduledRunBanner = "scheduled-run"
@@ -812,6 +814,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agent.schedules = .standard
             agent.scheduleOrigin = .scheduledRun
             agent.skills = self.scheduleList.book
+            agent.jobMemory = self.jobMemory
             agent.approve = UnattendedApproval.approver(refused: { [weak self] _, detail in
                 refused.append(detail)
                 self?.heyChirkut.log("scheduled job refused: \(detail)")
@@ -862,6 +865,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agent.onScheduled = { [weak self] in self?.scheduleList.refresh() }
             // Steps from confirmed jobs wait for approval; approved ones go with jobs like theirs (slice 7.7).
             agent.skills = scheduleList.book
+            agent.jobMemory = jobMemory
             agent.onSkillStaged = { [weak self] _ in self?.notch.flash("Chirkut kept the steps of that job. Approve them in Settings, Jobs.", for: .seconds(5)) }
         }
         return provider
