@@ -373,6 +373,16 @@ public struct JobStore: Sendable {
         try JobLog(url: url(for: id)).append(.stopped(.userStop))
     }
 
+    /// Ends a job's log if it has no stop yet; true when it wrote one. For a scheduled run that was stopped or broke
+    /// off mid-request: the scheduler runs the job again by itself, so its log must not come back as an
+    /// "Unfinished job" card with Resume (one card per failed run, for a job that fails every hour).
+    @discardableResult
+    public func closeIfOpen(_ id: UUID) -> Bool {
+        let log = JobLog(url: url(for: id))
+        guard let events = try? log.repair(), !events.isEmpty, !JobState(events: events).isFinished else { return false }
+        return (try? log.append(.stopped(.userStop))) != nil
+    }
+
     /// Jobs whose log has no stop: they were running when Chirkut quit or crashed.
     public func unfinished() -> [(id: UUID, state: JobState)] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
