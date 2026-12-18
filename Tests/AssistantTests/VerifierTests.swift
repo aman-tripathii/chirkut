@@ -184,6 +184,33 @@ struct VerifierTests {
         #expect(AgentChatProvider.asksUserAQuestion("I will now click Save.") == false)
     }
 
+    final class SaveTool: AgentTool {
+        let spec = ToolSpec(name: "ui_click", description: "Press", parameters: [ToolParameter("label", .string, "Label")], effect: .action)
+        func run(_ arguments: [String: Any]) async throws -> String { "Pressed" }
+        func summary(_ arguments: [String: Any]) -> String { "Click the button “Save Amount” in Suite Desk" }
+    }
+
+    @Test("A job that acted and says it is finished gets the careful send-back; one that never acted gets the firm one")
+    func wordingByEvidence() async throws {
+        func sentBack(_ turns: [AgentTurn]) async throws -> String {
+            let backend = ScriptedBackend(turns)
+            let provider = AgentChatProvider(id: "t", displayName: "t", isOnDevice: false, tools: [SaveTool(), ScreenTool("Suite Desk\nAmount: 4650")],
+                                             status: { .ready }) { backend }
+            provider.approve = { _, _ in true }
+            provider.jobs = JobStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("chirkut-jobs-\(UUID().uuidString)", isDirectory: true))
+            provider.screenJudge = { _, _ in false }
+            for try await _ in provider.reply(to: "job: Save the total in the Amount tab.") {}
+            let users = backend.seen.last?.compactMap { message -> String? in if case .user(let text) = message { text } else { nil } } ?? []
+            return users.last { $0.hasPrefix("(Not said by the user: Chirkut's own check") } ?? ""
+        }
+        let saved = AgentTurn(text: "Saved 4,650.", calls: [], rawAnthropic: nil, stopReason: "end_turn")
+        let click = AgentTurn(text: "", calls: [ToolCall(id: "c1", name: "ui_click", arguments: #"{"label":"Save Amount"}"#)], rawAnthropic: nil, stopReason: "tool_calls")
+        let careful = try await sentBack([click, saved, saved, saved])
+        #expect(careful.contains("If the app already shows it done, do not do it again"))
+        let firm = try await sentBack([saved, saved, saved])
+        #expect(firm.contains("found these not done yet") && !firm.contains("already"))
+    }
+
     @Test("When the screen agrees, the job is confirmed and its checklist ticked")
     func confirmed() async throws {
         let screen = ScreenTool("Suite Desk\nAmount: 4650")
@@ -225,7 +252,12 @@ struct VerifierTests {
         #expect(text.contains("- Suite Desk shows \"4650\""))
         #expect(!text.contains("the note is saved") && !text.contains("the card is in Done"))
         #expect(text.contains("ui_snapshot") && text.contains("use the tools to do what is still missing"))
-        #expect(!text.contains("already"), "no way out: with one, Gemma looked once and stopped, finished or not")
+        #expect(!text.contains("already"), "a false text check: no way out")
+        // Doubted only (the job says it is finished, the check could not confirm): the careful text, unless it stopped early.
+        let doubted = [CheckOutcome(check: "save the total", passes: nil, doubted: true)]
+        #expect(Verifier.sendBack(doubted).contains("If the app already shows it done, do not do it again"))
+        #expect(!Verifier.sendBack(doubted, stoppedEarly: true).contains("already"))
+        #expect(Verifier.sendBack(doubted, stoppedEarly: true).contains("- save the total"))
         #expect(text.hasSuffix(")"))
     }
 }

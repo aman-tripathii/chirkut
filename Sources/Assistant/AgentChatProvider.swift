@@ -373,7 +373,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                             guard Verifier.sendsBack(verdict, outcomes), round < Self.verifyRounds else { break }
                             steps.append("› Not true on screen yet, doing it…")
                             backend.mustCall = true
-                            var sendBack = Verifier.sendBack(outcomes)
+                            // Stopped early: it said what it would do next, or never did anything.
+                            let stoppedEarly = !acted || Self.asksUserToAct(answer)
+                            var sendBack = Verifier.sendBack(outcomes, stoppedEarly: stoppedEarly)
                             if let planner = self.planner, let goal = journal.state.goal {
                                 steps.append("› Planning again with \(planner.name)…")
                                 show()

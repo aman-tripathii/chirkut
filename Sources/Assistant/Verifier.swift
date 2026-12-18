@@ -130,15 +130,26 @@ final class Verifier {
     /// What the job is sent back with when checks are false or doubted. Marked as not from the user, like the runner's
     /// other nudges: sent as "I checked the screen…", Gemma took it for the user complaining and argued back ("Hold on
     /// there, Chirkut is a little confused by your prompt!", job-inbox-total, iMac 2026-12-18).
-    /// It tells the model to act, and does not offer "if it is already done, name the text that shows it": with that
-    /// way out, Gemma took one snapshot and stopped in 96 of 121 send-backs of a 90-run bench, finished or not.
-    /// Replaying that run's send-backs on Gemma 4 E4B (20 unfinished and 17 finished jobs, 3 samples each):
-    /// with the way out it acted on 33 of 60 unfinished jobs and 8 of 51 finished ones; without it, 54 of 60 and
-    /// 29 of 51. Doing a finished step again costs a step; stopping an unfinished job fails it.
-    static func sendBack(_ outcomes: [CheckOutcome]) -> String {
+    ///
+    /// Two wordings, by how sure it is that work is missing:
+    /// - Firm, when a check is false by a reliable reading (a text check), or the job stopped early (`stoppedEarly`:
+    ///   it announced a next step, or never acted). In the bench run before the verifier, 17 of 18 such stops were
+    ///   unfinished jobs. It says to act, with no way out.
+    /// - Careful, when the job says it is finished and the check only could not confirm it (a doubted bare request):
+    ///   34 of 68 such jobs were in fact finished. It allows "already done: name the text that shows it", because
+    ///   doing a finished step again can undo it (a switch toggled back, a line added twice).
+    /// Replaying a 90-run bench's send-backs on Gemma 4 E4B (3 samples each): the firm text acted on 54 of 60
+    /// unfinished jobs and 29 of 51 finished ones; the careful text on 33 of 60 and 8 of 51.
+    static func sendBack(_ outcomes: [CheckOutcome], stoppedEarly: Bool = false) -> String {
         let open = outcomes.filter(\.open).map { "- " + $0.check }.joined(separator: "\n")
-        return "(Not said by the user: Chirkut's own check of the screen found these not done yet:\n\(open)\n"
-            + "Take a fresh ui_snapshot, then use the tools to do what is still missing. Then say in one sentence what you did. "
+        if stoppedEarly || outcomes.contains(where: { $0.passes == false }) {
+            return "(Not said by the user: Chirkut's own check of the screen found these not done yet:\n\(open)\n"
+                + "Take a fresh ui_snapshot, then use the tools to do what is still missing. Then say in one sentence what you did. "
+                + "Do not answer the user about this check.)"
+        }
+        return "(Not said by the user: Chirkut's own check of the screen could not see these as true yet:\n\(open)\n"
+            + "Take a fresh ui_snapshot of the app. Do with the tools whatever is still missing. If the app already shows "
+            + "it done, do not do it again: name the text on screen that shows it. Then say in one sentence what you did. "
             + "Do not answer the user about this check.)"
     }
 
