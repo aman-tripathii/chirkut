@@ -369,6 +369,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if actionID == RecapStore.showAction { self.recap.showsLastWeek = true; self.openSettingsWindow(.recap) }
                 return
             }
+            if bannerID == Self.scheduledRunBanner {
+                if actionID == Self.stopAction { self.scheduledRun?.cancel() }
+                return
+            }
             if bannerID == Self.codexTrustBanner {
                 if actionID == Self.openCodexAction { self.codex.openCodex() }
                 return
@@ -767,6 +771,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let jobCards = JobCards()
     let scheduler = JobScheduler()
     let scheduleList = ScheduleList()
+    /// The scheduled run in progress, for its card's Stop.
+    var scheduledRun: Task<Void, Error>?
+    nonisolated static let scheduledRunBanner = "scheduled-run"
+    nonisolated static let stopAction = "stop"
     let scheduledNotices = ScheduledNotices()
     /// MCP servers the user added (slice 7.5); only approved, unchanged tools reach the model.
     let toolServers = MCPHub()
@@ -791,25 +799,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.scheduledNotices.add(job: job, text: text, isProblem: isProblem)
             self?.scheduleList.refresh()
         }
+        scheduler.energy = {
+            guard let own = ProcessMemory.energyJoules() else { return nil }
+            return own + (ProcessMemory.modelServer.flatMap { ProcessMemory.energyJoules(pid: $0) } ?? 0)
+        }
         scheduler.run = { [weak self] job, notes, missed in
             guard let self, let agent = self.providers.makeProvider() as? AgentChatProvider else {
-                return (.error("The chosen brain cannot use tools. Pick one that can in Settings.", temporary: false), notes)
+                return ScheduledRunReport(end: .error("The chosen brain cannot use tools. Pick one that can in Settings.", temporary: false), notes: notes)
             }
+            var refused: [String] = []
             agent.jobs = .standard
             agent.schedules = .standard
             agent.scheduleOrigin = .scheduledRun
-            agent.approve = UnattendedApproval.approver(refused: { [weak self] _, detail in self?.heyChirkut.log("scheduled job refused: \(detail)") })
+            agent.approve = UnattendedApproval.approver(refused: { [weak self] _, detail in
+                refused.append(detail)
+                self?.heyChirkut.log("scheduled job refused: \(detail)")
+            })
             let hidden = agent.hidden
             agent.hidden = { hidden().union(ScheduledRun.noCapture) }
             agent.context = ScheduledRun.context(notes: notes, missed: missed)
-            do {
-                for try await _ in agent.reply(to: job.goal) {}
-            } catch {
-                return (.error(error.localizedDescription, temporary: ScheduledRun.isTemporary(error)), notes)
-            }
             defer { self.scheduleList.refresh() }
+            // The job's card: its name and the step it is on, with Stop. It peeks the island open once.
+            @MainActor func card(_ step: String) -> IslandBanner {
+                IslandBanner(id: Self.scheduledRunBanner, symbol: "clock.arrow.circlepath", title: job.name, subtitle: step, tint: .now,
+                             actions: [.init(id: Self.stopAction, label: "Stop", symbol: "stop.fill")], until: Date().addingTimeInterval(3600),
+                             eyebrow: "Scheduled job")
+            }
+            self.notch.showBanner(card("Starting…"))
+            defer { self.notch.dismissBanner() }
+            let task = Task { @MainActor in
+                for try await shown in agent.reply(to: job.goal) {
+                    if let step = ScheduledRun.currentStep(from: shown) { self.notch.updateBanner(card(step)) }
+                }
+            }
+            self.scheduledRun = task
+            defer { self.scheduledRun = nil }
+            do {
+                try await task.value
+            } catch {
+                if task.isCancelled { return ScheduledRunReport(end: .stopped, notes: notes, refused: refused, journal: agent.lastJob) }
+                return ScheduledRunReport(end: .error(error.localizedDescription, temporary: ScheduledRun.isTemporary(error)), notes: notes, refused: refused,
+                                          journal: agent.lastJob)
+            }
+            if task.isCancelled { return ScheduledRunReport(end: .stopped, notes: notes, refused: refused, journal: agent.lastJob) }
             let found = agent.lastJob.map { JobStore.standard.notes(for: $0) } ?? []
-            return (.finished(agent.lastVerdict ?? .needsUser, answer: agent.lastAnswer ?? ""), JobNotepad.merge(notes, found))
+            return ScheduledRunReport(end: .finished(agent.lastVerdict ?? .needsUser, answer: agent.lastAnswer ?? ""),
+                                      notes: JobNotepad.merge(notes, found), refused: refused, journal: agent.lastJob)
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.scheduler.tick() }

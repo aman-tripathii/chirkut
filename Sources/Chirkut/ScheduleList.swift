@@ -8,16 +8,21 @@ import SwiftUI
 @Observable
 final class ScheduleList {
     let store: ScheduleStore
+    let log: RunLog
     private(set) var jobs: [ScheduledJob] = []
     private(set) var problem: String?
+    /// The last week of runs in one line ("Last 7 days: 12 runs, 11 done, …"), nil before the first run.
+    private(set) var week: String?
 
-    init(store: ScheduleStore = .standard) {
+    init(store: ScheduleStore = .standard, log: RunLog = RunLog(url: JobNotepad.standard.folder.appendingPathComponent("runs.jsonl"))) {
         self.store = store
+        self.log = log
         refresh()
     }
 
     func refresh() {
         do { jobs = try store.load(); problem = nil } catch { problem = "The schedule file could not be read: \(error.localizedDescription)" }
+        week = RunLog.summary(log.load(), since: Date().addingTimeInterval(-7 * 86_400))
     }
 
     func setEnabled(_ id: UUID, _ on: Bool) { change(id) { $0.enabled = on; if on { $0.nextRun = nil; $0.incident = nil } } }
@@ -65,6 +70,9 @@ struct JobsPage: View {
             }
             if let problem = list.problem {
                 Text(problem).font(.system(size: 12.5)).foregroundStyle(.red)
+            }
+            if let week = list.week {
+                Text(week).font(.system(size: 12.5)).foregroundStyle(SK.ink2).accessibilityIdentifier("jobs-week")
             }
             if list.jobs.isEmpty {
                 Text("No scheduled jobs yet.").font(.system(size: 12.5)).foregroundStyle(SK.ink2)

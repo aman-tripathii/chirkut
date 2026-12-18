@@ -204,6 +204,8 @@ public enum RunEnd: Equatable, Sendable {
     case finished(Verdict, answer: String)
     /// It could not run or broke off: the model server down, the network gone, a crash.
     case error(String, temporary: Bool)
+    /// The user pressed Stop on its card: their choice, not a failure. Nobody is told, the next run is planned.
+    case stopped
 }
 
 /// What happens after a scheduled run.
@@ -228,6 +230,10 @@ public enum RunPolicy {
         job.lastRun = now
         let planned = job.schedule.next(after: now, calendar: calendar)
         switch end {
+        case .stopped:
+            job.retries = 0
+            job.nextRun = planned
+            return Outcome(notice: nil, next: planned, job: job)
         case .finished(.done, let answer):
             job.retries = 0
             let recovered = job.incident.map { "\(job.name) works again, after failing \($0.count) time\($0.count == 1 ? "" : "s")." }
