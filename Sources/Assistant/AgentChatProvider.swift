@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 extension AssistantInstructions {
@@ -224,6 +225,10 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     // A job's own tools (an API, a database it names) are offered whatever else was picked.
                     if journal != nil, var names = only {
                         let hidden = self.hidden()
+                        // A job that names an open app works in it, whatever the router made of the words.
+                        let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.localizedName)
+                        let available = self.tools.map(\.spec.name).filter { !hidden.contains($0) }
+                        if let widened = Self.inNamedApp(names, prompt: prompt, running: running, available: available) { names = widened; need = .control }
                         // Approved MCP tools too: the router does not know them, and a job is where they are for.
                         for name in JobScope.shared.toolNames + self.tools.map(\.spec.name).filter({ $0.hasPrefix("mcp_") }) where !names.contains(name) && !hidden.contains(name)
                             && self.tools.contains(where: { $0.spec.name == name }) { names.append(name) }
@@ -413,6 +418,29 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         let tools = browser ? "browser_snapshot, browser_click and browser_type for the web page, and ui_snapshot and ui_click for apps"
                             : "ui_snapshot, ui_click, ui_type and ui_menu_choose"
         return "(Not said by the user: you have \(tools). Do the steps yourself now, a fresh snapshot included, instead of asking the user. Then say in one sentence what you did.)"
+    }
+
+    /// The open apps a request names by name, as whole words: "In Suite Desk's Inbox, how much more is Kabir's invoice
+    /// than Meera's? Save the difference in the Amount tab." was routed as a sum and got only run_javascript, so Gemma
+    /// said it had no tool to look at Suite Desk and never opened it: 0 of 3 runs in every bench run (2026-12-17/18).
+    /// Chirkut itself and names under three letters do not count.
+    /// The job's tools with the UI ones added when its request names an open app; nil when nothing changes or no
+    /// UI tool is available. The job then counts as control: the nudges that make Gemma act instead of asking apply.
+    nonisolated static func inNamedApp(_ names: [String], prompt: String, running: [String], available: [String]) -> [String]? {
+        guard !appsNamed(in: prompt, running: running).isEmpty else { return nil }
+        let added = ToolPicker.groups[0].filter { available.contains($0) && !names.contains($0) }
+        guard !added.isEmpty || names.contains("ui_snapshot"), available.contains("ui_snapshot") else { return nil }
+        return names + added
+    }
+
+    nonisolated static func appsNamed(in prompt: String, running: [String]) -> [String] {
+        let text = " " + prompt.lowercased() + " "
+        return running.filter { name in
+            let lower = name.lowercased()
+            guard lower.count >= 3, lower != "chirkut" else { return false }
+            let pattern = "(?<![\\p{L}\\p{N}])" + NSRegularExpression.escapedPattern(for: lower) + "(?![\\p{L}\\p{N}])"
+            return text.range(of: pattern, options: .regularExpression) != nil
+        }
     }
 
     /// The answer hands the work back to the user: what Gemma did in 6 of 8 Suite Desk tasks (2026-12-15),

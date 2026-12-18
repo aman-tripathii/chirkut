@@ -209,3 +209,27 @@ struct VerifierTests {
         #expect(text.hasSuffix(")"))
     }
 }
+
+@Suite("A job that names an open app")
+struct JobNamesAppTests {
+    @Test("Open apps named as whole words count; Chirkut and short names do not (the invoice-difference job, 2026-12-18)")
+    func named() {
+        let running = ["Suite Desk", "Finder", "Chirkut", "Go", "Notes"]
+        let prompt = "In Suite Desk's Inbox, how much more is Kabir's invoice than Meera's? Save the difference in the Amount tab."
+        #expect(AgentChatProvider.appsNamed(in: prompt, running: running) == ["Suite Desk"])
+        #expect(AgentChatProvider.appsNamed(in: "Ask Chirkut to go home", running: running).isEmpty)
+        #expect(AgentChatProvider.appsNamed(in: "Write footnotes for the essay", running: running).isEmpty)
+        #expect(AgentChatProvider.appsNamed(in: "Add milk to my notes.", running: running) == ["Notes"])
+    }
+
+    @Test("A job routed as a sum that names an open app gets the UI tools too")
+    func widened() {
+        let available = ["run_javascript", "calculate", "ui_snapshot", "ui_click", "ui_type", "look_at_window"]
+        let prompt = "In Suite Desk's Inbox, how much more is Kabir's invoice than Meera's? Save the difference in the Amount tab."
+        #expect(AgentChatProvider.inNamedApp(["run_javascript"], prompt: prompt, running: ["Suite Desk"], available: available)
+                == ["run_javascript", "ui_snapshot", "ui_click", "ui_type", "look_at_window"])
+        // Not open, or no UI tools to give: unchanged.
+        #expect(AgentChatProvider.inNamedApp(["run_javascript"], prompt: prompt, running: ["Finder"], available: available) == nil)
+        #expect(AgentChatProvider.inNamedApp(["run_javascript"], prompt: prompt, running: ["Suite Desk"], available: ["run_javascript"]) == nil)
+    }
+}
