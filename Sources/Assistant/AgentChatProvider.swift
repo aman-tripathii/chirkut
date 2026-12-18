@@ -62,6 +62,13 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     public private(set) var lastJob: UUID?
     public private(set) var lastAnswer: String?
 
+    /// Where a job with an "every:" line is saved instead of run (slice 7.6). Nil: such a job is refused.
+    public var schedules: ScheduleStore?
+    /// Who is asking: a provider made for a scheduled run is `.scheduledRun`, and may not schedule anything.
+    public var scheduleOrigin: ScheduleOrigin = .user
+    /// Told after a schedule is saved, so a list on screen can show it.
+    public var onScheduled: (() -> Void)?
+
     /// Where jobs are logged (Phase 7). Without it, "job:" is an ordinary request.
     public var jobs: JobStore?
     /// The job the next request picks up instead of starting anew (the island's Resume).
@@ -120,6 +127,12 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                 guard let self else { return }
                 var prompt = prompt
                 do {
+                    // A job with an "every:" line is saved as a schedule and not run now.
+                    if self.resuming == nil, GoalContract.parse(prompt) != nil, let reply = self.schedule(prompt) {
+                        continuation.yield(reply)
+                        continuation.finish()
+                        return
+                    }
                     // A job: typed as "job: …", or one the island asked to resume. Its log is written as it runs.
                     var journal: JobJournal?
                     var resumes = false
@@ -480,6 +493,20 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         let wrongPlace = #"\bnot (?:on |in )?the [\w' -]{1,30} tab\b"#
         return lower.contains("?") && asks.contains { lower.contains($0) } || stops.contains { lower.contains($0) }
             || lower.range(of: wrongPlace, options: .regularExpression) != nil
+    }
+
+    /// Saves a job written with schedule lines and says when it runs; nil for a job without them.
+    func schedule(_ text: String) -> String? {
+        do {
+            guard let parsed = try ScheduleText.parse(text) else { return nil }
+            guard let schedules else { return "Scheduled jobs are not available with this brain." }
+            let job = try schedules.add(ScheduledJob(name: ScheduleText.name(for: parsed.goal), goal: parsed.goal, schedule: parsed.schedule), from: scheduleOrigin)
+            onScheduled?()
+            let next = job.nextRun.map { " Next run: \(JobScheduler.clock($0))." } ?? ""
+            return "Scheduled \u{201C}\(job.name)\u{201D}: \(ScheduleText.describe(job.schedule)).\(next) With nobody watching, it can click and type, but it will not send, delete, pay or submit anything. Turn it off or remove it in Settings, Jobs."
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     /// Told of every tool call with its arguments (the task suite).

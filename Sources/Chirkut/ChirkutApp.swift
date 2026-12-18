@@ -599,8 +599,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return allowed
         }
         providers.observeCall = { [weak heyChirkut] name, _ in Task { @MainActor in heyChirkut?.acted(name) } }
-        providers.onProviderChange = { [weak self] provider in self?.chatStore.use(Self.withJobs(provider)) }
-        chatStore.use(Self.withJobs(providers.makeProvider()))
+        providers.onProviderChange = { [weak self] provider in
+            guard let self else { return }
+            self.chatStore.use(self.withJobs(provider))
+        }
+        chatStore.use(withJobs(providers.makeProvider()))
         jobCards.onChange = { [weak self] in self?.refreshPrompts() }
         scheduledNotices.onChange = { [weak self] in self?.refreshPrompts() }
         // The task suite runs its own requests: no job cards over it, and no scheduled jobs beside it.
@@ -763,6 +766,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let assistantApprovals = AssistantApprovals()
     let jobCards = JobCards()
     let scheduler = JobScheduler()
+    let scheduleList = ScheduleList()
     let scheduledNotices = ScheduledNotices()
     /// MCP servers the user added (slice 7.5); only approved, unchanged tools reach the model.
     let toolServers = MCPHub()
@@ -783,12 +787,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startScheduler() {
         scheduler.idleSeconds = { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }
         scheduler.isBusy = { [weak self] in self?.chatStore.isResponding ?? true }
-        scheduler.tell = { [weak self] job, text, isProblem in self?.scheduledNotices.add(job: job, text: text, isProblem: isProblem) }
+        scheduler.tell = { [weak self] job, text, isProblem in
+            self?.scheduledNotices.add(job: job, text: text, isProblem: isProblem)
+            self?.scheduleList.refresh()
+        }
         scheduler.run = { [weak self] job, notes, missed in
             guard let self, let agent = self.providers.makeProvider() as? AgentChatProvider else {
                 return (.error("The chosen brain cannot use tools. Pick one that can in Settings.", temporary: false), notes)
             }
             agent.jobs = .standard
+            agent.schedules = .standard
+            agent.scheduleOrigin = .scheduledRun
             agent.approve = UnattendedApproval.approver(refused: { [weak self] _, detail in self?.heyChirkut.log("scheduled job refused: \(detail)") })
             let hidden = agent.hidden
             agent.hidden = { hidden().union(ScheduledRun.noCapture) }
@@ -798,6 +807,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } catch {
                 return (.error(error.localizedDescription, temporary: ScheduledRun.isTemporary(error)), notes)
             }
+            defer { self.scheduleList.refresh() }
             let found = agent.lastJob.map { JobStore.standard.notes(for: $0) } ?? []
             return (.finished(agent.lastVerdict ?? .needsUser, answer: agent.lastAnswer ?? ""), JobNotepad.merge(notes, found))
         }
@@ -808,8 +818,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Jobs ("job: …" in the chat) are logged for an agent brain; other brains answer as before.
-    static func withJobs(_ provider: any ChatProvider) -> any ChatProvider {
-        (provider as? AgentChatProvider)?.jobs = .standard
+    func withJobs(_ provider: any ChatProvider) -> any ChatProvider {
+        if let agent = provider as? AgentChatProvider {
+            agent.jobs = .standard
+            // "job: … / every: …" in the chat saves a schedule (slice 7.6).
+            agent.schedules = scheduleList.store
+            agent.onScheduled = { [weak self] in self?.scheduleList.refresh() }
+        }
         return provider
     }
 
