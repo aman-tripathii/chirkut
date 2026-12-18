@@ -131,7 +131,12 @@ enum AgentWire {
         return nil
     }
 
-    static func openAIMessages(_ messages: [AgentMessage], system: String) -> [[String: Any]] {
+    /// `callText: false` sends a turn that called tools without its words. Gemma 4's chat template (and other
+    /// local ones) prints those words after the tool's result, so the model's own "Now I will click Sign-up"
+    /// reads as the newest line, after the click already happened, and it clicks again. Replaying one bench job
+    /// (2026-12-18, Gemma 4 E4B): the repeated click came back in 9 of 10 samples with the words, 0 of 10 without.
+    /// The words stay in the conversation; a job's "Note:" lines still reach its recap (JobView).
+    static func openAIMessages(_ messages: [AgentMessage], system: String, callText: Bool = true) -> [[String: Any]] {
         var out: [[String: Any]] = [["role": "system", "content": system]]
         // Only the newest picture is sent again: each one is hundreds of tokens, and an old view is out of date.
         let newestPicture = messages.lastIndex { if case .results(let results) = $0 { results.contains { $0.image != nil } } else { false } }
@@ -140,7 +145,7 @@ enum AgentWire {
             case .user(let text):
                 out.append(["role": "user", "content": text])
             case .assistant(let text, let calls, _):
-                var entry: [String: Any] = ["role": "assistant", "content": text]
+                var entry: [String: Any] = ["role": "assistant", "content": calls.isEmpty || callText ? text : ""]
                 if !calls.isEmpty {
                     entry["tool_calls"] = calls.map {
                         ["id": $0.id, "type": "function", "function": ["name": $0.name, "arguments": $0.arguments.isEmpty ? "{}" : $0.arguments]]
@@ -349,9 +354,12 @@ public final class OpenAIAgentBackend: AgentBackend, ToolChoosing {
     private let key: String
     private let model: String
     private let session: URLSession
+    /// Whether a turn that called tools is sent back with its words: false for models on this Mac, whose
+    /// chat templates put those words after the tool's result (see `AgentWire.openAIMessages`).
+    private let callText: Bool
 
-    public init(baseURL: URL, key: String, model: String, session: URLSession = .shared) {
-        self.baseURL = baseURL; self.key = key; self.model = model; self.session = session
+    public init(baseURL: URL, key: String, model: String, session: URLSession = .shared, callText: Bool = true) {
+        self.baseURL = baseURL; self.key = key; self.model = model; self.session = session; self.callText = callText
     }
 
     public func turn(messages: [AgentMessage], tools: [ToolSpec], system: String,
@@ -361,7 +369,7 @@ public final class OpenAIAgentBackend: AgentBackend, ToolChoosing {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         var body: [String: Any] = ["model": model, "stream": true,
-                                   "messages": AgentWire.openAIMessages(messages, system: system)]
+                                   "messages": AgentWire.openAIMessages(messages, system: system, callText: callText)]
         if !tools.isEmpty {
             body["tools"] = AgentWire.openAITools(tools)
             if forbidTools { body["tool_choice"] = "none" } else if mustCall { body["tool_choice"] = "required" }
