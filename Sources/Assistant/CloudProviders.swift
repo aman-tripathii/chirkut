@@ -6,6 +6,7 @@ public enum CloudService: String, CaseIterable, Sendable, Identifiable {
     case openAI
     case gemini
     case openRouter
+    case fireworks
 
     public var id: String { rawValue }
 
@@ -15,6 +16,7 @@ public enum CloudService: String, CaseIterable, Sendable, Identifiable {
         case .openAI: "OpenAI"
         case .gemini: "Google Gemini"
         case .openRouter: "OpenRouter"
+        case .fireworks: "Fireworks AI"
         }
     }
 
@@ -25,16 +27,18 @@ public enum CloudService: String, CaseIterable, Sendable, Identifiable {
         case .openAI: URL(string: "https://platform.openai.com/api-keys")!
         case .gemini: URL(string: "https://aistudio.google.com/apikey")!
         case .openRouter: URL(string: "https://openrouter.ai/keys")!
+        case .fireworks: URL(string: "https://app.fireworks.ai/settings/users/api-keys")!
         }
     }
 
-    /// API root. OpenAI, Gemini and OpenRouter speak the OpenAI chat-completions format.
+    /// API root. OpenAI, Gemini, OpenRouter and Fireworks speak the OpenAI chat-completions format.
     public var baseURL: URL {
         switch self {
         case .anthropic: URL(string: "https://api.anthropic.com/v1")!
         case .openAI: URL(string: "https://api.openai.com/v1")!
         case .gemini: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")!
         case .openRouter: URL(string: "https://openrouter.ai/api/v1")!
+        case .fireworks: URL(string: "https://api.fireworks.ai/inference/v1")!
         }
     }
 
@@ -210,6 +214,31 @@ enum CloudRequests {
         return delta["content"] as? String
     }
 
+    /// Fireworks documents its model list on the account API, not under the OpenAI-format root, so when
+    /// `{base}/models` gives nothing this asks for the public serverless catalog instead.
+    static func fireworksCatalog(key: String, pageToken: String? = nil) -> URLRequest {
+        var components = URLComponents(string: "https://api.fireworks.ai/v1/accounts/fireworks/models")!
+        components.queryItems = [URLQueryItem(name: "pageSize", value: "200")]
+            + (pageToken.map { [URLQueryItem(name: "pageToken", value: $0)] } ?? [])
+        var request = URLRequest(url: components.url!)
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    /// Model names from one catalog page (`models[].name`), keeping only the ones served without a
+    /// deployment, plus the next page's token.
+    static func fireworksModelIDs(_ data: Data) -> (ids: [String], next: String?) {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = object["models"] as? [[String: Any]]
+        else { return ([], nil) }
+        let ids = items.compactMap { item -> String? in
+            guard (item["supportsServerless"] as? Bool) != false else { return nil }
+            return item["name"] as? String
+        }
+        let next = (object["nextPageToken"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return (ids, next)
+    }
+
     static func modelIDs(_ data: Data) -> [String] {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = object["data"] as? [[String: Any]]
@@ -348,9 +377,55 @@ public final class CloudChatProvider: ChatProvider {
         guard let key = try await Task.detached(operation: { try keychain.readChecked(account) }).value else { throw ProviderError.missingKey }
         let (data, response) = try await session.data(for: CloudRequests.modelList(service: service, key: key))
         guard let http = response as? HTTPURLResponse else { throw ProviderError.badResponse }
+        let listed = http.statusCode == 200 ? CloudRequests.modelIDs(data) : []
+        if service == .fireworks, listed.isEmpty {
+            return try await fireworksCatalog(key: key, session: session)
+        }
         guard http.statusCode == 200 else {
             throw ProviderError.http(status: http.statusCode, message: CloudRequests.errorMessage(data))
         }
-        return CloudRequests.modelIDs(data).sorted()
+        return listed.sorted()
+    }
+
+    /// Every page of the Fireworks serverless catalog, capped so a runaway token cannot loop forever.
+    static func fireworksCatalog(key: String, session: URLSession) async throws -> [String] {
+        var ids: [String] = []
+        var token: String?
+        for _ in 0..<10 {
+            let (data, response) = try await session.data(for: CloudRequests.fireworksCatalog(key: key, pageToken: token))
+            guard let http = response as? HTTPURLResponse else { throw ProviderError.badResponse }
+            guard http.statusCode == 200 else {
+                throw ProviderError.http(status: http.statusCode, message: CloudRequests.errorMessage(data))
+            }
+            let page = CloudRequests.fireworksModelIDs(data)
+            ids += page.ids
+            guard let next = page.next else { break }
+            token = next
+        }
+        return ids.sorted()
+    }
+}
+
+/// A model id the user typed instead of picking from the provider's list (any id the provider
+/// accepts, including ones its list leaves out, such as a private deployment).
+public enum TypedModel {
+    /// The id to use, or nil when the text cannot be one: empty, spaces inside, or absurdly long.
+    public static func normalize(_ text: String) -> String? {
+        let id = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty, id.count <= 200, !id.contains(where: \.isWhitespace) else { return nil }
+        return id
+    }
+
+    /// The model to keep after the list is refreshed. A typed id stays even when the list lacks it;
+    /// a picked id that vanished falls back to the default, then the first listed model.
+    public static func afterRefresh(current: String?, typed: Bool, listed: [String], fallback: String?) -> String? {
+        if let current, typed || listed.contains(current) { return current }
+        return fallback.flatMap { listed.contains($0) ? $0 : nil } ?? listed.first ?? current
+    }
+
+    /// The popup's choices: the live list, with the model in use added when the list lacks it.
+    public static func options(listed: [String], current: String?) -> [String] {
+        guard let current, !listed.contains(current) else { return listed }
+        return [current] + listed
     }
 }
