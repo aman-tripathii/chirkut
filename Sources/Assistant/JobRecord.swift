@@ -367,6 +367,16 @@ public struct JobStore: Sendable {
 
     public func url(for id: UUID) -> URL { folder.appendingPathComponent("\(id.uuidString).jsonl") }
 
+    /// Ends a job's log if it has no stop yet; true when it wrote one. For a scheduled run that was stopped or broke
+    /// off mid-request: the scheduler runs the job again by itself, so its log must not come back as an
+    /// "Unfinished job" card with Resume (one card per failed run, for a job that fails every hour).
+    @discardableResult
+    public func closeIfOpen(_ id: UUID) -> Bool {
+        let log = JobLog(url: url(for: id))
+        guard let events = try? log.repair(), !events.isEmpty, !JobState(events: events).isFinished else { return false }
+        return (try? log.append(.stopped(.userStop))) != nil
+    }
+
     /// Closes a job the user chose not to resume. The log stays, ended by their stop.
     public func discard(_ id: UUID) throws {
         try JobLog(url: url(for: id)).repair()
