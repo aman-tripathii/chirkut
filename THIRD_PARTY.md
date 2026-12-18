@@ -35,7 +35,7 @@ Every file that copies or adapts code from another project gets a row here and a
 | Supertonic 3 voices (optional download, not in the app) | huggingface.co/Supertone/supertonic-3 @ 3cadd1e, every file's sha256 pinned in Sources/Assistant/VoicePack.swift | OpenRAIL-M: commercial use allowed; its use restrictions (no harm, deception, impersonation, medical advice) must be passed on to users, as Settings does at the Download button |
 | packaging/voices/supertonic/main.mm and SupertonicText | adapted from supertone-inc/supertonic @ 1e9799e, swift/Sources/Helper.swift | MIT, (c) 2025 Supertone Inc. |
 | ONNX Runtime 1.32.0 (the Supertonic helper's library) | github.com/microsoft/onnxruntime, official osx-arm64 archive, sha256 pinned in scripts/build-supertonic.sh; its notices ship beside it | MIT, (c) Microsoft Corporation. Its usage reporting is turned off, and the helper has no network |
-
+| QuickJS-ng qjs-wasi.wasm | github.com/quickjs-ng/quickjs v0.18.0, official release asset, sha256 pinned in scripts/fetch-quickjs.sh | MIT, (c) 2017-2026 Fabrice Bellard, 2017-2024 Charlie Gordon, 2023-2026 Ben Noordhuis and the quickjs-ng contributors | The run_javascript tool's engine, run on WasmKit. Bundled in Contents/Resources/quickjs with its LICENSE |
 | transcribe.cpp 0.6.0 libraries (libtranscribe, ggml) | github.com/handy-computer/transcribe.cpp v0.6.0, official macos-arm64-metal archive, sha256 pinned in scripts/fetch-ear.sh; its licences ship in Contents/Resources/EarLicences | MIT | The second recogniser (SecondEar.swift). Bundled in Contents/Frameworks/Ear, re-signed with Chirkut's identity, loaded into the app |
 | sherpa-onnx 2.0.3 C API and its ONNX Runtime | github.com/k2-fsa/sherpa-onnx v2.0.3, official osx-arm64-shared-no-tts-lib archive, sha256 pinned in scripts/fetch-ear.sh | Apache-2.0 (sherpa-onnx), MIT (ONNX Runtime, Microsoft) | The voice print. Same bundling as above. **Ship their licence and notice files with a public release** |
 | Qwen3-ASR 0.6B, Q4_K_M GGUF (download, not in the app) | huggingface.co/handy-computer/Qwen3-ASR-0.6B-gguf, converted from Qwen/Qwen3-ASR-0.6B @ 5eb1441 | Apache-2.0 | The second recogniser's model. **Before shipping: the app's own download with a pinned sha256** (installed by hand on the owner's Mac for now) |
@@ -45,7 +45,9 @@ Every file that copies or adapts code from another project gets a row here and a
 
 | Package | Version | Licence | Used for |
 |---|---|---|---|
-| _none yet_ | | | |
+| Sparkle | 2.11.0 | MIT | Signed app updates (embedded by scripts/package.sh) |
+| WasmKit (WasmKit, WasmKitWASI) | 0.5.1, pinned exactly | MIT, (c) the SwiftWasm contributors | Running QuickJS-ng for the run_javascript tool, in-process, with no file system or network |
+| swift-argument-parser, swift-syntax | 1.8.2, 604.0.0 (resolved through WasmKit) | Apache-2.0 | WasmKit's own developer tools only; not linked into Chirkut |
 
 ## Online data services
 

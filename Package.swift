@@ -15,6 +15,8 @@ let package = Package(
     dependencies: [
         // Signed auto-updates (MIT). Embedded and signed in scripts/package.sh.
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.0"),
+        // Runs WebAssembly in-process (MIT): the run_javascript tool's QuickJS-ng, with no file system or network.
+        .package(url: "https://github.com/swiftwasm/WasmKit.git", exact: "0.5.1"),
     ],
     targets: [
         // The menu-bar app. Composition root only: wires modules together, holds no feature logic.
@@ -67,7 +69,9 @@ let package = Package(
         .target(name: "MediaKit", dependencies: ["BundleTools"]),
 
         // The assistant: chat providers (Apple's on-device model first) and the conversation.
-        .target(name: "Assistant", dependencies: ["BundleTools", "CEar"]),
+        .target(name: "Assistant", dependencies: ["BundleTools", "CEar",
+                                                  .product(name: "WasmKit", package: "WasmKit"),
+                                                  .product(name: "WasmKitWASI", package: "WasmKit")]),
 
         // A second recogniser and a voice print, loaded at run time from libraries in the app.
         .target(name: "CEar", exclude: ["vendor"]),
