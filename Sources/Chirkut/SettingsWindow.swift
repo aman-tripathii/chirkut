@@ -36,12 +36,12 @@ enum SettingsLook: String, CaseIterable {
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     enum Pane: String, CaseIterable, Identifiable {
-        case welcome, general, notch, chirkut, listening, shortcuts, assistant, models, agents, calendar, tools, about
+        case welcome, general, notch, chirkut, listening, shortcuts, assistant, models, jobs, agents, calendar, tools, about
         // Reached from another page or from the app, not listed in the sidebar.
         case prompter, recap
         var id: String { rawValue }
 
-        static let sidebar: [Pane] = [.welcome, .general, .notch, .chirkut, .listening, .shortcuts, .assistant, .models, .agents, .calendar, .tools, .about]
+        static let sidebar: [Pane] = [.welcome, .general, .notch, .chirkut, .listening, .shortcuts, .assistant, .models, .jobs, .agents, .calendar, .tools, .about]
 
         /// The sidebar row lit while this page shows.
         var listed: Pane {
@@ -61,6 +61,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             case .shortcuts: "Shortcuts"
             case .assistant: "Assistant"
             case .models: "Models"
+            case .jobs: "Jobs"
             case .agents: "Coding agents"
             case .calendar: "Calendar"
             case .tools: "Tools"
@@ -80,6 +81,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             case .shortcuts: "command"
             case .assistant: "brain"
             case .models: "cpu"
+            case .jobs: "clock.arrow.circlepath"
             case .agents: "terminal"
             case .calendar: "calendar"
             case .tools: "wrench.and.screwdriver"
@@ -203,6 +205,7 @@ private struct SettingsWindowView: View {
         case .shortcuts: ShortcutsPage(app: app)
         case .assistant: AssistantPage(app: app)
         case .models: ModelsPage(settings: app.providers)
+        case .jobs: JobsPage(list: app.scheduleList)
         case .agents: AgentsPage(app: app)
         case .calendar: CalendarPage(store: app.calendar)
         // The recap lives on Tools: the menu's "Weekly recap" and the Monday notification open it there.
