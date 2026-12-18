@@ -36,7 +36,7 @@ extension PastRun {
             if case .assistant(let text, let calls, _) = message, calls.isEmpty, !text.isEmpty { text } else { nil }
         }.first ?? ""
         let checked: String
-        switch verdict {
+        switch verdict ?? state.checked {
         case .done?: checked = "confirmed done on screen"
         case .needsUser?: checked = "not confirmed on screen"
         case .continue?: checked = "not done on screen"

@@ -87,4 +87,33 @@ struct RunIndexTests {
         #expect(found.content.contains("Add up the two invoices in Suite Desk and save the total (finished, confirmed done on screen)"))
         #expect(found.content.contains("Answer: Saved the total, 4,650."))
     }
+
+    @Test("The job log ends with the screen check's verdict: old logs index with it, and confirmed jobs are the verified ones")
+    func checked() async throws {
+        let jobs = JobStore(folder: Self.folder())
+        func job(_ judge: Bool, _ prompt: String) async throws -> UUID {
+            let backend = ScriptedBackend([AgentTurn(text: "Saved.", calls: [], rawAnthropic: nil, stopReason: "end_turn")])
+            let provider = AgentChatProvider(id: "t", displayName: "t", isOnDevice: false, tools: [ScreenTool("Suite Desk")], status: { .ready }) { backend }
+            provider.approve = { _, _ in true }
+            provider.jobs = jobs
+            provider.screenJudge = { _, _ in judge }
+            for try await _ in provider.reply(to: prompt) {}
+            return try #require(provider.lastJob)
+        }
+        let good = try await job(true, "job: Save the invoice total")
+        let doubted = try await job(false, "job: Archive the card")
+        let events = try JobLog(url: jobs.url(for: good)).load()
+        #expect(events.last == .checked(.done))
+        #expect(JobState(events: events).isFinished, "the verdict line does not reopen the job")
+        #expect(jobs.verified() == [good])
+        #expect(jobs.unfinished().isEmpty)
+        // Indexed later from the logs alone, the verdicts are still there.
+        let index = RunIndex(url: Self.folder().appendingPathComponent("PastJobs.sqlite"))
+        #expect(try index.catchUp(jobs) == 2)
+        let rows = try index.all()
+        #expect(rows.first { $0.job == good }?.verdict == "finished, confirmed done on screen")
+        #expect(rows.first { $0.job == doubted }?.verdict == "finished, not confirmed on screen")
+        // A log from before this event still reads, as unchecked.
+        #expect(PastRun.from(Self.events("Old job"), job: UUID())?.verdict == "finished, unchecked")
+    }
 }
