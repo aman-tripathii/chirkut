@@ -440,9 +440,13 @@ final class UIClickTool: AgentTool {
     /// from 15 to 8 of 48 (2026-12-18). A button with rows and none selected keeps the other text and its hint.
     nonisolated static let pressedNoChange = "Nothing visible changed in the window. For a button that saves, sends or submits that is normal: it was pressed, do not press it again. If it was meant to open or change something on screen, it needs something first (a row or item selected, a field filled)."
 
-    /// What to say after a click that changed nothing visible.
-    nonisolated static func noChangeText(kind: String, pressed: Bool, rowHint: String) -> String {
-        (kind == "button" && pressed && rowHint.isEmpty ? pressedNoChange : nothingChanged) + rowHint
+    /// A tab that was already open when it was clicked: 58 of the 59 tab clicks that changed nothing in the same bench.
+    nonisolated static let alreadyOpen = "That tab was already open, so nothing changed. Its controls are the ones in the newest snapshot; do not click it again."
+
+    /// What to say after a click that changed nothing visible. `wasOn`: the control was listed as "on" before the click.
+    nonisolated static func noChangeText(kind: String, pressed: Bool, rowHint: String, wasOn: Bool = false) -> String {
+        if kind == "tab", wasOn { return alreadyOpen }
+        return (kind == "button" && pressed && rowHint.isEmpty ? pressedNoChange : nothingChanged) + rowHint
     }
 
     nonisolated static let nothingChanged = "Nothing visible changed in the window, so it probably did not work. If it needs something first (a row or item selected, a field filled), do that, then click again."
@@ -511,7 +515,8 @@ final class UIClickTool: AgentTool {
         let clicked = "Clicked the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}") in \(snapshot.appName) (\(how)). "
         guard let change else {
             let rowHint = AX.window(of: snapshot.pid).map { Self.noneSelected(UIWalk(window: $0).seen) } ?? ""
-            return clicked + Self.noChangeText(kind: entry.kind, pressed: pressed, rowHint: rowHint)
+            let wasOn = before.contains { $0.kind == entry.kind && $0.label == entry.identity.label && $0.value == "on" }
+            return clicked + Self.noChangeText(kind: entry.kind, pressed: pressed, rowHint: rowHint, wasOn: wasOn)
         }
         // New controls appeared (a tab opened): a fresh snapshot now, with their refs, so the next step needs no extra
         // call and no guessed ref ("text field “Name”" was used as a ref, 2026-12-16).

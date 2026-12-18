@@ -43,6 +43,9 @@ struct UIDiffTests {
         #expect(rename.contains("probably did not work") && rename.hasSuffix("then click this again."))
         // A tab, or a control clicked by pointer, keeps the warning.
         #expect(UIClickTool.noChangeText(kind: "tab", pressed: true, rowHint: "").contains("probably did not work"))
+        // A tab that was already open says so; an "on" checkbox that did not toggle is still a failure.
+        #expect(UIClickTool.noChangeText(kind: "tab", pressed: true, rowHint: "", wasOn: true) == UIClickTool.alreadyOpen)
+        #expect(UIClickTool.noChangeText(kind: "checkbox", pressed: true, rowHint: "", wasOn: true).contains("probably did not work"))
         #expect(UIClickTool.noChangeText(kind: "button", pressed: false, rowHint: "").contains("probably did not work"))
     }
 
