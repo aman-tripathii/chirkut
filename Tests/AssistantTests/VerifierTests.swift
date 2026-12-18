@@ -38,6 +38,17 @@ struct VerifierTests {
         #expect(judged.allSatisfy { $0.1 == "Paid: INV-31\nAmount 1250" })
     }
 
+    @Test("On a bare request a judge's no is read as unsure; its yes, and a text check's no, still count")
+    func requestOnly() async {
+        let verifier = Verifier(observe: { _ in "Amount = 4650" }, judge: { check, _ in check.hasPrefix("yes") })
+        let request = await verifier.verify(["no: add up the invoices and save the total"], apps: ["Suite Desk"], requestOnly: true)
+        #expect(request.map(\.passes) == [nil])
+        #expect(await verifier.verify(["yes: save the total"], apps: ["Suite Desk"], requestOnly: true).map(\.passes) == [true])
+        #expect(await verifier.verify([#"Suite Desk shows "9999""#], apps: ["Suite Desk"], requestOnly: true).map(\.passes) == [false])
+        // A stated check keeps the judge's no.
+        #expect(await verifier.verify(["no: the Amount field holds 4650"], apps: ["Suite Desk"]).map(\.passes) == [false])
+    }
+
     @Test("Without a judge, or with nothing readable, a check stays undecided")
     func undecided() async {
         let blind = Verifier(observe: { _ in "screen" }, judge: nil)
@@ -115,6 +126,21 @@ struct VerifierTests {
         let files = try FileManager.default.contentsOfDirectory(at: jobs.folder, includingPropertiesForKeys: nil)
         let state = JobState(events: try JobLog(url: files[0]).load())
         #expect(state.checklist.map(\.passes) == [false])
+    }
+
+    @Test("A bare request the judge says no to is not sent back: the user is asked to check (iMac, 2026-12-18)")
+    func bareRequest() async throws {
+        let screen = ScreenTool("Suite Desk\nAmount: 4650")
+        let backend = ScriptedBackend([AgentTurn(text: "Saved 4,650.", calls: [], rawAnthropic: nil, stopReason: "end_turn"),
+                                       AgentTurn(text: "Saved it again.", calls: [], rawAnthropic: nil, stopReason: "end_turn")])
+        let (provider, _) = provider(backend, screen: screen)
+        provider.screenJudge = { _, _ in false }
+        let request = "Add up the two invoices in Suite Desk's Inbox and save the total in the Amount tab."
+        let text = try await run(provider, "job: " + request)
+        #expect(provider.lastVerdict == .needsUser)
+        #expect(backend.seen.count == 1, "a done job was sent back on the judge's word")
+        #expect(text.hasSuffix("I could not confirm this is done. Please check: \(request)"))
+        #expect(!text.hasSuffix(".."))
     }
 
     @Test("When the screen agrees, the job is confirmed and its checklist ticked")
