@@ -132,7 +132,7 @@ final class Verifier {
     /// there, Chirkut is a little confused by your prompt!", job-inbox-total, iMac 2026-12-18).
     ///
     /// Two wordings, by how sure it is that work is missing:
-    /// - Firm, when a check is false by a reliable reading (a text check), or the job stopped early (`stoppedEarly`:
+    /// - Firm, when a check is false (a text check, or the judge's no on a stated check), or the job stopped early (`stoppedEarly`:
     ///   it announced a next step, or never acted). In the bench run before the verifier, 17 of 18 such stops were
     ///   unfinished jobs. It says to act, with no way out.
     /// - Careful, when the job says it is finished and the check only could not confirm it (a doubted bare request):
