@@ -325,14 +325,14 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                                 }
                             }
                             verdict = Verifier.verdict(outcomes, handedBack: Self.asksUserToAct(answer) || runner.stoppedBy == .failures)
-                            guard verdict == .continue, round < Self.verifyRounds else { break }
+                            guard Verifier.sendsBack(verdict, outcomes), round < Self.verifyRounds else { break }
                             steps.append("› Not true on screen yet, doing it…")
                             backend.mustCall = true
                             var sendBack = Verifier.sendBack(outcomes)
                             if let planner = self.planner, let goal = journal.state.goal {
                                 steps.append("› Planning again with \(planner.name)…")
                                 show()
-                                let stillFalse = outcomes.filter { $0.passes == false }.map(\.check)
+                                let stillFalse = outcomes.filter(\.open).map(\.check)
                                 if let plan = try? await planner.replan(goal, done: done, stillFalse: stillFalse) {
                                     try? journal.record(.planned(plan, by: planner.name))
                                     sendBack += "\n\n" + plan.text
