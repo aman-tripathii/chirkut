@@ -405,6 +405,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                                                            only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
                         }
                         self.lastVerdict = verdict
+                        try? journal.record(.checked(verdict))
                         if let index = self.pastJobs, let id = self.lastJob, let events = try? journal.log.load(),
                            let run = PastRun.from(events, job: id, checked: verdict) {
                             do { try index.add(run) } catch { NSLog("Chirkut: could not index the job: \(error)") }
