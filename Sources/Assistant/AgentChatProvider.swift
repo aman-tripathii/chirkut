@@ -74,7 +74,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     /// The last job's escalated turns and the characters sent for them, for the task suite.
     public var lastEscalations: (turns: Int, characters: Int) { (runner?.escalations ?? 0, runner?.escalatedCharacters ?? 0) }
 
-    /// Rounds of "these are not true yet" a job is sent back with before it is reported unfinished.
+    /// Rounds of "could not see these as true yet" a job is sent back with before it is reported unfinished.
     static let verifyRounds = 2
 
     /// The next `reply` resumes this job from its log.
