@@ -9,20 +9,27 @@ import SwiftUI
 final class ScheduleList {
     let store: ScheduleStore
     let log: RunLog
+    /// Skills drafted from confirmed jobs (slice 7.7): the staged ones wait here for Approve.
+    let book: SkillBook
+    private(set) var skills: [Skill] = []
     private(set) var jobs: [ScheduledJob] = []
     private(set) var problem: String?
     /// The last week of runs in one line ("Last 7 days: 12 runs, 11 done, …"), nil before the first run.
     private(set) var week: String?
 
-    init(store: ScheduleStore = .standard, log: RunLog = RunLog(url: JobNotepad.standard.folder.appendingPathComponent("runs.jsonl"))) {
+    init(store: ScheduleStore = .standard, log: RunLog = RunLog(url: JobNotepad.standard.folder.appendingPathComponent("runs.jsonl")),
+         book: SkillBook = SkillBook(url: SkillBook.standardURL)) {
         self.store = store
         self.log = log
+        self.book = book
         refresh()
+        book.onChange = { [weak self] in self?.skills = self?.book.skills ?? [] }
     }
 
     func refresh() {
         do { jobs = try store.load(); problem = nil } catch { problem = "The schedule file could not be read: \(error.localizedDescription)" }
         week = RunLog.summary(log.load(), since: Date().addingTimeInterval(-7 * 86_400))
+        skills = book.skills
     }
 
     func setEnabled(_ id: UUID, _ on: Bool) { change(id) { $0.enabled = on; if on { $0.nextRun = nil; $0.incident = nil } } }
@@ -84,6 +91,22 @@ struct JobsPage: View {
                        meta: Self.meta(job)) {
                     SKSwitch(isOn: Binding(get: { job.enabled }, set: { list.setEnabled(job.id, $0) }), id: "job-\(job.id.uuidString)-on")
                     Button("Remove") { list.remove(job.id) }.buttonStyle(.skDanger).accessibilityIdentifier("job-\(job.id.uuidString)-remove")
+                }
+            }
+            SKSection(symbol: "graduationcap", title: "Skills",
+                      subtitle: "Steps that worked for a job, kept for the next job like it. None is used until you approve it.")
+            if list.skills.isEmpty {
+                Text("No skills yet. When the screen check confirms a job done, its steps wait here for you.").font(.system(size: 12.5)).foregroundStyle(SK.ink2)
+            }
+            ForEach(list.skills) { skill in
+                SKItem(tile: .symbol(skill.status == .approved ? "checkmark.seal" : "hourglass"), name: skill.name,
+                       badge: skill.status == .approved ? nil : "Waiting for you",
+                       description: skill.steps.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n"),
+                       meta: skill.uses == 0 ? nil : "Used \(skill.uses) time\(skill.uses == 1 ? "" : "s"), confirmed done \(skill.successes)") {
+                    if skill.status == .staged {
+                        Button("Approve") { list.book.approve(skill.id) }.buttonStyle(.skDark).accessibilityIdentifier("skill-\(skill.id.uuidString)-approve")
+                    }
+                    Button("Remove") { list.book.remove(skill.id) }.buttonStyle(.skDanger).accessibilityIdentifier("skill-\(skill.id.uuidString)-remove")
                 }
             }
         }
