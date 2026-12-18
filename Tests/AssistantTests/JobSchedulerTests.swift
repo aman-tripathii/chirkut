@@ -19,6 +19,7 @@ struct JobSchedulerTests {
         var told: [(text: String, problem: Bool)] = []
         var end: RunEnd = .finished(.done, answer: "All good.")
         var newNotes: [String] = []
+        var refused: [String] = []
         var during: () -> Void = {}
 
         @MainActor
@@ -30,7 +31,7 @@ struct JobSchedulerTests {
             scheduler.run = { [unowned self] job, notes, missed in
                 self.runs.append((job.name, notes, missed))
                 self.during()
-                return (self.end, JobNotepad.merge(notes, self.newNotes))
+                return ScheduledRunReport(end: self.end, notes: JobNotepad.merge(notes, self.newNotes), refused: self.refused)
             }
             scheduler.tell = { [unowned self] _, text, problem in self.told.append((text, problem)) }
         }
@@ -171,5 +172,103 @@ struct JobSchedulerTests {
         #expect(provider.lastAnswer?.hasPrefix("Note: the total was 4650\nSaved 4,650. [SILENT]") == true)
         let id = try #require(provider.lastJob)
         #expect(jobs.notes(for: id) == ["the total was 4650"])
+    }
+
+    @Test("Every run and skip is logged with its result, whether it was told, refusals and energy")
+    func runLog() async throws {
+        let h = Harness(now: Self.at(8))
+        _ = try h.add("A", JobSchedule(rule: .daily(hour: 9, minute: 0)), at: Self.at(8))
+        var meter = 100.0
+        h.scheduler.energy = { meter }
+        h.refused = ["Click the button “Send” in Mail"]
+        h.during = { [unowned h] in meter += 42.5; h.now = Self.at(9, 3) }
+        h.now = Self.at(9)
+        await h.scheduler.tick()
+        let late = Harness(now: Self.at(8))
+        _ = try late.add("B", JobSchedule(rule: .daily(hour: 9, minute: 0)), at: Self.at(8))
+        late.now = Self.at(22)
+        await late.scheduler.tick()
+        let run = try #require(h.scheduler.log.load().first)
+        #expect(run.name == "A" && run.result == "done" && run.told && run.seconds == 180)
+        #expect(run.refused == ["Click the button “Send” in Mail"] && run.joules == 42.5)
+        let skip = try #require(late.scheduler.log.load().first)
+        #expect(skip.result == "skipped" && skip.missed == 1 && skip.told && skip.joules == nil)
+    }
+
+    @Test("Stop on the card: not a failure, nobody told, next run planned, an open incident left as it was")
+    func stopped() async throws {
+        let h = Harness(now: Self.at(8))
+        _ = try h.add("A", JobSchedule(rule: .daily(hour: 9, minute: 0)), at: Self.at(8))
+        h.now = Self.at(9)
+        h.end = .stopped
+        await h.scheduler.tick()
+        #expect(h.told.isEmpty && h.jobs[0].nextRun == Self.at(9, day: 19) && h.jobs[0].incident == nil)
+        #expect(h.scheduler.log.load().first?.result == "stopped")
+        var job = h.jobs[0]
+        job.incident = .init(signature: "x", first: Self.at(7), count: 2, lastTold: Self.at(7))
+        #expect(RunPolicy.after(.stopped, job: job, now: Self.at(10), calendar: Self.calendar).job.incident == job.incident)
+    }
+
+    @Test("The week in one line: runs, done, skipped, refusals, energy; older runs left out")
+    func summary() {
+        func record(_ result: String, _ day: Int, joules: Double? = nil, refused: [String] = []) -> RunRecord {
+            RunRecord(job: UUID(), name: "A", started: Self.at(9, day: day), seconds: 60, result: result, told: true, refused: refused, joules: joules)
+        }
+        let records = [record("done", 18, joules: 30), record("blocked", 17, joules: 50, refused: ["send"]), record("skipped", 16), record("done", 5, joules: 999)]
+        #expect(RunLog.summary(records, since: Self.at(0, day: 11)) == "Last 7 days: 2 runs, 1 done, 1 skipped, 1 action refused, 40 J a run on average.")
+        #expect(RunLog.summary([record("done", 5)], since: Self.at(0, day: 11)) == nil)
+    }
+
+    @Test("The card shows the step the reply is on")
+    func step() {
+        #expect(ScheduledRun.currentStep(from: "› Looking at Suite Desk…") == "Looking at Suite Desk")
+        #expect(ScheduledRun.currentStep(from: "✓ Clicked Inbox\n› Typing 4650…\n\nSaving the total") == "Typing 4650")
+        #expect(ScheduledRun.currentStep(from: "Just text") == nil)
+    }
+
+    @Test("macOS counts this process's energy, and the count only grows")
+    func energy() throws {
+        let first = try #require(ProcessMemory.energyJoules())
+        var x = 0.0
+        for i in 0..<2_000_000 { x += Double(i).squareRoot() }
+        #expect(x > 0)
+        #expect(try #require(ProcessMemory.energyJoules()) >= first)
+    }
+
+    /// A click that says what it presses, as the real ui_click's summary does.
+    final class PressTool: AgentTool {
+        let spec = ToolSpec(name: "ui_click", description: "Press", parameters: [ToolParameter("label", .string, "Label")], effect: .action)
+        var pressed: [String] = []
+        func run(_ arguments: [String: Any]) async throws -> String { pressed.append(arguments["label"] as? String ?? ""); return "Pressed" }
+        func summary(_ arguments: [String: Any]) -> String { "Click the button “\(arguments["label"] as? String ?? "")” in Mail" }
+    }
+
+    @Test("Unattended, end to end: Inbox is pressed, Send is refused before it starts, and the job log shows no committing action")
+    func nothingCommitted() async throws {
+        let press = PressTool()
+        let backend = ScriptedBackend([
+            AgentTurn(text: "", calls: [ToolCall(id: "c1", name: "ui_click", arguments: #"{"label":"Inbox"}"#)], rawAnthropic: nil, stopReason: "tool_calls"),
+            AgentTurn(text: "", calls: [ToolCall(id: "c2", name: "ui_click", arguments: #"{"label":"Send"}"#)], rawAnthropic: nil, stopReason: "tool_calls"),
+            AgentTurn(text: "Sending needs you.", calls: [], rawAnthropic: nil, stopReason: "end_turn"),
+        ])
+        let jobs = JobStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("chirkut-jobs-\(UUID().uuidString)", isDirectory: true))
+        let provider = AgentChatProvider(id: "t", displayName: "t", isOnDevice: false, tools: [press], status: { .ready }) { backend }
+        var refused: [String] = []
+        provider.approve = UnattendedApproval.approver(askEvery: { false }, refused: { _, detail in refused.append(detail) })
+        provider.jobs = jobs
+        provider.screenJudge = { _, _ in true }
+        for try await _ in provider.reply(to: "job: Send the draft to Ravi") {}
+        #expect(press.pressed == ["Inbox"])
+        #expect(refused == ["Click the button “Send” in Mail"])
+        let id = try #require(provider.lastJob)
+        #expect(jobs.committed(for: id).isEmpty)
+        // The audit itself: an approver that lets Send through would show up in it.
+        let careless = AgentChatProvider(id: "t", displayName: "t", isOnDevice: false, tools: [press],
+                                         status: { .ready }) { ScriptedBackend([AgentTurn(text: "", calls: [ToolCall(id: "c3", name: "ui_click", arguments: #"{"label":"Send"}"#)], rawAnthropic: nil, stopReason: "tool_calls")]) }
+        careless.approve = { _, _ in true }
+        careless.jobs = jobs
+        careless.screenJudge = { _, _ in true }
+        for try await _ in careless.reply(to: "job: Send it") {}
+        #expect(jobs.committed(for: try #require(careless.lastJob)).count == 1)
     }
 }
