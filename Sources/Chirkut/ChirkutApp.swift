@@ -614,6 +614,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["CHIRKUT_TASK_SUITE"] == nil {
             jobCards.refresh()
             startScheduler()
+            startIdleWork()
             // Jobs that ended before the index existed, or while it could not be written (slice 7.7).
             Task.detached(priority: .background) {
                 do { try RunIndex.standard.catchUp(.standard) } catch { NSLog("Chirkut: could not index past jobs: \(error)") }
@@ -777,6 +778,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// What jobs learned (slice 7.7): one memory for the tool, every job's snapshot and the Jobs page.
     let jobMemory = JobMemory(url: JobMemory.standardURL)
     lazy var scheduleList = ScheduleList(memory: jobMemory)
+    /// Tidying while the user is away and the Mac is on power (slice 7.7).
+    lazy var idleWork = IdleWork(index: .standard, jobs: .standard, book: scheduleList.book, memory: jobMemory)
     /// The scheduled run in progress, for its card's Stop.
     var scheduledRun: Task<Void, Error>?
     nonisolated static let scheduledRunBanner = "scheduled-run"
@@ -861,6 +864,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in await self?.scheduler.tick() }
         }
         scheduler.start()
+    }
+
+    /// Slice 7.7: re-index, count failing skills, and propose a shorter job memory, while the user is away on power.
+    private func startIdleWork() {
+        idleWork.idleSeconds = { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) }
+        idleWork.onPower = { PowerMonitor.read().onAdapter }
+        idleWork.isBusy = { [weak self] in
+            guard let self else { return true }
+            return self.chatStore.isResponding || self.scheduler.running != nil
+        }
+        idleWork.ask = { [weak self] system, user in
+            guard let ask = self?.providers.localAsk() else { throw ProviderError.badResponse }
+            return try await ask(system, user)
+        }
+        idleWork.start()
     }
 
     /// Jobs ("job: …" in the chat) are logged for an agent brain; other brains answer as before.
