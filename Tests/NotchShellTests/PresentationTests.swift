@@ -72,7 +72,9 @@ struct PresentationTests {
         let before = controller.state.islandSize
         controller.showActivity(.charging(percent: 81), for: .milliseconds(60))
         #expect(controller.state.islandSize.width == before.width + 2 * NotchLayout.compactActivityWing + 2 * NotchLayout.restingShoulder)
-        try? await Task.sleep(for: .milliseconds(150))
+        // The 60 ms timer's task can run late when the whole suite runs in parallel: a fixed 150 ms wait failed once in
+        // about ten full runs (2026-12-18). Wait until it clears, two seconds at most.
+        for _ in 0..<40 where controller.state.activity != nil { try? await Task.sleep(for: .milliseconds(50)) }
         #expect(controller.state.activity == nil)
         #expect(controller.state.islandSize == before)
     }
