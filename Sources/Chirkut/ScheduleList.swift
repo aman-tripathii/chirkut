@@ -76,8 +76,8 @@ struct JobsPage: View {
                tip: "Write a job in the chat with an \u{201C}every:\u{201D} line to schedule it.") {
             SKCard(title: "How to schedule a job") {
                 HStack(alignment: .top, spacing: 9) {
-                    SKInfo(text: "Runs while nobody watches can click and type, but anything that cannot be undone (send, delete, pay, submit, a Shortcut) is refused and you are told. They do not take pictures of the screen. A job that ends with nothing to report stays quiet; a failure always shows in the notch.")
-                    Text("job: Add up today's invoices in Suite Desk\nevery: weekday at 9:30\nbetween: 9:00 and 18:00  (for \u{201C}every 2 hours\u{201D} jobs)\nwhen idle  (only while you are away)")
+                    SKInfo(text: "Runs while nobody watches can click and type, but anything that cannot be undone (send, delete, pay, submit, a Shortcut) is refused and you are told. They do not take pictures of the screen. A job that ends with nothing to report stays quiet; a failure always shows in the notch. Give a job a \u{201C}done when:\u{201D} line with text the app shows when it is finished: without one, Chirkut cannot confirm a run and asks you to check each time.")
+                    Text("job: Add up today's invoices in Suite Desk\nevery: weekday at 9:30\ndone when: Suite Desk shows \"<text it shows when finished>\"\nbetween: 9:00 and 18:00  (for \u{201C}every 2 hours\u{201D} jobs)\nwhen idle  (only while you are away)")
                         .font(.system(size: 12, design: .monospaced)).foregroundStyle(SK.ink2).textSelection(.enabled)
                 }
             }

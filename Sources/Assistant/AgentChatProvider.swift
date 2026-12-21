@@ -559,7 +559,11 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
             let job = try schedules.add(ScheduledJob(name: ScheduleText.name(for: parsed.goal), goal: parsed.goal, schedule: parsed.schedule), from: scheduleOrigin)
             onScheduled?()
             let next = job.nextRun.map { " Next run: \(JobScheduler.clock($0))." } ?? ""
-            return "Scheduled \u{201C}\(job.name)\u{201D}: \(ScheduleText.describe(job.schedule)).\(next) With nobody watching, it can click and type, but it will not send, delete, pay or submit anything. Turn it off or remove it in Settings, Jobs."
+            // Without a check Chirkut can read off the screen, a run is never confirmed: the judge cannot say yes to a
+            // bare request (it said no to 9 of 9 screens, 2026-12-18), so every run would end "could not confirm".
+            let unchecked = GoalContract.parse(parsed.goal)?.verification.isEmpty ?? true
+            let hint = unchecked ? " It has no \u{201C}done when:\u{201D} line, so I cannot confirm a run by myself and will ask you to check each time. Add one like: done when: <App> shows \"<text it shows when finished>\"." : ""
+            return "Scheduled \u{201C}\(job.name)\u{201D}: \(ScheduleText.describe(job.schedule)).\(next) With nobody watching, it can click and type, but it will not send, delete, pay or submit anything. Turn it off or remove it in Settings, Jobs." + hint
         } catch {
             return error.localizedDescription
         }
