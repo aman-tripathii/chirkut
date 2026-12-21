@@ -11,6 +11,7 @@ struct HinglishTests {
         ("नहीं यार, पहले लंबा ब्रेक लो। सब समझना ज़रूरी नहीं", "Nahi yaar, pehle lamba brek lo. Sab samajhna zaruri nahi"),
         ("लड़की ने किताब पढ़ी और दोस्त के लिए फूल लाई", "Ladki ne kitab padhi aur dost ke liye phool lai"),
         ("Plan ready है, meeting 5 बजे", "Plan ready hai, meeting 5 baje"),
+        ("मोबाइल बालकनी में रखा है", "Mobile balcony mein rakha hai"),
     ])
     func writes(hindi: String, latin: String) { #expect(Hinglish.write(hindi) == latin) }
 
