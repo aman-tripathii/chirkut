@@ -386,11 +386,13 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                                     if let passes = outcome.passes { try? journal.record(.verdict(index: index, passes: passes)) }
                                 }
                             }
-                            verdict = Verifier.verdict(outcomes, handedBack: Self.asksUserToAct(answer) || runner.stoppedBy == .failures)
+                            verdict = Verifier.verdict(outcomes, handedBack: Self.asksUserAQuestion(answer) || runner.stoppedBy == .failures)
                             guard Verifier.sendsBack(verdict, outcomes), round < Self.verifyRounds else { break }
                             steps.append("› Not true on screen yet, doing it…")
                             backend.mustCall = true
-                            var sendBack = Verifier.sendBack(outcomes)
+                            // Stopped early: it said what it would do next, or never did anything.
+                            let stoppedEarly = !acted || Self.asksUserToAct(answer)
+                            var sendBack = Verifier.sendBack(outcomes, stoppedEarly: stoppedEarly)
                             if let planner = self.planner, let goal = journal.state.goal {
                                 steps.append("› Planning again with \(planner.name)…")
                                 show()
@@ -539,6 +541,14 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         let wrongPlace = #"\bnot (?:on |in )?the [\w' -]{1,30} tab\b"#
         return lower.contains("?") && asks.contains { lower.contains($0) } || stops.contains { lower.contains($0) }
             || lower.range(of: wrongPlace, options: .regularExpression) != nil
+    }
+
+    /// The answer asks the user something, as opposed to announcing a next step and stopping. Only a question hands
+    /// a job back: "I will now switch to the Amount tab to save that total." is an unfinished job that says so, and
+    /// the screen check sends it on. Counted as handed back, 26 of 35 blocked runs of a 90-run bench ended on such an
+    /// announcement and were never sent back (iMac, 2026-12-18).
+    nonisolated static func asksUserAQuestion(_ text: String) -> Bool {
+        text.contains("?") && asksUserToAct(text)
     }
 
     /// Saves a job written with schedule lines and says when it runs; nil for a job without them.
