@@ -8,6 +8,8 @@ public enum CreatureAct: String, CaseIterable, Sendable {
     /// crown, arms crossed, the heart, the pillow; and popcorn for a film, which he asked for.
     case music, lounge, coffee, cool, proud, grumpy, love, cozy, movie
     case hang, drop, climb, held, land, fly
+    /// Shows where Chirkut is about to click, then how the click went (built by `CreatureBrain`, which knows where).
+    case point, nod, shrug
 
     /// It finishes these before anything else, whatever happens.
     var isCommitted: Bool { [.hang, .drop, .climb, .held, .land, .fly].contains(self) }
@@ -201,6 +203,17 @@ extension CreatureAct {
             }
             return out
         case .walk: return [Beat(pose: [.stride: 1], seconds: 1)]
+        case .point: return [Beat(seconds: 0.5)]
+        case .nod:
+            // Yes, that worked: two quick nods and a small fist.
+            return [Beat(pose: [.nod: 13, .upper: 0.15], seconds: 0.17, mouth: .grin, eyes: .happy), Beat(pose: [.nod: -4], seconds: 0.15, mouth: .grin, eyes: .happy),
+                    Beat(pose: [.nod: 12, .upper: 0.15], seconds: 0.17, mouth: .grin, eyes: .happy),
+                    Beat(pose: [.nod: -2, .leftX: 150, .leftY: 40, .hip: 154, .roll: -4], seconds: pause(1.0...1.3), left: .fist, mouth: .grin, eyes: .happy, mark: .sparkle),
+                    Beat(seconds: 0.3)]
+        case .shrug:
+            // Nothing changed: palms up, head to one side, a question over it.
+            return [Beat(pose: [.leftX: 122, .leftY: -6, .rightX: 122, .rightY: -6, .hip: 158, .roll: -8, .upper: 0.32, .nod: -3, .squash: -0.03], seconds: pause(1.4...1.8), left: .palm, right: .palm, mark: .question),
+                    Beat(pose: [.upper: 0.3, .lookY: -0.3, .roll: -3], seconds: 0.6)]
         case .hang: return [Beat(pose: Self.hanging.with([.lean: 4, .roll: 4, .lookX: -0.5]), seconds: 0.8, left: .fist, right: .fist), Beat(pose: Self.hanging.with([.lean: -4, .roll: -4, .lookX: 0.5]), seconds: 0.8, left: .fist, right: .fist)]
         case .drop: return [Beat(pose: Self.hanging.with([.lookY: -0.9]), seconds: 0.35, left: .fist, right: .fist), Beat(pose: [.hip: 100, .squash: 0.14, .leftX: 120, .leftY: -10, .rightX: 120, .rightY: -10], seconds: 0.2, left: .wave, right: .wave), Beat(seconds: 0.5)]
         case .climb: return [Beat(pose: [.hip: 108, .squash: 0.1, .lookY: 0.9], seconds: 0.3), Beat(pose: Self.hanging, seconds: 0.5, left: .fist, right: .fist)]

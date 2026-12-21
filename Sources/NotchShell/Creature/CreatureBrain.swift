@@ -72,6 +72,12 @@ struct CreatureBrain: Sendable {
     private var sittingWith: CreatureProp??
     static let sittingActs: Set<CreatureAct> = [.sit, .read, .work, .sleep, .movie, .coffee, .music, .lounge, .cool, .cozy, .love]
     private var dice: CreatureDice
+    /// What Chirkut is about to click (screen points, as `feet`); it goes there and points until the click.
+    private(set) var aim: CGRect?
+    /// How the click went, shown once it is done.
+    private var reaction: CreatureAct?
+    /// In the air on its balloon beside a target, away from both floors.
+    private(set) var hovering = false
 
     init(seed: UInt64 = 1) {
         dice = CreatureDice(seed: seed)
@@ -156,6 +162,76 @@ struct CreatureBrain: Sendable {
         case .dance: habit = .dance; habitUntil = clock + 25
         default: once = order.act
         }
+    }
+
+    /// Chirkut is about to click `target`: it goes beside it and points at it until `clicked`.
+    mutating func point(at target: CGRect, _ world: World) {
+        aim = target
+        reaction = nil
+        destination = nil; once = nil; habit = nil; attention = nil; sittingWith = nil
+        seated = false; hidden = false
+        interrupt()
+    }
+
+    /// The click is done: a nod when it worked, a shrug when nothing changed.
+    mutating func clicked(worked: Bool) {
+        guard aim != nil else { return }
+        aim = nil
+        reaction = worked ? .nod : .shrug
+        interrupt()
+    }
+
+    /// Where it stands (or floats) to point at `target`: beside it on the floor it is near, on the side it comes
+    /// from, or in the air beside it, with the free left hand towards it.
+    static func spot(for target: CGRect, from feet: CGPoint, _ world: World) -> (feet: CGPoint, hover: Bool) {
+        let s = world.scale, away = 330 * s
+        func clamped(_ x: CGFloat) -> CGFloat { min(max(x, world.minX), world.maxX) }
+        // Its own height in points: up to half of it below the upper floor, or one and a half over the ground.
+        let tall = CreatureBody.height * s
+        let floor: CGFloat? = target.midY > world.upperY - tall / 2 ? world.upperY
+            : target.midY < world.groundY + tall * 1.5 ? world.groundY : nil
+        guard let floor else {
+            // Its right hand holds the balloon: it floats below the target's right corner, its head under the target,
+            // and points up with the left one. Never above: the overlay's label and its Stop are there.
+            let x = target.maxX + away <= world.maxX ? target.maxX + away : clamped(target.minX - away)
+            return (CGPoint(x: x, y: max(world.groundY, target.minY - tall * 1.05)), true)
+        }
+        let left = target.minX - away, right = target.maxX + away
+        var x = feet.x < target.midX ? left : right
+        if x < world.minX || x > world.maxX { x = x == left ? right : left }
+        return (CGPoint(x: clamped(x), y: floor), false)
+    }
+
+    /// Pointing at `target` from where it is now: the hand on its side reaches out along the line to it.
+    private func pointing(at target: CGRect, _ world: World) -> [Beat] {
+        let hip: CGFloat = hovering ? 195 : 146
+        let d = CGPoint(x: (target.midX - feet.x) / world.scale, y: (target.midY - feet.y) / world.scale)
+        let right = !hovering && d.x >= 0
+        let shoulder = CGPoint(x: right ? 84 : -84, y: hip + 134)
+        var v = CGPoint(x: d.x - shoulder.x, y: d.y - shoulder.y)
+        let far = max(hypot(v.x, v.y), 1)
+        v = CGPoint(x: v.x / far, y: v.y / far)
+        func arm(_ reach: CGFloat) -> Pose { right ? [.rightX: v.x * reach, .rightY: v.y * reach] : [.leftX: -v.x * reach, .leftY: v.y * reach] }
+        let base: Pose = (hovering ? CreatureAct.flying : [:]).with([.turn: v.x * 0.3, .lookX: v.x, .lookY: v.y, .lean: v.x * 3, .roll: -v.x * 5, .pupil: 1.1])
+        let hand: (left: CreatureHand, right: CreatureHand) = right ? (.rest, .point) : (.point, hovering ? .fist : .rest)
+        let prop: CreatureProp? = hovering ? .balloon : nil
+        return [Beat(pose: base.with(arm(240)), seconds: 0.9, left: hand.left, right: hand.right, mouth: .grin, prop: prop),
+                Beat(pose: base.with(arm(205)).with([.nod: 3]), seconds: 0.22, left: hand.left, right: hand.right, mouth: .grin, prop: prop),
+                Beat(pose: base.with(arm(240)), seconds: 0.8, left: hand.left, right: hand.right, mouth: .smile, prop: prop)]
+    }
+
+    /// Goes to its spot beside the target, then points.
+    private mutating func approach(_ target: CGRect, _ world: World) {
+        let (spot, hover) = Self.spot(for: target, from: feet, world)
+        if hover {
+            if hypot(spot.x - feet.x, spot.y - feet.y) > 3 { hovering = true; return fly(to: spot) }
+        } else {
+            if abs(spot.y - feet.y) > 2 || hovering { hovering = false; return fly(to: spot) }
+            if abs(spot.x - feet.x) > 4 { return walk(to: spot.x, pace: 2) }
+        }
+        act = .point
+        beats = pointing(at: target, world)
+        left = 0
     }
 
     var isHome: Bool { level == .home }
@@ -288,6 +364,7 @@ struct CreatureBrain: Sendable {
         case .walk where abs(walkTo - feet.x) > 1: stride()
         case .fly:
             if hypot(flyTo.x - feet.x, flyTo.y - feet.y) > 2 { return play(.fly) }
+            if hovering { return choose(world) }
             level = abs(feet.y - world.groundY) < abs(feet.y - world.upperY) ? .ground : .upper
             play(.land)
         case .sleep where attention == nil && destination == nil && !hidden && once == nil && (mood == .asleep || habit == .sleep && !isUrgent || (mood == .idle && !cheers && habit == nil)):
@@ -325,6 +402,26 @@ struct CreatureBrain: Sendable {
             return true
         }
         if let attention { return play(attention) }
+        if let reaction {
+            self.reaction = nil
+            act = reaction
+            // In the air the right hand keeps the balloon.
+            beats = reaction.beats(&dice).map { beat in
+                guard hovering else { return beat }
+                var beat = beat
+                beat.pose = CreatureAct.flying.with(beat.pose.filter { ![.rightX, .rightY, .hip].contains($0.key) })
+                beat.prop = .balloon; beat.right = .fist
+                return beat
+            }
+            left = 0
+            return
+        }
+        if let aim { return approach(aim, world) }
+        if hovering {
+            // Done: down to the nearer floor.
+            hovering = false
+            return fly(to: CGPoint(x: feet.x, y: abs(feet.y - world.upperY) < abs(feet.y - world.groundY) ? world.upperY : world.groundY))
+        }
         if hidden {
             if level == .ground { return fly(to: CGPoint(x: world.door.x, y: world.upperY)) }
             if abs(feet.x - world.door.x) > 1 { return walk(to: world.door.x, pace: 2) }
