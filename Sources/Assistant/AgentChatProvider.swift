@@ -62,6 +62,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     public private(set) var lastJob: UUID?
     public private(set) var lastAnswer: String?
 
+    /// Finished jobs, searchable by later ones (slice 7.7). Nil: not indexed.
+    public var pastJobs: RunIndex?
+
     /// What jobs learned, shown to each job as it starts and frozen for that job (slice 7.7). Nil: none.
     public var jobMemory: JobMemory?
 
@@ -402,6 +405,10 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                                                            only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
                         }
                         self.lastVerdict = verdict
+                        if let index = self.pastJobs, let id = self.lastJob, let events = try? journal.log.load(),
+                           let run = PastRun.from(events, job: id, checked: verdict) {
+                            do { try index.add(run) } catch { NSLog("Chirkut: could not index the job: \(error)") }
+                        }
                         if let skills = self.skills {
                             if let skill {
                                 skills.used(skill.id, done: verdict == .done)

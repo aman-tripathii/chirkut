@@ -142,7 +142,7 @@ public final class SkillBook {
             + "\nFollow them where they fit. Refs and values may differ this time: take a fresh snapshot and check the screen as you go."
     }
 
-    static let common: Set<String> = ["a", "an", "the", "in", "on", "of", "to", "and", "or", "for", "with", "from", "at", "by", "it", "its",
+    nonisolated static let common: Set<String> = ["a", "an", "the", "in", "on", "of", "to", "and", "or", "for", "with", "from", "at", "by", "it", "its",
                                       "is", "be", "that", "this", "s", "my", "me", "please", "then", "into", "as"]
 
     /// Shared words over all words of the two goals' first lines (Jaccard), small words left out.

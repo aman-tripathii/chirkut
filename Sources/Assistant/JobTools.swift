@@ -45,13 +45,13 @@ public final class JobScope {
     }
 
     /// Tools that exist only for a job's goal.
-    nonisolated static let jobOnly: Set<String> = ["http_request", "sqlite_query", "sqlite_execute", "job_memory"]
+    nonisolated static let jobOnly: Set<String> = ["http_request", "sqlite_query", "sqlite_execute", "job_memory", "search_past_jobs"]
 
     /// The tools the job's goal opened, to offer them whatever else was picked for the request.
     var toolNames: [String] {
         // Exact compute is useful in any job (totals, dates, reshaping), and it can touch nothing.
         // Job memory too (slice 7.7): any job may keep a lesson for later ones.
-        ["run_javascript", "job_memory"] + (domains.isEmpty ? [] : ["http_request"]) + (readable.isEmpty ? [] : ["sqlite_query"]) + (writable.isEmpty ? [] : ["sqlite_execute"])
+        ["run_javascript", "job_memory", "search_past_jobs"] + (domains.isEmpty ? [] : ["http_request"]) + (readable.isEmpty ? [] : ["sqlite_query"]) + (writable.isEmpty ? [] : ["sqlite_execute"])
     }
 }
 
