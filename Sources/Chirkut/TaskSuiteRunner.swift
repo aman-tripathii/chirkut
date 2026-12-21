@@ -15,7 +15,9 @@ import Foundation
 ///   CHIRKUT_TASK_PLANNER=off|local|cloud-anthropic|…   who plans those jobs (cloud needs CHIRKUT_TASK_CLOUD=1)
 ///   CHIRKUT_TASK_ESCALATION=off|cloud-anthropic|…      who takes a stuck step (needs CHIRKUT_TASK_CLOUD=1)
 ///   CHIRKUT_TASK_SKILLS=<path>             jobs keep and use skills in this file (never the user's); a skill a
-///                                          confirmed job stages is approved at once, so later runs of that task get it
+///                                          confirmed job stages is approved at once, so later runs of that task get it.
+///                                          A run the bench's checker passed counts as confirmed too: bench tasks have no
+///                                          "done when:" check, so the screen check never confirms one (run 7: 0 of 90)
 ///   CHIRKUT_SUITE_DESK=<path to Suite Desk.app>   the stand-in app for the multi-step tasks
 ///                                          (scripts/suite-desk.sh builds it); without it they are skipped
 ///
@@ -44,6 +46,16 @@ final class TaskSuiteRunner {
     private lazy var skillBook: SkillBook? = environment["CHIRKUT_TASK_SKILLS"].map { SkillBook(url: URL(fileURLWithPath: $0)) }
 
     init(app: AppDelegate) { self.app = app }
+
+    /// Bench only: a run the checker passed, with no skill given, leaves its steps as an approved skill, as a
+    /// confirmed job would in the app (after the user's Approve). True when one was saved.
+    private func saveSkill(from observation: SuiteObservation) -> Bool {
+        guard let book = skillBook, !observation.skill, let url = observation.jobLog,
+              let events = try? JobLog(url: url).load(), let goal = JobState(events: events).goal,
+              let steps = SkillDraft.steps(from: events), let skill = book.stage(goal: goal.outcome, steps: steps, source: nil) else { return false }
+        book.approve(skill.id)
+        return true
+    }
 
     func start(reportPath: String) {
         Task { @MainActor in
@@ -102,6 +114,7 @@ final class TaskSuiteRunner {
                         observation.skipped = "its window is on another Space (a full-screen app is in front)"
                     }
                     let failed = TaskSuite.failures(of: task, in: observation, probe: probe)
+                    observation.skillSaved = failed.isEmpty && observation.skipped == nil && saveSkill(from: observation)
                     // Checked first, then undone: what the assistant made is removed again.
                     let notUndone = await app.undoLog.undoAll(after: before)
                     observations.append(observation)
@@ -112,7 +125,7 @@ final class TaskSuiteRunner {
                                           "seconds": observation.seconds, "firstCall": observation.firstCall ?? -1,
                                           "peakAppMB": observation.peakApp / 1_048_576, "peakModelMB": observation.peakModel / 1_048_576, "characters": observation.characters, "failed": failed, "notUndone": notUndone, "planner": observation.planner ?? "", "plannerCharacters": observation.plannerCharacters,
                                           "escalations": observation.escalations, "escalatedCharacters": observation.escalatedCharacters,
-                                          "claimedDone": observation.error == nil && TaskSuite.claimsDone(observation.answer), "error": observation.error ?? "", "verdict": observation.verdict ?? "", "skill": observation.skill]))
+                                          "claimedDone": observation.error == nil && TaskSuite.claimsDone(observation.answer), "error": observation.error ?? "", "verdict": observation.verdict ?? "", "skill": observation.skill, "skillSaved": observation.skillSaved]))
                     await cleanUp(after: task, clipboard: runClipboard)
                     try? log.joined(separator: "\n").write(toFile: reportPath + ".jsonl", atomically: true, encoding: .utf8)
                 }
@@ -241,6 +254,7 @@ final class TaskSuiteRunner {
         observation.calls = calls.map { (name: $0.0, arguments: $0.1) }
         observation.verdict = (provider as? AgentChatProvider)?.lastVerdict?.rawValue
         observation.skill = (provider as? AgentChatProvider)?.lastSkill != nil
+        if let agent = provider as? AgentChatProvider, let id = agent.lastJob { observation.jobLog = agent.jobs?.url(for: id) }
         observation.planner = planner.map { ($0.isCloud ? "cloud: " : "local: ") + $0.name }
         observation.plannerCharacters = planner?.characters ?? 0
         if let agent = provider as? AgentChatProvider { (observation.escalations, observation.escalatedCharacters) = agent.lastEscalations }
