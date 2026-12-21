@@ -12,24 +12,30 @@ final class ScheduleList {
     /// Skills drafted from confirmed jobs (slice 7.7): the staged ones wait here for Approve.
     let book: SkillBook
     private(set) var skills: [Skill] = []
+    /// What jobs learned (slice 7.7), each lesson removable.
+    let memory: JobMemory?
+    private(set) var lessons: [JobLesson] = []
     private(set) var jobs: [ScheduledJob] = []
     private(set) var problem: String?
     /// The last week of runs in one line ("Last 7 days: 12 runs, 11 done, …"), nil before the first run.
     private(set) var week: String?
 
     init(store: ScheduleStore = .standard, log: RunLog = RunLog(url: JobNotepad.standard.folder.appendingPathComponent("runs.jsonl")),
-         book: SkillBook = SkillBook(url: SkillBook.standardURL)) {
+         book: SkillBook = SkillBook(url: SkillBook.standardURL), memory: JobMemory? = nil) {
         self.store = store
         self.log = log
         self.book = book
+        self.memory = memory
         refresh()
         book.onChange = { [weak self] in self?.skills = self?.book.skills ?? [] }
+        memory?.onChange = { [weak self] in self?.lessons = self?.memory?.lessons ?? [] }
     }
 
     func refresh() {
         do { jobs = try store.load(); problem = nil } catch { problem = "The schedule file could not be read: \(error.localizedDescription)" }
         week = RunLog.summary(log.load(), since: Date().addingTimeInterval(-7 * 86_400))
         skills = book.skills
+        lessons = memory?.lessons ?? []
     }
 
     func setEnabled(_ id: UUID, _ on: Bool) { change(id) { $0.enabled = on; if on { $0.nextRun = nil; $0.incident = nil } } }
@@ -85,9 +91,9 @@ struct JobsPage: View {
                 Text("No scheduled jobs yet.").font(.system(size: 12.5)).foregroundStyle(SK.ink2)
             }
             ForEach(list.jobs) { job in
-                SKItem(tile: .symbol(job.incident == nil ? "clock.arrow.circlepath" : "exclamationmark.triangle"), name: job.name,
+                SKItem(tile: .symbol(job.incident == nil ? "clock.arrow.circlepath" : "exclamationmark.triangle"), name: Self.short(job.name),
                        badge: job.enabled ? nil : "Off",
-                       description: ScheduleText.describe(job.schedule),
+                       description: ScheduleText.describe(job.schedule) + (job.name.count > 48 ? "\n" + job.name : ""),
                        meta: Self.meta(job)) {
                     SKSwitch(isOn: Binding(get: { job.enabled }, set: { list.setEnabled(job.id, $0) }), id: "job-\(job.id.uuidString)-on")
                     Button("Remove") { list.remove(job.id) }.buttonStyle(.skDanger).accessibilityIdentifier("job-\(job.id.uuidString)-remove")
@@ -99,9 +105,9 @@ struct JobsPage: View {
                 Text("No skills yet. When the screen check confirms a job done, its steps wait here for you.").font(.system(size: 12.5)).foregroundStyle(SK.ink2)
             }
             ForEach(list.skills) { skill in
-                SKItem(tile: .symbol(skill.status == .approved ? "checkmark.seal" : "hourglass"), name: skill.name,
+                SKItem(tile: .symbol(skill.status == .approved ? "checkmark.seal" : "hourglass"), name: Self.short(skill.name),
                        badge: skill.status == .approved ? nil : "Waiting for you",
-                       description: skill.steps.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n"),
+                       description: (skill.name.count > 48 ? skill.goal + "\n" : "") + skill.steps.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n"),
                        meta: skill.uses == 0 ? nil : "Used \(skill.uses) time\(skill.uses == 1 ? "" : "s"), confirmed done \(skill.successes)") {
                     if skill.status == .staged {
                         Button("Approve") { list.book.approve(skill.id) }.buttonStyle(.skDark).accessibilityIdentifier("skill-\(skill.id.uuidString)-approve")
@@ -109,9 +115,22 @@ struct JobsPage: View {
                     Button("Remove") { list.book.remove(skill.id) }.buttonStyle(.skDanger).accessibilityIdentifier("skill-\(skill.id.uuidString)-remove")
                 }
             }
+            SKSection(symbol: "brain.head.profile", title: "What jobs learned",
+                      subtitle: "Short lessons jobs keep for later jobs, \(JobMemory.limit) characters at most. A job sees them as they were when it started.")
+            if list.lessons.isEmpty {
+                Text("Nothing yet.").font(.system(size: 12.5)).foregroundStyle(SK.ink2)
+            }
+            ForEach(list.lessons) { lesson in
+                SKItem(tile: .symbol("lightbulb"), name: "Lesson", description: lesson.text, meta: "Learned \(ScheduleList.when(lesson.learned) ?? "")") {
+                    Button("Remove") { list.memory?.remove(lesson.id) }.buttonStyle(.skDanger).accessibilityIdentifier("lesson-\(lesson.id.uuidString)-remove")
+                }
+            }
         }
         .onAppear { list.refresh() }
     }
+
+    /// A card's name is one unwrapped line: long goals are cut, the full text stays in the line below or in Settings' list.
+    static func short(_ text: String) -> String { text.count > 48 ? String(text.prefix(47)) + "…" : text }
 
     static func meta(_ job: ScheduledJob) -> String {
         var parts: [String] = []

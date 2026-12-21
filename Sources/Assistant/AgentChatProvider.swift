@@ -62,6 +62,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     public private(set) var lastJob: UUID?
     public private(set) var lastAnswer: String?
 
+    /// What jobs learned, shown to each job as it starts and frozen for that job (slice 7.7). Nil: none.
+    public var jobMemory: JobMemory?
+
     /// Approved skills offered to jobs like the ones they came from, and drafts of new ones (slice 7.7). Nil: none.
     public var skills: SkillBook?
     /// Told when a confirmed job leaves a new skill waiting for approval.
@@ -251,6 +254,17 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     // A job like one done before, whose steps the user approved: those steps go with every request.
                     var skill: Skill?
                     if journal != nil { self.lastSkill = nil }
+                    // Job memory, read once here: lessons written during this job show from the next one on.
+                    if let journal, let memory = self.jobMemory {
+                        if let snapshot = memory.snapshot() {
+                            note = [note, "(Not said by the user: " + snapshot + ")"].filter { !$0.isEmpty }.joined(separator: "\n")
+                        }
+                        for case let tool as JobMemoryTool in self.tools {
+                            tool.seen = { journal.state.results.map(\.content) }
+                            tool.job = { [weak self] in self?.lastJob }
+                        }
+                    }
+                    defer { for case let tool as JobMemoryTool in self.tools { tool.seen = { [] }; tool.job = { nil } } }
                     if let journal, let skills = self.skills, let goal = journal.state.goal, let found = skills.match(goal.outcome) {
                         skill = found
                         self.lastSkill = found.id
