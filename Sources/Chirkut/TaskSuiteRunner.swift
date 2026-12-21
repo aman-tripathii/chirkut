@@ -14,6 +14,8 @@ import Foundation
 ///   CHIRKUT_TASK_AS_JOBS=1                 run each task as a job ("job: …"), checked on screen at the end
 ///   CHIRKUT_TASK_PLANNER=off|local|cloud-anthropic|…   who plans those jobs (cloud needs CHIRKUT_TASK_CLOUD=1)
 ///   CHIRKUT_TASK_ESCALATION=off|cloud-anthropic|…      who takes a stuck step (needs CHIRKUT_TASK_CLOUD=1)
+///   CHIRKUT_TASK_SKILLS=<path>             jobs keep and use skills in this file (never the user's); a skill a
+///                                          confirmed job stages is approved at once, so later runs of that task get it
 ///   CHIRKUT_SUITE_DESK=<path to Suite Desk.app>   the stand-in app for the multi-step tasks
 ///                                          (scripts/suite-desk.sh builds it); without it they are skipped
 ///
@@ -37,6 +39,9 @@ final class TaskSuiteRunner {
     private var deskApp: URL? { environment["CHIRKUT_SUITE_DESK"].map { URL(fileURLWithPath: $0) } }
     private var deskStateFile: URL { folder.appendingPathComponent("desk-state.json") }
     private static let calculator = "com.apple.calculator"
+
+    /// The bench's own skill book (CHIRKUT_TASK_SKILLS), shared by every run.
+    private lazy var skillBook: SkillBook? = environment["CHIRKUT_TASK_SKILLS"].map { SkillBook(url: URL(fileURLWithPath: $0)) }
 
     init(app: AppDelegate) { self.app = app }
 
@@ -107,7 +112,7 @@ final class TaskSuiteRunner {
                                           "seconds": observation.seconds, "firstCall": observation.firstCall ?? -1,
                                           "peakAppMB": observation.peakApp / 1_048_576, "peakModelMB": observation.peakModel / 1_048_576, "characters": observation.characters, "failed": failed, "notUndone": notUndone, "planner": observation.planner ?? "", "plannerCharacters": observation.plannerCharacters,
                                           "escalations": observation.escalations, "escalatedCharacters": observation.escalatedCharacters,
-                                          "claimedDone": observation.error == nil && TaskSuite.claimsDone(observation.answer), "error": observation.error ?? "", "verdict": observation.verdict ?? ""]))
+                                          "claimedDone": observation.error == nil && TaskSuite.claimsDone(observation.answer), "error": observation.error ?? "", "verdict": observation.verdict ?? "", "skill": observation.skill]))
                     await cleanUp(after: task, clipboard: runClipboard)
                     try? log.joined(separator: "\n").write(toFile: reportPath + ".jsonl", atomically: true, encoding: .utf8)
                 }
@@ -185,6 +190,10 @@ final class TaskSuiteRunner {
             planner = agent.planner
             let stuck = environment["CHIRKUT_TASK_ESCALATION"] ?? "off"
             agent.escalation = asJob && environment["CHIRKUT_TASK_CLOUD"] == "1" ? app.providers.jobEscalation(stuck) : nil
+            if asJob, let book = skillBook {
+                agent.skills = book
+                agent.onSkillStaged = { book.approve($0.id) }
+            }
             agent.observeCall = { calls.append(($0, $1)); firstCall = firstCall ?? Date() }
             let hidden = agent.hidden
             agent.hidden = { hidden().union(blocked) }
@@ -231,6 +240,7 @@ final class TaskSuiteRunner {
             .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         observation.calls = calls.map { (name: $0.0, arguments: $0.1) }
         observation.verdict = (provider as? AgentChatProvider)?.lastVerdict?.rawValue
+        observation.skill = (provider as? AgentChatProvider)?.lastSkill != nil
         observation.planner = planner.map { ($0.isCloud ? "cloud: " : "local: ") + $0.name }
         observation.plannerCharacters = planner?.characters ?? 0
         if let agent = provider as? AgentChatProvider { (observation.escalations, observation.escalatedCharacters) = agent.lastEscalations }

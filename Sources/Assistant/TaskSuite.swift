@@ -87,6 +87,8 @@ public struct SuiteObservation: Sendable {
     /// Steps a stronger model took, and the characters sent for them.
     public var escalations = 0
     public var escalatedCharacters = 0
+    /// Whether the job was given an approved skill (CHIRKUT_TASK_SKILLS).
+    public var skill = false
     public init() {}
 }
 
