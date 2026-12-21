@@ -843,6 +843,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self.scheduledRun = task
             defer { self.scheduledRun = nil }
+            // However the run ends, its log ends: the scheduler reruns the job, nobody resumes it from a card.
+            defer { if let id = agent.lastJob { JobStore.standard.closeIfOpen(id) } }
             do {
                 try await task.value
             } catch {

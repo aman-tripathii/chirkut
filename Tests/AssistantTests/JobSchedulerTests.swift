@@ -271,4 +271,27 @@ struct JobSchedulerTests {
         for try await _ in careless.reply(to: "job: Send it") {}
         #expect(jobs.committed(for: try #require(careless.lastJob)).count == 1)
     }
+
+    /// Fails every request, as a dropped network would.
+    final class FailingBackend: AgentBackend {
+        func turn(messages: [AgentMessage], tools: [ToolSpec], system: String, onText: @escaping (String) -> Void) async throws -> AgentTurn {
+            throw URLError(.notConnectedToInternet)
+        }
+    }
+
+    @Test("A run that broke off leaves an open log; closing it keeps it out of the unfinished-job cards; a finished log is left alone")
+    func closesLog() async throws {
+        let jobs = JobStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("chirkut-jobs-\(UUID().uuidString)", isDirectory: true))
+        let provider = AgentChatProvider(id: "t", displayName: "t", isOnDevice: false, tools: [], status: { .ready }) { FailingBackend() }
+        provider.jobs = jobs
+        await #expect(throws: (any Error).self) { for try await _ in provider.reply(to: "job: Check the inbox") {} }
+        let id = try #require(provider.lastJob)
+        #expect(jobs.unfinished().map(\.id) == [id], "the broken run would come back as a Resume card")
+        #expect(jobs.closeIfOpen(id))
+        #expect(jobs.unfinished().isEmpty)
+        let count = try JobLog(url: jobs.url(for: id)).load().count
+        #expect(jobs.closeIfOpen(id) == false)
+        #expect(try JobLog(url: jobs.url(for: id)).load().count == count)
+        #expect(jobs.closeIfOpen(UUID()) == false, "no log, nothing written")
+    }
 }
