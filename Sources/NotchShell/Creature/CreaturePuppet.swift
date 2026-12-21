@@ -6,8 +6,8 @@ import SpriteKit
 @MainActor
 final class CreaturePuppet: SKNode {
     /// What the window must hold around it.
-    static let canvas = CGSize(width: 880, height: 1290)
-    static let floor: CGFloat = 50
+    nonisolated static let canvas = CGSize(width: 880, height: 1290)
+    nonisolated static let floor: CGFloat = 50
 
     @MainActor private struct Limb {
         let side = SKNode(), strip: SKSpriteNode, tip: SKSpriteNode
@@ -365,7 +365,7 @@ final class CreaturePuppet: SKNode {
     private func smooth(_ t: CGFloat) -> CGFloat { let t = clamp(t); return t * t * (3 - 2 * t) }
     private func radians(_ degrees: CGFloat) -> CGFloat { degrees * .pi / 180 }
 
-    private static let rimShader = """
+    static let rimShader = """
     void main() {
         vec4 c = texture2D(u_texture, v_tex_coord); float a = 0.0;
         for (int i = 0; i < 12; i++) { float w = float(i) * 0.5236; a = max(a, texture2D(u_texture, v_tex_coord + vec2(cos(w), sin(w)) * u_step).a); }

@@ -795,6 +795,12 @@ public final class NotchController {
     /// The loudness of the voice being played, for the mouth; nil when there is none to follow.
     public var characterVoiceLevel: () -> Float? { get { CreaturePuppet.voiceLevel } set { CreaturePuppet.voiceLevel = newValue } }
     public func characterObey(_ order: CreatureOrder) { creature.obey(order) }
+    /// Sends the character beside `target` (AppKit screen points) to point at it, its window off `avoid`; false when it cannot.
+    public func characterPoint(at target: CGRect, avoid: CGRect? = nil) -> Bool { creature.point(at: target, avoid: avoid) }
+    public var characterAim: CGRect? { creature.aim }
+    public var characterIsPointing: Bool { creature.isPointing }
+    /// A nod when it worked, a shrug when nothing changed, nil when unknown.
+    public func characterClicked(worked: Bool?) { creature.clicked(worked: worked) }
     public func characterHush() { creature.hush() }
     /// Shows words beside it while it does `act`; `seconds` nil keeps them until the next call.
     public func characterSay(_ text: String, doing act: CreatureAct?, seconds: Double?, choices: [(String, () -> Void)] = [], onPress: (() -> Void)? = nil) {

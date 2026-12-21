@@ -7,6 +7,10 @@ import Foundation
 public enum ActionStage {
     /// Shows the target and its label, waits a moment, and returns false when the person pressed Stop.
     public static var show: ((_ target: CGRect, _ label: String) async -> Bool)?
+    /// After the action: true when the window changed, false when nothing did, nil when that was not checked.
+    public static var finished: ((_ worked: Bool?) -> Void)?
+
+    static func done(_ worked: Bool?) { finished?(worked) }
 
     /// Passes when nothing is hooked in or there is no place to show.
     static func preview(_ target: CGRect?, _ label: String) async throws {

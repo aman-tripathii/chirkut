@@ -133,6 +133,7 @@ final class ClickAtTool: AgentTool {
         try await ActionStage.preview(CGRect(x: point.x - 14, y: point.y - 14, width: 28, height: 28), label)
         let clicked = try await Pointer.click(CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2), pid: pid, expected: nil, poster: poster)
         store.window = nil   // the window may have changed: look again before the next click
+        ActionStage.done(nil)
         return "Clicked \(how) (\(Int(clicked.x)), \(Int(clicked.y)) on screen). Look again to see the result."
     }
 

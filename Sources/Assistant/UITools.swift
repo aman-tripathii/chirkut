@@ -512,6 +512,8 @@ final class UIClickTool: AgentTool {
         }
         log.record("clicked \(store.describe(arguments["ref"] as? String))", undo: nil)
         let change = await UIWalk.change(in: snapshot.pid, since: before)
+        // No change after a press the app accepted is not a failure (Save often shows nothing): unknown, no shrug.
+        ActionStage.done(change != nil ? true : pressed ? nil : false)
         let clicked = "Clicked the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}") in \(snapshot.appName) (\(how)). "
         guard let change else {
             let rowHint = AX.window(of: snapshot.pid).map { Self.noneSelected(UIWalk(window: $0).seen) } ?? ""
@@ -623,6 +625,7 @@ final class UITypeTool: AgentTool {
             log.record("typed into \(store.describe(ref))", undo: nil)
         }
         let label = entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}"
+        ActionStage.done(nil)
         return "Typed \(text.count) characters into the \(entry.kind)\(label) in \(snapshot.appName) (\(how))"
             + (landed ? "." : "; the field did not confirm the text, check with a new ui_snapshot.")
     }

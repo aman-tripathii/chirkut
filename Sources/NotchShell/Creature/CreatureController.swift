@@ -61,6 +61,32 @@ final class CreatureController {
         tick()
     }
 
+    // MARK: Pointing at what Chirkut is about to click
+
+    private var aimedAt: Date?
+
+    /// Sends it beside `target` (AppKit screen points) to point at it. False when it is not out, or the target is on
+    /// another display.
+    func point(at target: CGRect, avoid: CGRect?) -> Bool {
+        guard isOut, let world = world(), let screen = NSScreen.islandScreen, screen.frame.intersects(target) else { return false }
+        brain.point(at: target, avoid: avoid, world)
+        aimedAt = Date()
+        tick()
+        return true
+    }
+
+    /// Where it is pointing now, nil when it is not.
+    var aim: CGRect? { brain.aim }
+    /// It has arrived and is pointing.
+    var isPointing: Bool { brain.act == .point }
+
+    /// The action is done: a nod when it worked, a shrug when nothing changed, and nil when that is unknown.
+    func clicked(worked: Bool?) {
+        aimedAt = nil
+        if let worked { brain.clicked(worked: worked) } else { brain.release() }
+        tick()
+    }
+
     /// Points per pixel of the drawing, from Settings' size (the standing character's height).
     private var scale: CGFloat { CGFloat(state.appearance.creatureSize) / CreatureBody.height }
 
@@ -154,6 +180,8 @@ final class CreatureController {
     private func tick() {
         guard let panel, let view, let world = world() else { return }
         let now = Date()
+        // Never left pointing: an action that never reported back lets it go.
+        if let since = aimedAt, now.timeIntervalSince(since) > 12 { aimedAt = nil; brain.release() }
         let frame = brain.step(CGFloat(min(now.timeIntervalSince(last), 0.1)), world)
         last = now
         let size = CreatureView.size(scale)
