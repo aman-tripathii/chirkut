@@ -148,6 +148,7 @@ final class ClickTextTool: AgentTool {
         try await ActionStage.preview(frame, "Click \u{201C}\(text.prefix(40))\u{201D}")
         let point = try await Pointer.click(frame, pid: app.processIdentifier, expected: nil, poster: poster)
         log.record("clicked \u{201C}\(text)\u{201D} in \(app.localizedName ?? "an app")", undo: nil)
+        ActionStage.done(nil)
         return "Clicked \u{201C}\(text)\u{201D} in \(app.localizedName ?? "the app") at \(Int(point.x)), \(Int(point.y)). Take a ui_snapshot or read the screen to see the result."
     }
 }
@@ -216,6 +217,7 @@ final class DragTool: AgentTool {
         try await Pointer.drag(from: CGPoint(x: from.midX, y: from.midY), to: CGPoint(x: target.midX, y: target.midY),
                                pid: snapshot.pid, expected: element, poster: poster)
         log.record("dragged \(store.describe(arguments["from"] as? String)) onto \(to)", undo: nil)
+        ActionStage.done(nil)
         return "Dragged the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}") onto \(to) in \(snapshot.appName). Take a new ui_snapshot to see the result."
     }
 }
@@ -247,6 +249,7 @@ final class HoverTool: AgentTool {
         try Pointer.check(point, pid: snapshot.pid, expected: element)
         try poster.post(.move(point), to: .session)
         try await Task.sleep(for: .milliseconds(600))
+        ActionStage.done(nil)
         return "The pointer rests on the \(entry.kind)\(entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}"). Take a new ui_snapshot to see what appeared."
     }
 }

@@ -426,11 +426,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ActionStage.show = { [weak self] target, label in
             guard let self else { return true }
             var stopped = false
-            self.agentOverlay.show(target: target, label: label, onStop: { stopped = true })
+            // With pointing on, the character goes to the target first (at most 2.5 s), so you see where before it acts.
+            let top = NSScreen.screens.first?.frame.maxY ?? 0
+            let place = CGRect(x: target.minX, y: top - target.maxY, width: target.width, height: target.height)
+            let wanted = self.appearance.value.creaturePoints && self.notch.characterIsOut
+            self.agentOverlay.show(target: target, label: label, labelOnLeft: wanted, onStop: { stopped = true })
+            let points = wanted && self.notch.characterPoint(at: place, avoid: self.agentOverlay.labelFrame)
+            if points { for _ in 0..<50 where !stopped && !self.notch.characterIsPointing { try? await Task.sleep(for: .milliseconds(50)) } }
             for _ in 0..<7 where !stopped { try? await Task.sleep(for: .milliseconds(50)) }
             self.agentOverlay.hideNow()
-            if stopped { self.heyChirkut.log("overlay: stopped before \(label)") }
+            if stopped {
+                self.heyChirkut.log("overlay: stopped before \(label)")
+                if points { self.notch.characterClicked(worked: nil) }
+            }
             return !stopped
+        }
+        // After the action: a nod when the window changed, a shrug when nothing did.
+        ActionStage.finished = { [weak self] worked in
+            guard let self, self.notch.characterAim != nil else { return }
+            self.notch.characterClicked(worked: worked)
         }
         // Escape twice, anywhere: stop the answer, the acting and the speech.
         stopKey.onStop = { [weak self] in

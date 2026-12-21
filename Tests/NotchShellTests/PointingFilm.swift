@@ -90,7 +90,7 @@ struct PointingFilm {
         let shows = 1.2
         while clickedAt.map({ t < $0 + clip.after }) ?? (t < 20) {
             if t >= shows, brain.aim == nil, clickedAt == nil {
-                brain.point(at: clip.target, world)
+                brain.point(at: clip.target, avoid: desk.labelRect, world)
                 desk.showOverlay()
             }
             if brain.act == .point { pointingFor += 1 / Self.fps }
@@ -133,6 +133,8 @@ struct PointingFilm {
 private final class Desk {
     let clip: PointingFilm.Clip
     private let outline = SKShapeNode(), pill = SKNode(), button: SKShapeNode, buttonText: SKLabelNode
+    /// The label with Stop, where the character must not go.
+    private(set) var labelRect = CGRect.zero
     private var overlayFrom: Double?, overlayHide: Double?, pressAt: Double?
     private var showRequested = false, hideRequested = false, pressRequested = false, worked = false
     private var now = 0.0
@@ -205,7 +207,9 @@ private final class Desk {
         pill.addChild(stop)
         Desk.text("Stop", 11, .semibold, .black, at: CGPoint(x: labelWidth - 28, y: 8), in: pill)
         let above = frame.maxY + 6 + 26 > size.height - 24
-        pill.position = CGPoint(x: min(frame.minX, size.width - labelWidth - 8), y: above ? frame.minY - 32 : frame.maxY + 6)
+        // As the app shows it with pointing on: ending at the target's right edge.
+        pill.position = CGPoint(x: max(8, frame.maxX - labelWidth), y: above ? frame.minY - 32 : frame.maxY + 6)
+        labelRect = CGRect(x: pill.position.x, y: pill.position.y, width: labelWidth, height: 26)
         pill.alpha = 0; pill.zPosition = 41
         scene.addChild(pill)
     }

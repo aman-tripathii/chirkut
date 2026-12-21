@@ -61,6 +61,17 @@ struct AppearanceTests {
         #expect(size.width > 900 && size.height < 230, "all four widgets")
     }
 
+    @Test("Pointing before clicks is off until turned on, and a saved choice survives")
+    func pointing() throws {
+        #expect(!IslandAppearance().creaturePoints)
+        let old = try JSONDecoder().decode(IslandAppearance.self, from: Data(#"{"creature":true}"#.utf8))
+        #expect(old.creature && !old.creaturePoints)
+        var on = IslandAppearance()
+        on.creaturePoints = true
+        let back = try JSONDecoder().decode(IslandAppearance.self, from: JSONEncoder().encode(on))
+        #expect(back.creaturePoints)
+    }
+
     @Test("A blue or pink accent saved before they were removed loads as the default, keeping the rest")
     func removedAccents() throws {
         for old in ["blue", "pink"] {

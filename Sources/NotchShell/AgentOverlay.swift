@@ -21,9 +21,14 @@ public final class AgentOverlay {
         return CGRect(x: frame.maxX - 60, y: top - frame.maxY, width: 56, height: frame.height)
     }
 
+    /// The label with Stop (AppKit screen points) while it shows, for whatever must not cover it.
+    public var labelFrame: CGRect? { label?.isVisible == true ? label?.frame : nil }
+
     /// Shows the outline around `target` (global top-left points, as Accessibility and CGEvent use) and the label
     /// above it. `onStop` runs when Stop is pressed.
-    public func show(target: CGRect, label text: String, onStop: @escaping () -> Void) {
+    /// `labelOnLeft`: the label ends at the target's right edge instead of starting at its left one, leaving its right
+    /// side free (the character points from there).
+    public func show(target: CGRect, label text: String, labelOnLeft: Bool = false, onStop: @escaping () -> Void) {
         hideTask?.cancel()
         let frame = Self.appKit(target).insetBy(dx: -6, dy: -6)
         let outline = self.outline ?? Self.panel(clickable: false)
@@ -38,7 +43,7 @@ public final class AgentOverlay {
         let size = host.fittingSize
         // Above the target, inside its screen; below it when there is no room above.
         let screen = NSScreen.screens.first { $0.frame.intersects(frame) }?.visibleFrame ?? frame
-        var origin = CGPoint(x: frame.minX, y: frame.maxY + 6)
+        var origin = CGPoint(x: labelOnLeft ? frame.maxX - size.width : frame.minX, y: frame.maxY + 6)
         if origin.y + size.height > screen.maxY { origin.y = frame.minY - size.height - 6 }
         origin.x = min(max(origin.x, screen.minX + 4), screen.maxX - size.width - 4)
         pill.setFrame(CGRect(origin: origin, size: size), display: false)

@@ -169,6 +169,9 @@ struct ChirkutPage: View {
                         SKSlider(value: look.binding(\.creatureSize), range: 72...200, step: 4, left: "Tiny", right: "Large")
                             .accessibilityIdentifier("appearance-creature-size")
                     }
+                    SKLine(label: "Point before clicking", info: "Before Chirkut clicks or types in an app, the character goes to the spot and points at it, then nods when it worked or shrugs when nothing changed. Each action waits up to 2.5 seconds for it to get there.") {
+                        SKSwitch(isOn: look.binding(\.creaturePoints), id: "appearance-creature-points")
+                    }
                 }
                 SKLine(label: "In banners and empty tabs", info: "Its face on the closed notch shows how your agents are doing.") {
                     SKSwitch(isOn: look.binding(\.character), id: "appearance-character")

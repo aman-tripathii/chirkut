@@ -6,8 +6,8 @@ import SpriteKit
 @MainActor
 final class CreaturePuppet: SKNode {
     /// What the window must hold around it.
-    static let canvas = CGSize(width: 880, height: 1290)
-    static let floor: CGFloat = 50
+    nonisolated static let canvas = CGSize(width: 880, height: 1290)
+    nonisolated static let floor: CGFloat = 50
 
     @MainActor private struct Limb {
         let side = SKNode(), strip: SKSpriteNode, tip: SKSpriteNode

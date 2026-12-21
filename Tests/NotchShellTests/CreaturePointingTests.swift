@@ -39,17 +39,39 @@ struct CreaturePointingTests {
         #expect(hand == .point)
     }
 
-    @Test("Far from both floors it floats below the target, never above it, where the overlay's Stop is")
+    /// The character's window, as CreatureController places it.
+    private func window(_ frame: CreatureFrame) -> CGRect {
+        let size = CGSize(width: CreaturePuppet.canvas.width * world.scale, height: CreaturePuppet.canvas.height * world.scale)
+        return CGRect(x: frame.feet.x - size.width / 2, y: frame.feet.y - CreaturePuppet.floor * world.scale, width: size.width, height: size.height)
+    }
+
+    @Test("Far from both floors it floats on the target's right, pointing across with its free hand")
     func floats() throws {
         var brain = standing()
         let target = CGRect(x: 800, y: 420, width: 96, height: 32)
         brain.point(at: target, world)
         let frame = try #require(run(&brain, 20) { brain, _ in brain.act == .point })
         #expect(brain.hovering)
-        let top = frame.feet.y + CreatureBody.height * world.scale
-        #expect(top <= target.minY + 1)
+        #expect(frame.feet.x > target.maxX)
         #expect(frame.body.beat.left == .point)
         #expect(frame.body.prop == .balloon)
+        // Its shoulder about level with the target: pointing up from below hid the black hand in its black fur.
+        let shoulder = frame.feet.y + (195 + 134) * world.scale
+        #expect(abs(shoulder - target.midY) < 20)
+    }
+
+    @Test("Its body keeps off the overlay's label with Stop (its window's clear parts let clicks through)", arguments: [
+        CGRect(x: 800, y: 420, width: 96, height: 32), CGRect(x: 1096, y: 820, width: 64, height: 26), CGRect(x: 330, y: 136, width: 84, height: 28),
+    ])
+    func labelClear(target: CGRect) throws {
+        var brain = standing()
+        // A long label above the target, reaching well past its right edge.
+        let label = CGRect(x: target.minX, y: target.maxY + 6, width: 260, height: 26)
+        brain.point(at: target, avoid: label, world)
+        let frame = try #require(run(&brain, 25) { brain, _ in brain.act == .point })
+        let s = world.scale, body = CGRect(x: frame.feet.x - 360 * s, y: frame.feet.y, width: 720 * s, height: 1100 * s)
+        #expect(!body.intersects(label))
+        #expect(!window(frame).intersects(target))
     }
 
     @Test("It keeps pointing until the click, then nods if it worked or shrugs if nothing changed", arguments: [true, false])
@@ -77,6 +99,28 @@ struct CreaturePointingTests {
         brain.clicked(worked: true)
         let landed = run(&brain, 20) { brain, frame in !brain.hovering && brain.act != .fly && abs(frame.feet.y - 80) < 1 }
         #expect(landed != nil)
+    }
+
+    @Test("Its window never covers the target, wherever the target is", arguments: [
+        CGRect(x: 300, y: 820, width: 64, height: 26), CGRect(x: 1300, y: 820, width: 120, height: 26), CGRect(x: 800, y: 420, width: 96, height: 32),
+        CGRect(x: 60, y: 420, width: 40, height: 20), CGRect(x: 1380, y: 400, width: 50, height: 30), CGRect(x: 500, y: 120, width: 84, height: 28),
+    ])
+    func windowClear(target: CGRect) throws {
+        var brain = standing()
+        brain.point(at: target, world)
+        let frame = try #require(run(&brain, 25) { brain, _ in brain.act == .point })
+        #expect(!window(frame).intersects(target))
+    }
+
+    @Test("Released without a result it just stops pointing")
+    func released() throws {
+        var brain = standing()
+        brain.point(at: CGRect(x: 1100, y: brain.step(0, world).feet.y + 40, width: 64, height: 26), world)
+        _ = try #require(run(&brain, 15) { brain, _ in brain.act == .point })
+        brain.release()
+        _ = run(&brain, 0.1)
+        #expect(brain.aim == nil)
+        #expect(![CreatureAct.point, .nod, .shrug].contains(brain.act))
     }
 
     @Test("A click without a target changes nothing")

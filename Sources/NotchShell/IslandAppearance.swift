@@ -186,6 +186,9 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     public var creature = false
     /// How tall the character stands, 72…200 pt.
     public var creatureSize: Double = 96
+    /// Before Chirkut clicks in an app, the character goes to the button and points at it, then nods or shrugs.
+    /// Off until the user turns it on.
+    public var creaturePoints = false
     /// Which display the island lives on.
     public var display: Display = .automatic
     /// A banner when headphones or a speaker connect, with the battery.
@@ -224,6 +227,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         character = try c.decodeIfPresent(Bool.self, forKey: .character) ?? d.character
         creatureSize = min(max(try c.decodeIfPresent(Double.self, forKey: .creatureSize) ?? d.creatureSize, 72), 200)
         creature = try c.decodeIfPresent(Bool.self, forKey: .creature) ?? d.creature
+        creaturePoints = try c.decodeIfPresent(Bool.self, forKey: .creaturePoints) ?? d.creaturePoints
         display = (try? c.decodeIfPresent(Display.self, forKey: .display)) ?? d.display
         deviceBanners = try c.decodeIfPresent(Bool.self, forKey: .deviceBanners) ?? d.deviceBanners
         downloads = try c.decodeIfPresent(Bool.self, forKey: .downloads) ?? d.downloads
