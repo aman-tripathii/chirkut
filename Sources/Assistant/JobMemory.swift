@@ -29,6 +29,7 @@ public final class JobMemory {
     public init(url: URL) {
         self.url = url
         lessons = (try? JSONDecoder().decode([JobLesson].self, from: Data(contentsOf: url))) ?? []
+        proposal = try? JSONDecoder().decode([String].self, from: Data(contentsOf: proposalURL))
     }
 
     public static var standardURL: URL {
@@ -95,6 +96,47 @@ public final class JobMemory {
         save()
     }
 
+    /// A shorter version of the lessons, written while the user was away (IdleWork), waiting for Approve.
+    public private(set) var proposal: [String]?
+
+    var proposalURL: URL { url.deletingPathExtension().appendingPathExtension("proposal.json") }
+
+    /// Keeps a shorter version for approval; false when it is not shorter, is empty, or would not fit.
+    @discardableResult
+    public func propose(_ shorter: [String], now: Date = Date()) -> Bool {
+        let size = shorter.reduce(0) { $0 + $1.count }
+        guard !shorter.isEmpty, size < used, size <= Self.limit else { return false }
+        proposal = shorter
+        writeProposal()
+        return true
+    }
+
+    /// Replaces the lessons with the approved shorter version.
+    public func acceptProposal(now: Date = Date()) {
+        guard let proposal else { return }
+        lessons = proposal.map { JobLesson(text: $0, learned: now, job: nil) }
+        self.proposal = nil
+        writeProposal()
+        save()
+    }
+
+    public func dismissProposal() {
+        proposal = nil
+        writeProposal()
+        onChange?()
+    }
+
+    private func writeProposal() {
+        if let proposal {
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try? JSONEncoder().encode(proposal).write(to: proposalURL, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: proposalURL.path)
+        } else {
+            try? FileManager.default.removeItem(at: proposalURL)
+        }
+        onChange?()
+    }
+
     private func find(_ words: String) throws -> Int {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         let matches = lessons.indices.filter { !words.isEmpty && lessons[$0].text.range(of: words, options: .caseInsensitive) != nil }
@@ -104,6 +146,8 @@ public final class JobMemory {
     }
 
     private func save() {
+        // The lessons changed: a shorter version written from the old ones would drop the change. It goes.
+        if proposal != nil { proposal = nil; writeProposal() }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             let encoder = JSONEncoder()

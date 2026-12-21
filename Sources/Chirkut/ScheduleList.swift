@@ -15,6 +15,8 @@ final class ScheduleList {
     /// What jobs learned (slice 7.7), each lesson removable.
     let memory: JobMemory?
     private(set) var lessons: [JobLesson] = []
+    /// A shorter version of the lessons, waiting for Approve.
+    private(set) var proposal: [String]?
     private(set) var jobs: [ScheduledJob] = []
     private(set) var problem: String?
     /// The last week of runs in one line ("Last 7 days: 12 runs, 11 done, …"), nil before the first run.
@@ -28,7 +30,7 @@ final class ScheduleList {
         self.memory = memory
         refresh()
         book.onChange = { [weak self] in self?.skills = self?.book.skills ?? [] }
-        memory?.onChange = { [weak self] in self?.lessons = self?.memory?.lessons ?? [] }
+        memory?.onChange = { [weak self] in self?.lessons = self?.memory?.lessons ?? []; self?.proposal = self?.memory?.proposal }
     }
 
     func refresh() {
@@ -36,6 +38,7 @@ final class ScheduleList {
         week = RunLog.summary(log.load(), since: Date().addingTimeInterval(-7 * 86_400))
         skills = book.skills
         lessons = memory?.lessons ?? []
+        proposal = memory?.proposal
     }
 
     func setEnabled(_ id: UUID, _ on: Bool) { change(id) { $0.enabled = on; if on { $0.nextRun = nil; $0.incident = nil } } }
@@ -106,7 +109,7 @@ struct JobsPage: View {
             }
             ForEach(list.skills) { skill in
                 SKItem(tile: .symbol(skill.status == .approved ? "checkmark.seal" : "hourglass"), name: Self.short(skill.name),
-                       badge: skill.status == .approved ? nil : "Waiting for you",
+                       badge: skill.status == .staged ? "Waiting for you" : skill.struggling ? "Not working well" : nil,
                        description: (skill.name.count > 48 ? skill.goal + "\n" : "") + skill.steps.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n"),
                        meta: skill.uses == 0 ? nil : "Used \(skill.uses) time\(skill.uses == 1 ? "" : "s"), confirmed done \(skill.successes)") {
                     if skill.status == .staged {
@@ -117,6 +120,14 @@ struct JobsPage: View {
             }
             SKSection(symbol: "brain.head.profile", title: "What jobs learned",
                       subtitle: "Short lessons jobs keep for later jobs, \(JobMemory.limit) characters at most. A job sees them as they were when it started.")
+            if let proposal = list.proposal {
+                SKItem(tile: .symbol("wand.and.stars"), name: "A shorter version", badge: "Waiting for you",
+                       description: proposal.map { "- " + $0 }.joined(separator: "\n"),
+                       meta: "Written on this Mac while you were away, from the lessons below only. \(proposal.reduce(0) { $0 + $1.count }) characters instead of \(list.lessons.reduce(0) { $0 + $1.text.count }).") {
+                    Button("Use it") { list.memory?.acceptProposal() }.buttonStyle(.skDark).accessibilityIdentifier("memory-proposal-accept")
+                    Button("Dismiss") { list.memory?.dismissProposal() }.buttonStyle(.skOutline).accessibilityIdentifier("memory-proposal-dismiss")
+                }
+            }
             if list.lessons.isEmpty {
                 Text("Nothing yet.").font(.system(size: 12.5)).foregroundStyle(SK.ink2)
             }

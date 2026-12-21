@@ -165,6 +165,18 @@ final class ProviderSettings {
             + CloudService.allCases.filter { state($0).hasKey }.map { ("cloud-\($0.rawValue)", $0.displayName + " (cloud)") }
     }
 
+    /// One request to the first installed model on this Mac, without tools; nil when none is installed. For work done
+    /// while the user is away (IdleWork): never a cloud model, which would send their lessons off the Mac unasked.
+    func localAsk() -> ((_ system: String, _ user: String) async throws -> String)? {
+        guard let model = installedModels.first else { return nil }
+        let file = store.installedURL(model)
+        return { system, user in
+            let endpoint = try await LlamaServer.shared.endpoint(for: file)
+            return try await OpenAIAgentBackend(baseURL: endpoint.baseURL, key: endpoint.key, model: model.id, callText: false)
+                .turn(messages: [.user(user)], tools: [], system: system) { _ in }.text
+        }
+    }
+
     /// The planner for `choice` (the saved one when nil). `localFile`: the model file the brain runs on, when local.
     func jobPlanner(_ choice: String? = nil, localFile: URL?, localModel: String?) -> JobPlanner? {
         let choice = choice ?? plannerChoice
