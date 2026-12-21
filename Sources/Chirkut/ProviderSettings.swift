@@ -149,6 +149,7 @@ final class ProviderSettings {
     var observeCall: ((_ name: String, _ arguments: String) -> Void)?
     /// Tools not to offer now. Set by the app.
     var hiddenTools: () -> Set<String> = { [] }
+    static let visionTools: Set<String> = ["look_at_window", "click_at"]
     /// Who plans jobs (slice 7.4): "off", "local" (the model on this Mac) or "cloud-<service>". Off by default:
     /// a cloud planner is used only after the user picks it here, which is the consent for sending it job goals.
     static let plannerKey = "jobs.planner"
@@ -257,7 +258,10 @@ final class ProviderSettings {
                     : OpenAIAgentBackend(baseURL: service.baseURL, key: key, model: model)
             }
             provider.approve = approve
-            provider.hidden = hiddenTools
+            // Pictures of windows for a cloud model only with the user's yes (VisionPrivacy; LookTool checks again).
+            provider.hidden = { [hiddenTools] in
+                VisionPrivacy.cloudConsent ? hiddenTools().subtracting(Self.visionTools) : hiddenTools().union(Self.visionTools)
+            }
             provider.observeCall = observeCall
             provider.fallback = localFallback()
             provider.planner = jobPlanner(localFile: nil, localModel: nil)

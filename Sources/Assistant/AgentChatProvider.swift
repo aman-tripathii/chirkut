@@ -166,6 +166,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         self.lastJob = id
                     }
                     if journal != nil { self.lastAnswer = nil }
+                    // Where this turn's pictures would go (VisionPrivacy): nowhere for a model on this Mac.
+                    VisionPrivacy.destination = self.isOnDevice ? nil : self.displayName
                     let backend = ResilientBackend(primary: try await self.makeBackend(), fallback: self.isOnDevice ? nil : self.fallback, isLocal: self.isOnDevice)
                     backend.explain = self.explainError
                     // A local model may restart on a new port: keep the conversation, swap the link.

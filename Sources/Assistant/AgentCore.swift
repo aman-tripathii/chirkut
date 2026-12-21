@@ -345,7 +345,8 @@ public final class AgentRunner {
                 onEvent(.notice("Asking \(escalation.name) for this step"))
                 if let stronger = try? await escalation.make() {
                     (stronger as? ToolChoosing)?.mustCall = true
-                    turn = try? await stronger.turn(messages: sent, tools: offered, system: turnSystem) { onEvent(.text($0)) }
+                    // Never a picture: one taken for the model on this Mac must not reach a cloud one unasked.
+                    turn = try? await stronger.turn(messages: Self.withoutPictures(sent), tools: offered, system: turnSystem) { onEvent(.text($0)) }
                     escalations += 1
                     escalatedCharacters += size + (turn.map { $0.text.count + $0.calls.reduce(0) { $0 + $1.arguments.count } } ?? 0)
                 }
@@ -500,6 +501,14 @@ public final class AgentRunner {
 
     /// Both directions (Codex's normalize): a call with no result gets "Not run (interrupted)",
     /// and a result with no call (left behind when history was cut) is dropped.
+    /// The same messages with every picture taken out of the tool results (their text stays).
+    static func withoutPictures(_ messages: [AgentMessage]) -> [AgentMessage] {
+        messages.map { message in
+            guard case .results(let results) = message, results.contains(where: { $0.image != nil }) else { return message }
+            return .results(results.map { var result = $0; result.image = nil; return result })
+        }
+    }
+
     static func repaired(_ messages: [AgentMessage]) -> [AgentMessage] {
         var out: [AgentMessage] = []
         var index = 0
