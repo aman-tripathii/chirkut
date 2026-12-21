@@ -5,9 +5,10 @@ import ImageIO
 import UniformTypeIdentifiers
 
 /// The model's eyes (Phase 6, local): a picture of an app's window for a model that can see (Gemma 4 E4B with its
-/// vision file), for what Accessibility cannot list: drawings, canvases, pictures, apps that give no text. And a click
-/// at a point the model picks in that picture. Only offered while the running model can see (LlamaServer.canSee).
-/// The picture stays on this Mac: it goes to the local model only.
+/// vision file, or a cloud model the user let see windows), for what Accessibility cannot list: drawings, canvases,
+/// pictures, apps that give no text. And a click at a point the model picks in that picture. A picture goes to a cloud
+/// model only under VisionPrivacy's rules: the user's consent, never an app on the never list, and a note in the
+/// notch each time.
 @MainActor
 final class VisionStore {
     /// The window the last picture showed (global top-left points), to turn a point in it into a place on screen.
@@ -36,9 +37,15 @@ final class LookTool: AgentTool, ShowsPicture {
         let access = ScreenAccess.check()
         guard access == .allowed || access == .refused else { throw ToolFailure(ScreenAccess.problem(access) ?? "Chirkut cannot see the screen.") }
         let app = try TargetApp.named(arguments["app"] as? String)
+        let destination = VisionPrivacy.destination
+        if let refusal = VisionPrivacy.refusal(bundleID: app.bundleIdentifier, appName: app.localizedName ?? "that app", destination: destination,
+                                               consent: VisionPrivacy.cloudConsent, never: VisionPrivacy.neverCapture) {
+            throw ToolFailure(refusal)
+        }
         guard let window = ScreenFeed.frontWindow(of: app.processIdentifier) else { throw ToolFailure("\(app.localizedName ?? "That app") has no window open.") }
         let capture = try await ScreenFeed.capture(window: window.id, frame: window.frame)
         guard let jpeg = Self.jpeg(capture.image, longSide: Self.longSide) else { throw ToolFailure("Could not make the picture.") }
+        if let destination { VisionPrivacy.onSend?(app.localizedName ?? "a window", destination) }
         picture = jpeg
         store.window = capture.frame
         store.windowID = window.id

@@ -406,6 +406,7 @@ struct LevelBars: View {
 // MARK: - Assistant
 
 struct AssistantPage: View {
+    @AppStorage(VisionPrivacy.consentKey) private var cloudSees = false
     let app: AppDelegate
     @State private var tools = UserDefaults.standard.object(forKey: ProviderSettings.toolsKey) as? Bool ?? true
     @State private var askEvery = UserDefaults.standard.bool(forKey: CommitGate.askEveryKey)
@@ -441,10 +442,13 @@ struct AssistantPage: View {
                             options: settings.plannerChoices)
                         .accessibilityIdentifier("settings-job-planner")
                 }
-                SKLine(label: "Hand a stuck step to", info: "When the model on this Mac fails a job's step twice in a row, a stronger cloud model takes that one step (at most three times a job), then the model on this Mac carries on. It receives what the local model sees for that step, including the text of the app window it is working in. Off by default.") {
+                SKLine(label: "Hand a stuck step to", info: "When the model on this Mac fails a job's step twice in a row, a stronger cloud model takes that one step (at most three times a job), then the model on this Mac carries on. It receives what the local model sees for that step, including the text of the app window it is working in, never a picture of it. Off by default.") {
                     SKPopup(selection: Binding(get: { settings.escalationChoice }, set: { settings.escalationChoice = $0 }),
                             options: settings.escalationChoices)
                         .accessibilityIdentifier("settings-job-escalation")
+                }
+                SKLine(label: "Let cloud models see windows", info: "With a cloud brain, Chirkut may send a picture of the app window it is working in, for drawings, canvases and apps that give no text, and click what the model points at. The notch says each time a picture goes out. Never for password managers, Keychain, Messages, WhatsApp, Telegram or Signal. Off by default: with a brain on this Mac, pictures never leave it.") {
+                    SKSwitch(isOn: $cloudSees, id: "settings-cloud-sees-windows")
                 }
                 SKLine(label: "Ask before every action", info: "Off: Chirkut clicks and types on its own, showing where with an outline and a Stop button, and asks you only before something that cannot be undone, such as sending, deleting, paying or buying. On: it asks before every action.") {
                     SKSwitch(isOn: Binding(get: { askEvery }, set: { askEvery = $0; UserDefaults.standard.set($0, forKey: CommitGate.askEveryKey) }), id: "settings-ask-every-action")

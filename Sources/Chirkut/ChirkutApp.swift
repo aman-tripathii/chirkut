@@ -441,6 +441,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return !stopped
         }
+        // Every picture of a window that goes to a cloud model is said in the notch (VisionPrivacy).
+        VisionPrivacy.onSend = { [weak self] app, destination in self?.notch.flash("Sent a picture of \(app) to \(destination)", for: .seconds(3)) }
         // After the action: a nod when the window changed, a shrug when nothing did.
         ActionStage.finished = { [weak self] worked in
             guard let self, self.notch.characterAim != nil else { return }

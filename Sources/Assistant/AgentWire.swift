@@ -17,7 +17,9 @@ enum AgentWire {
     }
 
     static func anthropicMessages(_ messages: [AgentMessage]) -> [[String: Any]] {
-        messages.map { message in
+        // As on the OpenAI path, only the newest picture goes: inside its tool_result, which takes image blocks.
+        let newestPicture = messages.lastIndex { if case .results(let results) = $0 { results.contains { $0.image != nil } } else { false } }
+        return messages.enumerated().map { index, message in
             switch message {
             case .user(let text):
                 return ["role": "user", "content": text]
@@ -33,8 +35,14 @@ enum AgentWire {
                 }
                 return ["role": "assistant", "content": blocks]
             case .results(let results):
-                return ["role": "user", "content": results.map {
-                    ["type": "tool_result", "tool_use_id": $0.callID, "content": $0.content, "is_error": $0.isError]
+                return ["role": "user", "content": results.map { result -> [String: Any] in
+                    guard index == newestPicture, let image = result.image else {
+                        return ["type": "tool_result", "tool_use_id": result.callID, "content": result.content, "is_error": result.isError]
+                    }
+                    return ["type": "tool_result", "tool_use_id": result.callID, "is_error": result.isError, "content": [
+                        ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": image.base64EncodedString()]],
+                        ["type": "text", "text": result.content],
+                    ] as [[String: Any]]]
                 }]
             }
         }
