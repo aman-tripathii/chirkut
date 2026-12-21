@@ -136,6 +136,10 @@ public enum JobEvent: Codable, Equatable, Sendable {
     case verdict(index: Int, passes: Bool)
     case resumed(at: Date)
     case stopped(StoppedBy)
+    /// The screen check's verdict on the whole job, written once it ends (slice 7.7). A job with `.done` here is a
+    /// checked run: its log is a trace worth keeping. Always the last line of its run, so a build that does not know
+    /// this event reads everything before it.
+    case checked(Verdict)
 }
 
 /// A job rebuilt from its log.
@@ -155,6 +159,8 @@ public struct JobState: Sendable {
     public private(set) var transcript: [JobMessage] = []
     public private(set) var results: [JobResult] = []
     public private(set) var stoppedBy: StoppedBy?
+    /// The screen check's verdict on the job as it last ended; nil while it runs or when it was never checked.
+    public private(set) var checked: Verdict?
     public private(set) var resumes = 0
     /// Approvals asked and not answered.
     public private(set) var pendingApprovals: [Approval] = []
@@ -184,7 +190,7 @@ public struct JobState: Sendable {
         case .said(let message):
             transcript.append(message)
             // A follow-up asked within the job (a nudge to finish) reopens it until its own stop.
-            if case .user = message { stoppedBy = nil }
+            if case .user = message { stoppedBy = nil; checked = nil }
         case .result(let result): results.append(result)
         case .actionStarted(let callID, let key, let commit): inFlight[callID] = (key, commit)
         case .actionFinished(let callID, let ok):
@@ -207,7 +213,9 @@ public struct JobState: Sendable {
             commitsThisRun = []
             pendingApprovals = []
             stoppedBy = nil
+            checked = nil
         case .stopped(let reason): stoppedBy = reason
+        case .checked(let verdict): checked = verdict
         }
     }
 
@@ -371,6 +379,16 @@ public struct JobStore: Sendable {
     public func discard(_ id: UUID) throws {
         try JobLog(url: url(for: id)).repair()
         try JobLog(url: url(for: id)).append(.stopped(.userStop))
+    }
+
+    /// Jobs the screen check confirmed done: the checked runs, whose logs are the traces kept for later training.
+    public func verified() -> [UUID] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "jsonl" }.compactMap { url in
+            guard let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent), let events = try? JobLog(url: url).load(),
+                  JobState(events: events).checked == .done else { return nil }
+            return id
+        }
     }
 
     /// Jobs whose log has no stop: they were running when Chirkut quit or crashed.
