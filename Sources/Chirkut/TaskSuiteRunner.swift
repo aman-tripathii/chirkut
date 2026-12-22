@@ -134,7 +134,8 @@ final class TaskSuiteRunner {
                                           "seconds": observation.seconds, "firstCall": observation.firstCall ?? -1,
                                           "peakAppMB": observation.peakApp / 1_048_576, "peakModelMB": observation.peakModel / 1_048_576, "characters": observation.characters, "failed": failed, "notUndone": notUndone, "planner": observation.planner ?? "", "plannerCharacters": observation.plannerCharacters,
                                           "escalations": observation.escalations, "escalatedCharacters": observation.escalatedCharacters,
-                                          "claimedDone": observation.error == nil && TaskSuite.claimsDone(observation.answer), "error": observation.error ?? "", "verdict": observation.verdict ?? "", "skill": observation.skill, "skillSaved": observation.skillSaved]))
+                                          "claimedDone": observation.error == nil && TaskSuite.claimsDone(observation.answer), "error": observation.error ?? "", "verdict": observation.verdict ?? "", "skill": observation.skill, "skillSaved": observation.skillSaved,
+                                          "job": observation.jobID?.uuidString ?? ""]))
                     await cleanUp(after: task, clipboard: runClipboard)
                     try? log.joined(separator: "\n").write(toFile: reportPath + ".jsonl", atomically: true, encoding: .utf8)
                 }
