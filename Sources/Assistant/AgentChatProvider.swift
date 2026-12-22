@@ -316,6 +316,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                             if !steps.isEmpty { steps[steps.count - 1] = (ok ? "✓ " : "✗ ") + Self.label(name) }
                             if ok, actions.contains(name) { acted = true }
                             if actions.contains(name) { failed[name] = ok ? nil : done.last }
+                            // A job's actions, for the voice that says its progress (slice 8.1).
+                            if journal != nil, actions.contains(name), let summary = done.last { JobActivity.onAction?(summary, ok) }
                             if !done.isEmpty { done[done.count - 1] += ok ? " (worked)" : " (failed)" }
                         case .notice(let words):
                             steps.append("› " + words + "…")

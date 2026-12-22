@@ -182,6 +182,8 @@ extension AppDelegate {
         notch.open(tab: .chat)
         chatStore.draft = typed
         chatStore.send(byVoice: true)
+        // The read-back counts as the first thing said: the next line comes 20 seconds later at the earliest.
+        spokenJob = JobProgressVoice(started: Date())
     }
 
     func ask(_ question: String) {
