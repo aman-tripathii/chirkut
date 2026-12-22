@@ -52,3 +52,20 @@ struct SpokenJobTests {
                 == "Starting a job: Fill the form. There is no check, so you confirm it at the end.")
     }
 }
+
+@Suite("Approving a card by voice")
+struct VoiceApprovalTests {
+    @Test("A clear yes allows", arguments: ["yes", "Yes.", "yeah", "Yes, go ahead", "allow it", "do it", "haan", "Haan, kar do", "हाँ", "हाँ कर दो", "ji haan"])
+    func yes(heard: String) { #expect(SpokenJob.approves(heard)) }
+
+    @Test("Anything else is a no, including okay and a yes inside a longer sentence", arguments: [
+        "no", "nahi", "wait", "okay", "hmm", "", "yes but not to Ravi", "I said yes yesterday", "let's get lunch", "Say yes or no",
+    ])
+    func no(heard: String) { #expect(!SpokenJob.approves(heard)) }
+
+    @Test("The question names the action and the answer wanted")
+    func asks() {
+        #expect(SpokenJob.asks("Send the mail to ravi@example.com") == "Allow: Send the mail to ravi@example.com? Say yes or no.")
+        #expect(SpokenJob.asks(String(repeating: "x", count: 200)).count < 120)
+    }
+}

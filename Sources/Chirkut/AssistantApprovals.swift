@@ -32,4 +32,7 @@ final class AssistantApprovals {
     func ask(title: String, detail: String) async -> Bool { await queue.ask(title: title, detail: detail) }
 
     func resolve(_ id: String, allow: Bool) { queue.resolve(id, allow: allow) }
+
+    /// The card shown last, for a spoken yes or no (slice 8.1): only that card, never an older one.
+    var newest: ApprovalQueue.Item? { queue.items.last }
 }

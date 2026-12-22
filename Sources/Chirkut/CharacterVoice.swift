@@ -146,6 +146,16 @@ extension AppDelegate {
             }
             Task {
                 // People talk to each other too: the brain decides whether this was for Chirkut.
+                // A voice-started job waiting on a card (slice 8.1): a clear yes allows that card, anything else is a no.
+                // Before the "is this for me" judge, which could take a bare "yes" for side talk and let the card time out.
+                if self.spokenJob != nil, let card = self.assistantApprovals.newest {
+                    let yes = SpokenJob.approves(order)
+                    self.heyChirkut.log("approval by voice: \(yes ? "yes" : "no") (\"\(order)\") for \(card.detail)")
+                    self.assistantApprovals.resolve(card.id, allow: yes)
+                    self.sayToUser(yes ? "Okay, doing it." : "Okay, not doing it.")
+                    self.heyChirkut.answered()
+                    return
+                }
                 if !wasCalled, let judge = self.chatStore.provider as? JudgingProvider, let decision = await judge.judge(order, wasCalled: false), !decision.isForMe { return self.heyChirkut.ignored() }
                 // While a job runs, what is said to Chirkut changes it (slice 8.1): it goes in the job's log and with
                 // every later step. "Stop" was handled above; a new job waits until this one ends.

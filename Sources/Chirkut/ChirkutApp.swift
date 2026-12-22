@@ -614,7 +614,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.heyChirkut.log("allowed without asking: \(detail)")
                 return true
             }
-            let allowed = await self.assistantApprovals.ask(title: title, detail: detail)
+            // A job started by voice asks aloud too (slice 8.1): yes allows, anything else or 30 s of silence is a no.
+            guard self.spokenJob != nil else {
+                let allowed = await self.assistantApprovals.ask(title: title, detail: detail)
+                if allowed { InputArbiter.shared.allowed() }
+                return allowed
+            }
+            let asking = Task { @MainActor in await self.assistantApprovals.ask(title: title, detail: detail) }
+            // The card goes up as the ask starts; wait the few turns that takes, never for long.
+            for _ in 0..<20 where self.assistantApprovals.newest?.detail != detail { await Task.yield() }
+            let card = self.assistantApprovals.newest.flatMap { $0.detail == detail ? $0.id : nil }
+            self.sayToUser(SpokenJob.asks(detail))
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(30))
+                guard let self, let card, self.assistantApprovals.newest?.id == card else { return }
+                self.heyChirkut.log("approval by voice: no answer in 30 s, denied: \(detail)")
+                self.assistantApprovals.resolve(card, allow: false)
+            }
+            // A stopped job still declines its card, as the queue does for the asking task.
+            let allowed = await withTaskCancellationHandler { await asking.value } onCancel: { asking.cancel() }
             if allowed { InputArbiter.shared.allowed() }
             return allowed
         }

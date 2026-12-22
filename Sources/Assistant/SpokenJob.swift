@@ -69,6 +69,25 @@ public enum SpokenJob {
         return text
     }
 
+    /// A spoken answer to an approval card: only a clear yes allows; anything else is a no (the plan's rule: a wrong
+    /// "yes" sends or deletes something, a wrong "no" only stops a job). "Okay" alone is not a yes: it is said in passing.
+    public static func approves(_ heard: String) -> Bool {
+        let text = heard.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: ".,!?।"))
+            .replacingOccurrences(of: ",", with: "")
+        let yes: Set<String> = [
+            "yes", "yeah", "yep", "yes please", "yes do it", "yes go ahead", "allow", "allow it", "go ahead", "do it",
+            "haan", "haa", "haan ji", "ji haan", "haan kar do", "kar do", "haan karo", "हाँ", "हां", "हाँ कर दो", "कर दो",
+        ]
+        return yes.contains(text)
+    }
+
+    /// What Chirkut asks when a voice-started job needs a yes.
+    public static func asks(_ detail: String) -> String {
+        let action = detail.count > 90 ? String(detail.prefix(89)) + "…" : detail
+        return "Allow: \(action)? Say yes or no."
+    }
+
     /// What Chirkut says when it takes a change.
     public static func amended(_ change: String) -> String { "Changing the job: \(change)." }
 
