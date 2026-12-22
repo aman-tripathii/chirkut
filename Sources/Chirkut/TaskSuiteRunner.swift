@@ -20,6 +20,9 @@ import Foundation
 ///                                          "done when:" check, so the screen check never confirms one (run 7: 0 of 90)
 ///   CHIRKUT_TASK_TRACES=<folder>           jobs keep training rows there (slice 8.2); a run the bench's checker passed
 ///                                          keeps its rows, any other run's are deleted
+///   CHIRKUT_TASK_IMPORT_KEY=<service>:<file>   a bench machine's provider key, imported into the Keychain from this
+///                                          logged-in session and the file deleted (the teacher pass, slice 8.2)
+///   CHIRKUT_TASK_CHAR_BUDGET=<characters>  stop the suite once the runs have sent this much (a cloud brain's cost cap)
 ///   CHIRKUT_SUITE_DESK=<path to Suite Desk.app>   the stand-in app for the multi-step tasks
 ///                                          (scripts/suite-desk.sh builds it); without it they are skipped
 ///
@@ -70,6 +73,13 @@ final class TaskSuiteRunner {
     }
 
     private func run(reportPath: String) async {
+        if let spec = environment["CHIRKUT_TASK_IMPORT_KEY"], let colon = spec.firstIndex(of: ":"),
+           let service = CloudService(rawValue: String(spec[..<colon])) {
+            let imported = app.providers.importKey(service, from: URL(fileURLWithPath: String(spec[spec.index(after: colon)...])))
+            NSLog("Chirkut task suite: \(imported ? "imported" : "could not import") the \(service.rawValue) key")
+        }
+        let budget = Int(environment["CHIRKUT_TASK_CHAR_BUDGET"] ?? "")
+        var sentSoFar = 0
         let runs = Int(environment["CHIRKUT_TASK_RUNS"] ?? "") ?? 5
         let only = environment["CHIRKUT_TASK_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
         let allowCloud = environment["CHIRKUT_TASK_CLOUD"] == "1"
@@ -110,6 +120,8 @@ final class TaskSuiteRunner {
                     continue
                 }
                 for _ in 0..<runs {
+                    // The cost cap: past the budget, no more runs (what is done so far is reported).
+                    if let budget, sentSoFar >= budget { break }
                     let before = app.undoLog.entries.count
                     var observation = await runOnce(task, brain: brain)
                     // A window on another Space (a full-screen app in front) cannot be read through
@@ -119,6 +131,7 @@ final class TaskSuiteRunner {
                         observation.skipped = "its window is on another Space (a full-screen app is in front)"
                     }
                     let failed = TaskSuite.failures(of: task, in: observation, probe: probe)
+                    sentSoFar += observation.characters + observation.plannerCharacters + observation.escalatedCharacters
                     observation.skillSaved = failed.isEmpty && observation.skipped == nil && saveSkill(from: observation)
                     // The screen check never confirms a bench job (no done-when line), so the checker's pass is what
                     // counts as the skill's success; otherwise every skill would read 0 successes and look broken.
