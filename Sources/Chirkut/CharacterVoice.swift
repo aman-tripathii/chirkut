@@ -147,6 +147,13 @@ extension AppDelegate {
             Task {
                 // People talk to each other too: the brain decides whether this was for Chirkut.
                 if !wasCalled, let judge = self.chatStore.provider as? JudgingProvider, let decision = await judge.judge(order, wasCalled: false), !decision.isForMe { return self.heyChirkut.ignored() }
+                // "Start a job to …" (slice 8.1): before the quick phrases and commands, so a job that mentions
+                // scrolling is not taken for a scroll. The goal is read back in one sentence, then the job starts.
+                if let typed = SpokenJob.typed(order), let goal = GoalContract.parse(typed) {
+                    self.heyChirkut.log("job by voice: \(goal.headline)")
+                    self.startSpokenJob(typed, readBack: SpokenJob.readBack(goal))
+                    return
+                }
                 if await self.runSpoken(order) {
                     // Logged, or the talk log reads "no action" for a scroll or click the character did (2026-12-15).
                     self.heyChirkut.log("done without the assistant: \(SpokenCommand.parse(order).map { "\($0)" } ?? "a quick phrase") for \"\(order)\"")
@@ -165,6 +172,16 @@ extension AppDelegate {
         heyChirkut.start()
         talkKey.onTap = { [weak self] in self?.heyChirkut.toggleTalk() }
         talkKey.refresh()
+    }
+
+    /// A job said aloud: its goal read back (shown, and said when spoken replies are on), then started as if typed.
+    func startSpokenJob(_ typed: String, readBack: String) {
+        hushAnswer()
+        notch.characterSay(readBack, doing: .think, seconds: 6)
+        if voiceSettings.spokenReplies, attention.soundsEnabled, !quiet.isQuiet, !voice.isListening { sayAloud(readBack) }
+        notch.open(tab: .chat)
+        chatStore.draft = typed
+        chatStore.send(byVoice: true)
     }
 
     func ask(_ question: String) {
