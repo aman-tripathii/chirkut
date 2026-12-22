@@ -935,6 +935,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agent.jobMemory = jobMemory
             agent.pastJobs = .standard
             agent.onSkillStaged = { [weak self] _ in self?.notch.flash("Chirkut kept the steps of that job. Approve them in Settings, Jobs.", for: .seconds(5)) }
+            // Confirmed jobs' steps for training, only while Settings' switch is on (slice 8.2).
+            agent.traces = traces
         }
         return provider
     }
@@ -969,6 +971,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let stopKey = StopKey()
     /// Where Chirkut is about to act, shown over the screen (Phase 3).
     let agentOverlay = AgentOverlay()
+    /// Keeps confirmed jobs' steps for training while Settings' switch is on (slice 8.2).
+    lazy var traces: TraceRecorder = {
+        let recorder = TraceRecorder(folder: TraceRecorder.standardFolder)
+        recorder.enabled = { TraceRecorder.isOn }
+        recorder.discardStale()
+        return recorder
+    }()
     /// A job started by voice is running: when its progress was last said (slice 8.1).
     var spokenJob: JobProgressVoice?
     private var dragCheck: DragCheckRun?

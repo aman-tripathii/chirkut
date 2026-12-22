@@ -406,6 +406,7 @@ struct LevelBars: View {
 // MARK: - Assistant
 
 struct AssistantPage: View {
+    @AppStorage(TraceRecorder.key) private var keepTraces = false
     @AppStorage(VisionPrivacy.consentKey) private var cloudSees = false
     let app: AppDelegate
     @State private var tools = UserDefaults.standard.object(forKey: ProviderSettings.toolsKey) as? Bool ?? true
@@ -446,6 +447,9 @@ struct AssistantPage: View {
                     SKPopup(selection: Binding(get: { settings.escalationChoice }, set: { settings.escalationChoice = $0 }),
                             options: settings.escalationChoices)
                         .accessibilityIdentifier("settings-job-escalation")
+                }
+                SKLine(label: "Keep jobs for training", info: "When a job is confirmed done, Chirkut keeps what the model saw at each step and what it did, on this Mac only (Application Support, Chirkut, Traces), to teach a future model. Never pictures. Jobs that were not confirmed are deleted. Off by default.") {
+                    SKSwitch(isOn: $keepTraces, id: "settings-keep-traces")
                 }
                 SKLine(label: "Let cloud models see windows", info: "With a cloud brain, Chirkut may send a picture of the app window it is working in, for drawings, canvases and apps that give no text, and click what the model points at. The notch says each time a picture goes out. Never for password managers, Keychain, Messages, WhatsApp, Telegram or Signal. Off by default: with a brain on this Mac, pictures never leave it.") {
                     SKSwitch(isOn: $cloudSees, id: "settings-cloud-sees-windows")

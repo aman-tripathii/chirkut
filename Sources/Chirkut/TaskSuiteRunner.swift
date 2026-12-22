@@ -18,6 +18,8 @@ import Foundation
 ///                                          confirmed job stages is approved at once, so later runs of that task get it.
 ///                                          A run the bench's checker passed counts as confirmed too: bench tasks have no
 ///                                          "done when:" check, so the screen check never confirms one (run 7: 0 of 90)
+///   CHIRKUT_TASK_TRACES=<folder>           jobs keep training rows there (slice 8.2); a run the bench's checker passed
+///                                          keeps its rows, any other run's are deleted
 ///   CHIRKUT_SUITE_DESK=<path to Suite Desk.app>   the stand-in app for the multi-step tasks
 ///                                          (scripts/suite-desk.sh builds it); without it they are skipped
 ///
@@ -41,6 +43,9 @@ final class TaskSuiteRunner {
     private var deskApp: URL? { environment["CHIRKUT_SUITE_DESK"].map { URL(fileURLWithPath: $0) } }
     private var deskStateFile: URL { folder.appendingPathComponent("desk-state.json") }
     private static let calculator = "com.apple.calculator"
+
+    /// Training rows (CHIRKUT_TASK_TRACES), kept for runs the bench's checker passed.
+    private lazy var traces: TraceRecorder? = environment["CHIRKUT_TASK_TRACES"].map { TraceRecorder(folder: URL(fileURLWithPath: $0, isDirectory: true), decidesItself: false) }
 
     /// The bench's own skill book (CHIRKUT_TASK_SKILLS), shared by every run.
     private lazy var skillBook: SkillBook? = environment["CHIRKUT_TASK_SKILLS"].map { SkillBook(url: URL(fileURLWithPath: $0)) }
@@ -118,6 +123,7 @@ final class TaskSuiteRunner {
                     // The screen check never confirms a bench job (no done-when line), so the checker's pass is what
                     // counts as the skill's success; otherwise every skill would read 0 successes and look broken.
                     if failed.isEmpty, observation.skipped == nil, let id = observation.skillID { skillBook?.confirmed(id) }
+                    if let job = observation.jobID { traces?.finish(job: job, confirmed: failed.isEmpty && observation.skipped == nil, source: "bench checker") }
                     // Checked first, then undone: what the assistant made is removed again.
                     let notUndone = await app.undoLog.undoAll(after: before)
                     observations.append(observation)
@@ -206,6 +212,7 @@ final class TaskSuiteRunner {
             planner = agent.planner
             let stuck = environment["CHIRKUT_TASK_ESCALATION"] ?? "off"
             agent.escalation = asJob && environment["CHIRKUT_TASK_CLOUD"] == "1" ? app.providers.jobEscalation(stuck) : nil
+            if asJob { agent.traces = traces }
             if asJob, let book = skillBook {
                 agent.skills = book
                 agent.onSkillStaged = { book.approve($0.id) }
@@ -258,7 +265,7 @@ final class TaskSuiteRunner {
         observation.verdict = (provider as? AgentChatProvider)?.lastVerdict?.rawValue
         observation.skill = (provider as? AgentChatProvider)?.lastSkill != nil
         observation.skillID = (provider as? AgentChatProvider)?.lastSkill
-        if let agent = provider as? AgentChatProvider, let id = agent.lastJob { observation.jobLog = agent.jobs?.url(for: id) }
+        if let agent = provider as? AgentChatProvider, let id = agent.lastJob { observation.jobLog = agent.jobs?.url(for: id); observation.jobID = id }
         observation.planner = planner.map { ($0.isCloud ? "cloud: " : "local: ") + $0.name }
         observation.plannerCharacters = planner?.characters ?? 0
         if let agent = provider as? AgentChatProvider { (observation.escalations, observation.escalatedCharacters) = agent.lastEscalations }
