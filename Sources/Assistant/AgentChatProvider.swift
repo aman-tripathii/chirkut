@@ -89,6 +89,14 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     /// The job running now, if any.
     public private(set) var activeJob: UUID?
 
+    /// The user changes the running job, said or typed while it runs (slice 8.1). It goes in the job's log, and the
+    /// runner sends it with every later step. False when no job is running.
+    @discardableResult
+    public func amend(_ text: String) -> Bool {
+        guard activeJob != nil, let journal = runner?.journal else { return false }
+        do { try journal.amend(text); return true } catch { return false }
+    }
+
     /// What the screen check of the last job came to (slice 7.3), for the task suite.
     public private(set) var lastVerdict: Verdict?
     /// A judge for checks no text match can decide. Nil uses the local model (`mind`), when there is one.

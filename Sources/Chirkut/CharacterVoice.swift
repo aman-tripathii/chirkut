@@ -147,6 +147,18 @@ extension AppDelegate {
             Task {
                 // People talk to each other too: the brain decides whether this was for Chirkut.
                 if !wasCalled, let judge = self.chatStore.provider as? JudgingProvider, let decision = await judge.judge(order, wasCalled: false), !decision.isForMe { return self.heyChirkut.ignored() }
+                // While a job runs, what is said to Chirkut changes it (slice 8.1): it goes in the job's log and with
+                // every later step. "Stop" was handled above; a new job waits until this one ends.
+                if self.chatStore.isResponding, let agent = self.chatStore.provider as? AgentChatProvider, agent.activeJob != nil {
+                    if SpokenJob.typed(order) != nil {
+                        self.sayToUser("A job is already running. Say stop first, then start the new one.")
+                    } else if let change = SpokenJob.amendment(order), agent.amend(change) {
+                        self.heyChirkut.log("job changed by voice: \(change)")
+                        self.sayToUser(SpokenJob.amended(change))
+                    }
+                    self.heyChirkut.answered()
+                    return
+                }
                 // "Start a job to …" (slice 8.1): before the quick phrases and commands, so a job that mentions
                 // scrolling is not taken for a scroll. The goal is read back in one sentence, then the job starts.
                 if let typed = SpokenJob.typed(order), let goal = GoalContract.parse(typed) {
@@ -172,6 +184,12 @@ extension AppDelegate {
         heyChirkut.start()
         talkKey.onTap = { [weak self] in self?.heyChirkut.toggleTalk() }
         talkKey.refresh()
+    }
+
+    /// A short line about a running job: shown by the character, said when spoken replies are on.
+    func sayToUser(_ line: String) {
+        notch.characterSay(line, doing: .listen, seconds: 5)
+        if voiceSettings.spokenReplies, attention.soundsEnabled, !quiet.isQuiet, !voice.isListening { sayAloud(line) }
     }
 
     /// A job said aloud: its goal read back (shown, and said when spoken replies are on), then started as if typed.
