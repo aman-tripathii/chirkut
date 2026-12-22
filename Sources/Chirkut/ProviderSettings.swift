@@ -382,6 +382,20 @@ final class ProviderSettings {
         services[service, default: ServiceState()].keyDraft = text
     }
 
+    /// A bench machine's key (CHIRKUT_TASK_IMPORT_KEY): read once from a file, saved to the Keychain from this logged-in
+    /// session (over SSH the login keychain is locked), and the file deleted whatever happens. Never logged.
+    func importKey(_ service: CloudService, from url: URL) -> Bool {
+        defer { try? FileManager.default.removeItem(at: url) }
+        guard let key = try? String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return false }
+        do {
+            try keychain.save(key, for: service.rawValue)
+            services[service]?.hasKey = true
+            return true
+        } catch {
+            return false
+        }
+    }
+
     func saveKey(_ service: CloudService) {
         let key = state(service).keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
