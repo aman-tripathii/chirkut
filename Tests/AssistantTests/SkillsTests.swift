@@ -104,6 +104,42 @@ struct SkillsTests {
         #expect(third.lastSkill == book.skills[0].id && book.skills[0].uses == 1 && book.skills[0].successes == 1)
     }
 
+    @Test("Each step's request shows the skill with the done steps ticked and the next one marked")
+    func progress() async throws {
+        let book = Self.book()
+        _ = try await job(book)
+        book.approve(try #require(book.skills.first).id)
+        let (_, backend) = try await job(book)
+        func asked(_ step: Int) -> String { backend.seen[step].compactMap { if case .user(let text) = $0 { text } else { nil } }.last ?? "" }
+        #expect(asked(0).contains("1. Click the tab “Inbox” in Suite Desk (next)"))
+        #expect(asked(1).contains("1. Click the tab “Inbox” in Suite Desk (done)"))
+        #expect(asked(1).contains("2. Click the tab “Amount” in Suite Desk (next)"))
+        #expect(asked(1).contains("Never redo a done step"))
+        #expect(asked(2).contains("All these steps are done"))
+    }
+
+    @Test("Done steps are matched in order; an action off the list or out of order ticks nothing")
+    func doneCount() {
+        let steps = ["Click A", "Click B", "Click C"]
+        #expect(SkillBook.doneCount(steps, actions: []) == 0)
+        #expect(SkillBook.doneCount(steps, actions: ["Click A", "Type x", "Click B"]) == 2)
+        #expect(SkillBook.doneCount(steps, actions: ["Click B", "Click C"]) == 0)
+        #expect(SkillBook.doneCount(steps, actions: ["Click A", "Click A", "Click B", "Click C", "Click C"]) == 3)
+    }
+
+    @Test("A success confirmed elsewhere counts once per use, never more than the uses")
+    func confirmed() {
+        let book = Self.book()
+        let skill = Skill(goal: "Add up the invoices", steps: ["Click A"], status: .approved)
+        book.stage(goal: skill.goal, steps: skill.steps, source: nil)
+        let id = book.skills[0].id
+        book.approve(id)
+        book.used(id, done: false)
+        book.confirmed(id)
+        book.confirmed(id)
+        #expect(book.skills[0].uses == 1 && book.skills[0].successes == 1)
+    }
+
     @Test("An unconfirmed job stages nothing")
     func unconfirmed() async throws {
         let book = Self.book()

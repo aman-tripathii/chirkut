@@ -115,6 +115,9 @@ final class TaskSuiteRunner {
                     }
                     let failed = TaskSuite.failures(of: task, in: observation, probe: probe)
                     observation.skillSaved = failed.isEmpty && observation.skipped == nil && saveSkill(from: observation)
+                    // The screen check never confirms a bench job (no done-when line), so the checker's pass is what
+                    // counts as the skill's success; otherwise every skill would read 0 successes and look broken.
+                    if failed.isEmpty, observation.skipped == nil, let id = observation.skillID { skillBook?.confirmed(id) }
                     // Checked first, then undone: what the assistant made is removed again.
                     let notUndone = await app.undoLog.undoAll(after: before)
                     observations.append(observation)
@@ -254,6 +257,7 @@ final class TaskSuiteRunner {
         observation.calls = calls.map { (name: $0.0, arguments: $0.1) }
         observation.verdict = (provider as? AgentChatProvider)?.lastVerdict?.rawValue
         observation.skill = (provider as? AgentChatProvider)?.lastSkill != nil
+        observation.skillID = (provider as? AgentChatProvider)?.lastSkill
         if let agent = provider as? AgentChatProvider, let id = agent.lastJob { observation.jobLog = agent.jobs?.url(for: id) }
         observation.planner = planner.map { ($0.isCloud ? "cloud: " : "local: ") + $0.name }
         observation.plannerCharacters = planner?.characters ?? 0

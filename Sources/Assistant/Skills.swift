@@ -116,6 +116,9 @@ public final class SkillBook {
     /// A job was given this skill; `done` when the screen check confirmed it.
     public func used(_ id: UUID, done: Bool) { edit(id) { $0.uses += 1; if done { $0.successes += 1 } } }
 
+    /// A use counted as a success after all, when something other than the screen check confirmed it (the bench's checker).
+    public func confirmed(_ id: UUID) { edit(id) { $0.successes = min($0.uses, $0.successes + 1) } }
+
     private func edit(_ id: UUID, _ change: (inout Skill) -> Void) {
         guard let index = skills.firstIndex(where: { $0.id == id }) else { return }
         change(&skills[index])
@@ -136,10 +139,40 @@ public final class SkillBook {
     }
 
     /// What the model is told with a job the skill fits.
-    public static func hint(_ skill: Skill) -> String {
-        "The user approved these steps for a job like this one; they worked before:\n"
-            + skill.steps.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
-            + "\nFollow them where they fit. Refs and values may differ this time: take a fresh snapshot and check the screen as you go."
+    public static func hint(_ skill: Skill) -> String { hint(skill, done: []) }
+
+    /// The skill's steps with those already done ticked and the next one marked, rebuilt every step from the job's
+    /// log. Given as a plain list, the steps made the local model start over after each snapshot: checkboxes clicked 9
+    /// times, flipping back and forth, and one draft typed 22 times (exit check, 2026-12-21).
+    public static func hint(_ skill: Skill, done actions: [String]) -> String {
+        let count = doneCount(skill.steps, actions: actions)
+        let lines = skill.steps.enumerated().map { index, step in
+            index < count ? "\(index + 1). \(step) (done)" : index == count ? "\(index + 1). \(step) (next)" : "\(index + 1). \(step)"
+        }
+        let advice = count >= skill.steps.count
+            ? "All these steps are done: check the screen once, then finish."
+            : "Do each step once, in order, from the next one. Never redo a done step: clicking a checkbox or switch again turns it back. Refs change between snapshots: take a fresh one before a click, and skip a step the screen shows is already as wanted."
+        return "The user approved these steps for a job like this one; they worked before:\n" + lines.joined(separator: "\n") + "\n" + advice
+    }
+
+    /// How many of the skill's steps are done: its steps matched in order against the actions that worked.
+    static func doneCount(_ steps: [String], actions: [String]) -> Int {
+        var next = 0
+        for action in actions where next < steps.count && action == steps[next] { next += 1 }
+        return next
+    }
+
+    /// Every action that worked in the job so far, as its approval card worded it (the wording skills keep).
+    public static func actions(from events: [JobEvent]) -> [String] {
+        var asked: [String: String] = [:], out: [String] = []
+        for event in events {
+            switch event {
+            case .approvalAsked(let callID, _, let detail): asked[callID] = detail
+            case .actionFinished(let callID, true): if let detail = asked[callID] { out.append(detail) }
+            default: continue
+            }
+        }
+        return out
     }
 
     nonisolated static let common: Set<String> = ["a", "an", "the", "in", "on", "of", "to", "and", "or", "for", "with", "from", "at", "by", "it", "its",
