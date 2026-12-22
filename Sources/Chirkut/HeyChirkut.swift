@@ -144,6 +144,12 @@ final class HeyChirkut {
         guard !isLocked, !isPaused, lesson == nil, othersRecord.isEmpty else { return }
         // A key, a click or Siri: listening comes back for good, not only for this conversation.
         if isAsleep { log("awake"); isAsleep = false }
+        if FirstRun.keyAsksForMicrophone(asked: UserDefaults.standard.bool(forKey: Self.micAskedKey),
+                                         answered: AVCaptureDevice.authorizationStatus(for: .audio) != .notDetermined,
+                                         setupDone: UserDefaults.standard.bool(forKey: OnboardingView.completedKey)) {
+            log("talk: asking macOS for the microphone")
+            askForMicrophone()
+        }
         isCalled = true
         isTalking = true
         repeats = 0

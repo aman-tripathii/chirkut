@@ -21,4 +21,11 @@ public enum FirstRun {
     public static func mayStartMicrophone(asked: Bool, answered: Bool, setupDone: Bool) -> Bool {
         asked || answered || setupDone
     }
+
+    /// Whether pressing the talk key should ask macOS for the microphone first. A press is the person's own
+    /// request, so the question comes with its reason; without this, a key pressed before setup finished
+    /// started a conversation and ended it at once, with nothing heard and nothing said (2026-12-22).
+    public static func keyAsksForMicrophone(asked: Bool, answered: Bool, setupDone: Bool) -> Bool {
+        !mayStartMicrophone(asked: asked, answered: answered, setupDone: setupDone)
+    }
 }
