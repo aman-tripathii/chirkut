@@ -273,8 +273,10 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     if let journal, let skills = self.skills, let goal = journal.state.goal, let found = skills.match(goal.outcome) {
                         skill = found
                         self.lastSkill = found.id
-                        note = [note, "(Not said by the user: " + SkillBook.hint(found) + ")"].filter { !$0.isEmpty }.joined(separator: "\n")
                     }
+                    // Its steps go with every step, the done ones ticked (AgentRunner.skill), not once as a fixed note.
+                    runner.skill = skill
+                    defer { runner.skill = nil }
                     // Hidden tools stay hidden for every brain, cloud included (only the local paths used
                     // to apply them, so a cloud brain was offered the browser's tools with no browser).
                     if only == nil {

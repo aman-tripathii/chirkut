@@ -89,6 +89,8 @@ public struct SuiteObservation: Sendable {
     public var escalatedCharacters = 0
     /// Whether the job was given an approved skill (CHIRKUT_TASK_SKILLS).
     public var skill = false
+    /// Which skill it was given.
+    public var skillID: UUID?
     /// The run's job log, when it ran as a job.
     public var jobLog: URL?
     /// A skill was saved from this run because the bench's checker passed it (CHIRKUT_TASK_SKILLS).

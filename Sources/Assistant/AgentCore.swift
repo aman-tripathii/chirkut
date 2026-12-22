@@ -172,6 +172,8 @@ public final class AgentRunner {
     /// A job's log (Phase 7). With one set, every turn, result, approval and action is written down
     /// before the next thing happens, and `resume` can pick the job up after a crash.
     public var journal: JobJournal?
+    /// An approved skill for this job (slice 7.7): its steps go with every step's request, the done ones ticked.
+    public var skill: Skill?
     /// Why the last run ended.
     public private(set) var stoppedBy: StoppedBy?
     /// A stronger model for a single stuck step of a job (slice 7.4): after `stuckAfter` failed or declined calls in
@@ -319,7 +321,11 @@ public final class AgentRunner {
             }
             // Changes the user made to a running job go with the request, every step.
             let amendments = journal?.state.amendments ?? []
-            let note = amendments.isEmpty ? note : ([note, "Changes since the job started:\n" + amendments.map { "- " + $0 }.joined(separator: "\n")].filter { !$0.isEmpty }.joined(separator: "\n\n"))
+            var note = amendments.isEmpty ? note : ([note, "Changes since the job started:\n" + amendments.map { "- " + $0 }.joined(separator: "\n")].filter { !$0.isEmpty }.joined(separator: "\n\n"))
+            if let skill, let journal {
+                let done = SkillBook.actions(from: (try? journal.log.load()) ?? [])
+                note = [note, "(Not said by the user: " + SkillBook.hint(skill, done: done) + ")"].filter { !$0.isEmpty }.joined(separator: "\n")
+            }
             // The last step, or tools that keep failing: no tools are offered, so the model has to
             // answer in words with what it has (AnythingLLM's final turn) instead of stopping silently.
             let lastWord = step == steps - 1 || guardrail.failures >= Self.failureLimit
