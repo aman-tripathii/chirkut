@@ -3,7 +3,7 @@ import Testing
 @testable import Assistant
 
 /// Slice 7.7, part 1: skills drafted from confirmed jobs, offered only once approved.
-@Suite("Skills")
+@Suite("Skills", .serialized)
 @MainActor
 struct SkillsTests {
     static func book() -> SkillBook {
@@ -138,6 +138,19 @@ struct SkillsTests {
         book.confirmed(id)
         book.confirmed(id)
         #expect(book.skills[0].uses == 1 && book.skills[0].successes == 1)
+    }
+
+    @Test("A job reports each finished action with its card text, for the voice that says its progress")
+    func jobReportsActions() async throws {
+        var heard: [(String, Bool)] = []
+        JobActivity.onAction = { heard.append(($0, $1)) }
+        defer { JobActivity.onAction = nil }
+        _ = try await job(Self.book())
+        // Other suites run jobs at the same time and report to the same hook: this job's two actions, in order, worked.
+        let mine = heard.filter { $0.0.hasPrefix("Click the tab “Inbox”") || $0.0.hasPrefix("Click the tab “Amount”") }
+        let summaries = mine.map { $0.0 }, worked = mine.allSatisfy { $0.1 }
+        #expect(summaries == ["Click the tab “Inbox” in Suite Desk", "Click the tab “Amount” in Suite Desk"])
+        #expect(worked)
     }
 
     @Test("An unconfirmed job stages nothing")

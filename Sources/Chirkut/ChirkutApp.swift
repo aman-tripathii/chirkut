@@ -641,11 +641,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         chatStore.onVoiceProgress = { [weak self] text in self?.characterThinks(text); self?.speak(text, isComplete: false) }
         spokenReply.onFinished = { [weak self, spokenReply] in self?.heyChirkut.answered(spokenReply.lastSpoken) }
         chatStore.onVoiceEnd = { [weak self, spokenReply] problem in
+            self?.spokenJob = nil
             spokenReply.close()
             self?.characterAnswers(problem)
             if problem != nil { self?.heyChirkut.answered() }
         }
         chatStore.onVoiceAnswer = { [weak self] answer in self?.speak(answer) }
+        // A job started by voice says how it goes: one short line at most every 20 seconds.
+        JobActivity.onAction = { [weak self] summary, ok in
+            guard let self, var progress = self.spokenJob, let line = progress.line(for: summary, ok: ok, at: Date()) else { return }
+            self.spokenJob = progress
+            self.notch.characterSay(line, doing: .work, seconds: 4)
+            if self.voiceSettings.spokenReplies, self.attention.soundsEnabled, !self.quiet.isQuiet, !self.voice.isListening { self.sayAloud(line) }
+        }
         chatStore.onInterrupt = { [spokenReply] in spokenReply.stop() }
         chatStore.onAsked = { [memory] question in memory.hear(question) }
         startHeyChirkut()
@@ -943,6 +951,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let stopKey = StopKey()
     /// Where Chirkut is about to act, shown over the screen (Phase 3).
     let agentOverlay = AgentOverlay()
+    /// A job started by voice is running: when its progress was last said (slice 8.1).
+    var spokenJob: JobProgressVoice?
     private var dragCheck: DragCheckRun?
 
     // MARK: Voice (push-to-talk)
