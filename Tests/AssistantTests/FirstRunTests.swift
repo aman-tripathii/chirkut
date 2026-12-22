@@ -20,4 +20,14 @@ struct FirstRunTests {
         #expect(FirstRun.mayStartMicrophone(asked: false, answered: true, setupDone: false))
         #expect(FirstRun.mayStartMicrophone(asked: false, answered: false, setupDone: true))
     }
+
+    @Test("The talk key asks for the microphone when nothing else has, and only then")
+    func keyAsks() {
+        #expect(FirstRun.keyAsksForMicrophone(asked: false, answered: false, setupDone: false))
+        #expect(!FirstRun.keyAsksForMicrophone(asked: true, answered: false, setupDone: false))
+        #expect(!FirstRun.keyAsksForMicrophone(asked: false, answered: true, setupDone: false))
+        #expect(!FirstRun.keyAsksForMicrophone(asked: false, answered: false, setupDone: true))
+        // Once it has asked, the microphone may start, so the same press goes on to listen.
+        #expect(FirstRun.mayStartMicrophone(asked: true, answered: false, setupDone: false))
+    }
 }
