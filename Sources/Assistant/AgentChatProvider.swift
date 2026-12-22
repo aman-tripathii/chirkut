@@ -88,6 +88,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     private var resuming: UUID?
     /// The job running now, if any.
     public private(set) var activeJob: UUID?
+    /// Keeps confirmed jobs' steps for training (slice 8.2). Nil, or switched off: nothing is kept.
+    public var traces: TraceRecorder?
 
     /// The user changes the running job, said or typed while it runs (slice 8.1). It goes in the job's log, and the
     /// runner sends it with every later step. False when no job is running.
@@ -191,6 +193,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     self.runner = runner
                     runner.journal = journal
                     runner.escalation = journal == nil ? nil : self.escalation
+                    if journal != nil, let traces = self.traces, traces.enabled(), let id = self.activeJob { runner.trace = (traces, id) } else { runner.trace = nil }
+                    defer { runner.trace = nil }
                     // What the job allows (domains, databases) holds while it runs, and only then.
                     if let journal { JobScope.shared.use(journal.state.goal) }
                     defer { if journal != nil { JobScope.shared.clear() } }
@@ -421,6 +425,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                                                            only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
                         }
                         self.lastVerdict = verdict
+                        if let traces = self.traces, traces.decidesItself, let id = self.lastJob { traces.finish(job: id, confirmed: verdict == .done, source: "screen check") }
                         try? journal.record(.checked(verdict))
                         if let index = self.pastJobs, let id = self.lastJob, let events = try? journal.log.load(),
                            let run = PastRun.from(events, job: id, checked: verdict) {

@@ -174,6 +174,8 @@ public final class AgentRunner {
     public var journal: JobJournal?
     /// An approved skill for this job (slice 7.7): its steps go with every step's request, the done ones ticked.
     public var skill: Skill?
+    /// Training rows for this job (slice 8.2): each step as it was sent, with the call that came back.
+    public var trace: (recorder: TraceRecorder, job: UUID)?
     /// Why the last run ended.
     public private(set) var stoppedBy: StoppedBy?
     /// A stronger model for a single stuck step of a job (slice 7.4): after `stuckAfter` failed or declined calls in
@@ -345,6 +347,7 @@ public final class AgentRunner {
             let jobSystem = journal == nil ? system : system + "\n\n" + JobView.instructions
             let turnSystem = lastWord ? jobSystem + "\n\n" + Self.finalWord : jobSystem
             var turn: AgentTurn?
+            var teacher: String?
             // Stuck: one step from the stronger model, then the local one carries on. A cloud error is no reason to
             // stop the job; the local model takes the turn as it would have.
             if journal != nil, !lastWord, let escalation, escalations < Self.escalationLimit, guardrail.failures >= Self.stuckAfter {
@@ -353,6 +356,7 @@ public final class AgentRunner {
                     (stronger as? ToolChoosing)?.mustCall = true
                     // Never a picture: one taken for the model on this Mac must not reach a cloud one unasked.
                     turn = try? await stronger.turn(messages: Self.withoutPictures(sent), tools: offered, system: turnSystem) { onEvent(.text($0)) }
+                    if turn != nil { teacher = escalation.name }
                     escalations += 1
                     escalatedCharacters += size + (turn.map { $0.text.count + $0.calls.reduce(0) { $0 + $1.arguments.count } } ?? 0)
                 }
@@ -361,6 +365,7 @@ public final class AgentRunner {
                 turn = try await backend.turn(messages: sent, tools: offered, system: turnSystem) { onEvent(.text($0)) }
             }
             guard let turn else { throw CancellationError() }
+            if let trace { trace.recorder.record(job: trace.job, step: step, system: turnSystem, messages: sent, tools: offered, turn: turn, teacher: teacher) }
             // Claude's own blocks go back untouched; other models' text loses a "Chirkut:" label, so
             // the next turn has none to copy.
             let said = turn.rawAnthropic == nil ? SpeakerLabel.removed(turn.text) : turn.text

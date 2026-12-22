@@ -93,6 +93,8 @@ public struct SuiteObservation: Sendable {
     public var skillID: UUID?
     /// The run's job log, when it ran as a job.
     public var jobLog: URL?
+    /// The run's job, when it ran as one.
+    public var jobID: UUID?
     /// A skill was saved from this run because the bench's checker passed it (CHIRKUT_TASK_SKILLS).
     public var skillSaved = false
     public init() {}
