@@ -57,6 +57,21 @@ public enum SpokenJob {
         return capital ? out.prefix(1).uppercased() + out.dropFirst() : out
     }
 
+    /// What was said while a job runs, as a change to it ("no, the second row"); nil for a word or two of reaction
+    /// ("okay", "hmm") or a request for a new job, which is not a change to this one.
+    public static func amendment(_ heard: String) -> String? {
+        guard body(heard) == nil else { return nil }
+        let text = tidy(heard)
+        let words = text.split(whereSeparator: \.isWhitespace)
+        guard words.count >= 2 else { return nil }
+        let filler: Set<String> = ["ok", "okay", "hmm", "hmmm", "yes", "yeah", "haan", "accha", "achha", "nice", "cool", "good", "great", "thanks", "thank", "you", "wow", "fine", "alright", "right"]
+        if words.allSatisfy({ filler.contains($0.lowercased().trimmingCharacters(in: .punctuationCharacters)) }) { return nil }
+        return text
+    }
+
+    /// What Chirkut says when it takes a change.
+    public static func amended(_ change: String) -> String { "Changing the job: \(change)." }
+
     /// The one sentence said before the job starts.
     public static func readBack(_ goal: GoalContract) -> String {
         let outcome = goal.headline.hasSuffix(".") ? String(goal.headline.dropLast()) : goal.headline
