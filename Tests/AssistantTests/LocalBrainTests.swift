@@ -19,6 +19,34 @@ import Testing
     ] }
 }
 
+/// Development: CHIRKUT_ADAPTER_LIVE=<gguf file> starts the real server for a model that has a "lora-" add-on beside
+/// it, with the switch on and then off, and asks the server what it loaded each time.
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["CHIRKUT_ADAPTER_LIVE"] != nil)) @MainActor
+struct AdapterLiveTests {
+    private func loaded(_ endpoint: LlamaServer.Endpoint) async throws -> [String] {
+        var request = URLRequest(url: endpoint.baseURL.deletingLastPathComponent().appendingPathComponent("lora-adapters"))
+        request.setValue("Bearer \(endpoint.key)", forHTTPHeaderField: "Authorization")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let list = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] ?? []
+        return list.compactMap { $0["path"] as? String }
+    }
+
+    @Test func switchesTheAddOn() async throws {
+        let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CHIRKUT_ADAPTER_LIVE"]!)
+        let addOn = try #require(LlamaServer.adapterFile(for: file))
+        defer { LlamaServer.shared.stop(); UserDefaults.standard.removeVolatileDomain(forName: UserDefaults.argumentDomain) }
+        UserDefaults.standard.setVolatileDomain([LlamaServer.adapterKey: true], forName: UserDefaults.argumentDomain)
+        let on = try await LlamaServer.shared.endpoint(for: file)
+        #expect(try await loaded(on) == [addOn.path])
+        #expect(LlamaServer.adapterInUse == addOn.path && LlamaServer.canSee)
+        UserDefaults.standard.setVolatileDomain([LlamaServer.adapterKey: false], forName: UserDefaults.argumentDomain)
+        let off = try await LlamaServer.shared.endpoint(for: file)
+        #expect(off.key != on.key)  // restarted, not reused
+        #expect(try await loaded(off).isEmpty)
+        #expect(LlamaServer.adapterInUse == nil)
+    }
+}
+
 /// Development: CHIRKUT_LOCAL=<gguf file> asks a real local model two questions through the same path as the app; answers go to <file name>.txt in the temporary folder.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["CHIRKUT_LOCAL"] != nil)) @MainActor
 struct LocalBrainTests {
