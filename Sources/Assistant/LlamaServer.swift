@@ -85,24 +85,51 @@ public final class LlamaServer {
     /// live, 60 tokens all went to hidden reasoning and the reply was empty. With thinking off,
     /// Qwen3.5 0.8B answered in about 0.1 s at 148 tokens/s on this M5. Not `--reasoning-budget 0`:
     /// it left a stray `</think>` in 29 of 300 replies; `off` in none.
-    static func arguments(model: String, port: Int, key: String, vision: String? = nil) -> [String] {
+    static func arguments(model: String, port: Int, key: String, vision: String? = nil, adapter: String? = nil) -> [String] {
         ["-m", model, "--host", "127.0.0.1", "--port", String(port), "--api-key", key,
          "--no-webui", "-np", "1", "-c", String(contextSize), "--log-disable", "--reasoning", "off",
          // The engine keeps past prompts to answer faster, up to 8 GB by default: too much next to other apps.
          "--cache-ram", "1024"]
             // The model's eyes, when its vision file sits beside it: images in messages then reach it (look_at_window).
             + (vision.map { ["--mmproj", $0] } ?? ["--no-mmproj"])
+            // The tool-call add-on (slice 8.3), when switched on: a LoRA applied on top of the model, vision unchanged.
+            + (adapter.map { ["--lora", $0] } ?? [])
+    }
+
+    /// The model's name without its quantisation: "gemma-4-E4B-it" for "gemma-4-E4B-it-Q4_K_M.gguf".
+    static func baseName(of model: URL) -> String {
+        model.deletingPathExtension().lastPathComponent
+            .replacingOccurrences(of: #"[-.](UD-)?(I?Q[0-9].*|BF16|F16|F32)$"#, with: "", options: [.regularExpression, .caseInsensitive])
+    }
+
+    /// The first file beside the model whose name starts with `prefix` and the model's base name.
+    private static func companion(_ prefix: String, for model: URL) -> URL? {
+        let base = baseName(of: model)
+        let folder = model.deletingLastPathComponent()
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return files.sorted().first { $0.hasPrefix(prefix + base) && $0.hasSuffix(".gguf") }.map { folder.appendingPathComponent($0) }
     }
 
     /// The vision file for a model, if downloaded beside it: "mmproj-gemma-4-E4B-it-F16.gguf" for
     /// "gemma-4-E4B-it-Q4_K_M.gguf" (the model's name without its quantisation).
-    static func visionFile(for model: URL) -> URL? {
-        let base = model.deletingPathExtension().lastPathComponent
-            .replacingOccurrences(of: #"[-.](UD-)?(I?Q[0-9].*|BF16|F16|F32)$"#, with: "", options: [.regularExpression, .caseInsensitive])
-        let folder = model.deletingLastPathComponent()
+    static func visionFile(for model: URL) -> URL? { companion("mmproj-", for: model) }
+
+    /// The tool-call add-on: a LoRA adapter trained for this model, placed beside it as
+    /// "lora-gemma-4-E4B-it-tools.gguf" for "gemma-4-E4B-it-Q4_K_M.gguf". Named after its base model,
+    /// so an adapter never reaches a model it was not trained for (llama-server would refuse to start).
+    static func adapterFile(for model: URL) -> URL? { companion("lora-", for: model) }
+
+    /// Off by default. On: the local model starts with its add-on, when one sits beside it.
+    public static let adapterKey = "assistant.toolAdapter"
+
+    /// Whether any downloaded model has an add-on beside it, so Settings shows the switch only then.
+    public static func anyAdapter(in folder: URL = ModelStore.defaultRoot) -> Bool {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return files.sorted().first { $0.hasPrefix("mmproj-\(base)") && $0.hasSuffix(".gguf") }.map { folder.appendingPathComponent($0) }
+        return files.contains { $0.hasPrefix("lora-") && $0.hasSuffix(".gguf") }
     }
+
+    /// The add-on the running model was started with, if any.
+    public private(set) static var adapterInUse: String?
 
     /// Whether the running model can see pictures (started with its vision file).
     public private(set) static var canSee = false
@@ -116,7 +143,9 @@ public final class LlamaServer {
     /// Starts the server for `model` (or reuses it) and returns where to talk to it.
     public func endpoint(for model: URL) async throws -> Endpoint {
         touch()
-        if let endpoint, modelPath == model.path, process?.isRunning == true { return endpoint }
+        let adapter = UserDefaults.standard.bool(forKey: Self.adapterKey) ? Self.adapterFile(for: model) : nil
+        // Switching the add-on on or off restarts the model with or without it on the next use.
+        if let endpoint, modelPath == model.path, Self.adapterInUse == adapter?.path, process?.isRunning == true { return endpoint }
         stop()
         guard let binary = Self.findBinary() else { throw Failure.notInstalled }
         let port = try Self.freePort()
@@ -124,8 +153,9 @@ public final class LlamaServer {
         let process = Process()
         process.executableURL = binary
         let vision = Self.visionFile(for: model)
-        process.arguments = Self.arguments(model: model.path, port: port, key: key, vision: vision?.path)
+        process.arguments = Self.arguments(model: model.path, port: port, key: key, vision: vision?.path, adapter: adapter?.path)
         Self.canSee = vision != nil
+        Self.adapterInUse = adapter?.path
         process.environment = Self.environment(from: ProcessInfo.processInfo.environment)
         process.standardOutput = FileHandle.nullDevice
         let errors = Pipe()
@@ -156,6 +186,7 @@ public final class LlamaServer {
 
     public func stop() {
         Self.canSee = false
+        Self.adapterInUse = nil
         idleTask?.cancel()
         if let process, process.isRunning { process.terminate() }
         process = nil

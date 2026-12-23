@@ -408,6 +408,7 @@ struct LevelBars: View {
 struct AssistantPage: View {
     @AppStorage(TraceRecorder.key) private var keepTraces = false
     @AppStorage(VisionPrivacy.consentKey) private var cloudSees = false
+    @AppStorage(LlamaServer.adapterKey) private var toolAdapter = false
     let app: AppDelegate
     @State private var tools = UserDefaults.standard.object(forKey: ProviderSettings.toolsKey) as? Bool ?? true
     @State private var askEvery = UserDefaults.standard.bool(forKey: CommitGate.askEveryKey)
@@ -437,6 +438,12 @@ struct AssistantPage: View {
                 }
                 SKLine(label: "Use tools", info: "Lets the assistant look things up on this Mac and act in your apps: the time, your calendar, the song playing, clicking and typing for you.") {
                     SKSwitch(isOn: Binding(get: { tools }, set: { tools = $0; settings.toolsEnabled = $0 }), id: "settings-tools")
+                }
+                // Only where an add-on file sits beside a downloaded model (the developer's Macs for now), never a dead switch.
+                if LlamaServer.anyAdapter() {
+                    SKLine(label: "Tool-call add-on", info: "A small add-on trained to help the model on this Mac pick the right tool and call it at once. It applies only to the model it was trained for, and the model restarts with it on its next use. In tests it chose the right tool more often in tasks it had not seen and answered about a third faster; it did not fill in details better. Off by default.") {
+                        SKSwitch(isOn: $toolAdapter, id: "settings-tool-adapter")
+                    }
                 }
                 SKLine(label: "Plan jobs with", info: "Before a job (a message starting \u{201C}job:\u{201D}) starts, a model writes its steps and the checks that prove it is done, and writes them again if a check fails. The steps still run on this Mac. A cloud planner receives the job's goal and, when planning again, the one-line list of steps taken and the checks still false, never the screen. Off by default.") {
                     SKPopup(selection: Binding(get: { settings.plannerChoice }, set: { settings.plannerChoice = $0 }),

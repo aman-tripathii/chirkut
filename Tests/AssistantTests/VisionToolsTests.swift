@@ -31,6 +31,30 @@ struct VisionToolsTests {
         #expect(blind.contains("--no-mmproj") && !blind.contains("--mmproj"))
     }
 
+    @Test("The tool-call add-on is found beside its own model only, and never taken for the vision file")
+    func adapterFileNaming() throws {
+        let dir = try folder(["gemma-4-E4B-it-Q4_K_M.gguf", "mmproj-gemma-4-E4B-it-F16.gguf",
+                              "lora-gemma-4-E4B-it-tools.gguf", "LFM3-1.7B-Q4_K_M.gguf"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let gemma = dir.appendingPathComponent("gemma-4-E4B-it-Q4_K_M.gguf")
+        #expect(LlamaServer.adapterFile(for: gemma)?.lastPathComponent == "lora-gemma-4-E4B-it-tools.gguf")
+        #expect(LlamaServer.visionFile(for: gemma)?.lastPathComponent == "mmproj-gemma-4-E4B-it-F16.gguf")
+        #expect(LlamaServer.adapterFile(for: dir.appendingPathComponent("LFM3-1.7B-Q4_K_M.gguf")) == nil)
+        #expect(LlamaServer.anyAdapter(in: dir))
+        let empty = try folder(["gemma-4-E4B-it-Q4_K_M.gguf"])
+        defer { try? FileManager.default.removeItem(at: empty) }
+        #expect(!LlamaServer.anyAdapter(in: empty))
+    }
+
+    @Test("The server gets --lora only with an add-on, and keeps its vision file either way")
+    func adapterArguments() {
+        let with = LlamaServer.arguments(model: "/m/q.gguf", port: 1, key: "k", vision: "/m/mmproj-q.gguf", adapter: "/m/lora-q.gguf")
+        #expect(with.firstIndex(of: "--lora").map { with[$0 + 1] } == "/m/lora-q.gguf")
+        #expect(with.contains("--mmproj"))
+        let without = LlamaServer.arguments(model: "/m/q.gguf", port: 1, key: "k", vision: "/m/mmproj-q.gguf")
+        #expect(!without.contains("--lora"))
+    }
+
     @Test("A point from 0 to 1000 lands inside the window, clamped at its edges")
     func placeMapping() {
         let window = CGRect(x: 100, y: 200, width: 800, height: 400)
