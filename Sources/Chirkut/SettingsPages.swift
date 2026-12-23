@@ -441,7 +441,7 @@ struct AssistantPage: View {
                 }
                 // Only where an add-on file sits beside a downloaded model (the developer's Macs for now), never a dead switch.
                 if LlamaServer.anyAdapter() {
-                    SKLine(label: "Tool-call add-on", info: "A small add-on trained to help the model on this Mac pick the right tool and call it at once. It applies only to the model it was trained for, and the model restarts with it on its next use. In tests it chose the right tool more often in tasks it had not seen and answered about a third faster; it did not fill in details better. Off by default.") {
+                    SKLine(label: "Tool-call add-on", info: "An experiment: a small add-on trained to help the model on this Mac use its tools. Leave it off for real work. The first version finished fewer jobs in tests: 6 of 90, against 23 of 90 without it. It applies only to the model it was trained for, and the model restarts with it on its next use. Off by default.") {
                         SKSwitch(isOn: $toolAdapter, id: "settings-tool-adapter")
                     }
                 }
