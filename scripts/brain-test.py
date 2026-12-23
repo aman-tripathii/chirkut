@@ -7,6 +7,10 @@ nothing on the Mac changes. Reports right first steps, time to the first word, s
 
   CHIRKUT_DUMP_TOOLS=/tmp/tools.json .build/debug/Chirkut      # writes the prompt and tools, then quit it
   scripts/brain-test.py /tmp/tools.json <llama-server> model1.gguf model2.gguf ...
+
+  --pick <chirkut-cli>   offer each order only the tools the app's picker chooses
+  --mmproj <file>        load the vision file too, as the app does
+  --lora <file>          load a tool-call add-on on top of the model
 """
 import json, os, socket, subprocess, sys, time, urllib.request
 
@@ -139,6 +143,12 @@ def main():
         at = sys.argv.index("--pick")
         cli = sys.argv[at + 1]
         del sys.argv[at:at + 2]
+    extra = []
+    for option in ("--mmproj", "--lora"):
+        if option in sys.argv:
+            at = sys.argv.index(option)
+            extra += sys.argv[at:at + 2]
+            del sys.argv[at:at + 2]
     server, models = sys.argv[2], sys.argv[3:]
     parts.setdefault("plain", "You are Chirkut, a helpful assistant that lives in the Mac's notch. Answer concisely and directly.")
     offered = picked_tools(cli, parts["tools"], [prompt for prompt, _ in CASES]) if cli else [parts["tools"]] * len(CASES)
@@ -149,7 +159,7 @@ def main():
     for model in models:
         port, began = free_port(), time.time()
         process = subprocess.Popen([server, "-m", model, "--host", "127.0.0.1", "--port", str(port), "--api-key", "test", "--no-webui",
-                                    "-np", "1", "-c", "8192", "--log-disable", "--reasoning", "off"],
+                                    "-np", "1", "-c", "8192", "--log-disable", "--reasoning", "off", "--cache-ram", "1024"] + extra,
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                    env={k: v for k, v in os.environ.items() if not k.startswith("LLAMA_")})
         try:
@@ -160,7 +170,7 @@ def main():
                     urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1)
                     break
                 except Exception:
-                    time.sleep(0.3)
+                    time.sleep(0.05)
             load = time.time() - began
             ask(port, parts["system"], parts["tools"], "hi")  # warm the prompt cache, as the app's second question would be
             right, firsts, speeds, wrong = 0, [], [], []
@@ -180,7 +190,7 @@ def main():
                 if not ok:
                     wrong.append(f"    {prompt!r} -> {name or 'no tool'} {arguments[:60] if name else text.strip()[:60]!r}")
             firsts.sort()
-            print(f"\n{os.path.basename(model)}\n  right first step: {right}/{len(CASES)}\n  loads in {load:.1f} s, first word after {firsts[len(firsts) // 2]:.2f} s (median), "
+            print(f"\n{os.path.basename(model)}\n  right first step: {right}/{len(CASES)}\n  loads in {load:.2f} s, first word after {firsts[len(firsts) // 2]:.2f} s (median), "
                   f"{sum(speeds) / max(len(speeds), 1):.0f} tokens/s, memory {memory(process.pid)}")
             print("\n".join(wrong))
         except Exception as error:
