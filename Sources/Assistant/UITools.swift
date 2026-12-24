@@ -285,6 +285,32 @@ final class UISnapshotStore {
         return .success((current, current.entries[ref.index - 1]))
     }
 
+    /// The close or minimize button already asked about, so a second click on it goes through.
+    private var warned: String?
+
+    /// The first click on a window's close or minimize button is refused once, naming the control listed just before it.
+    /// macOS lists these buttons after the window's own controls, so a click one line too low on the last of them
+    /// (Submit, Save Amount, Rename) closed the window, and the job ended with "the app is not open"
+    /// (11 of 360 bench runs, 2026-12-22 to 24). Asked again, it is meant.
+    func windowButtonWarning(_ snapshot: Snapshot, _ entry: UIEntry) -> String? {
+        let hides = switch entry.identity.subrole {
+        case "AXCloseButton": "closes"
+        case "AXMinimizeButton": "minimizes"
+        default: ""
+        }
+        guard !hides.isEmpty, let index = snapshot.entries.firstIndex(where: { $0.identity == entry.identity && $0.occurrence == entry.occurrence }) else { return nil }
+        let ref = UIRef(snapshot: snapshot.id, index: index + 1).text
+        guard warned != ref else { return nil }
+        warned = ref
+        var text = "Not clicked: \(ref) is the window's \(entry.kind), which \(hides) the whole \(snapshot.appName) window."
+        let own = snapshot.entries[..<index].lastIndex { !["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"].contains($0.identity.subrole) }
+        if let own {
+            let meant = snapshot.entries[own]
+            text += " If you meant the \(meant.kind)\(meant.identity.label.isEmpty ? "" : " \u{201C}\(meant.identity.label)\u{201D}"), its ref is \(UIRef(snapshot: snapshot.id, index: own + 1).text)."
+        }
+        return text + " Only if the user asked for the window to go away, click \(ref) again."
+    }
+
     /// The window of the app last looked at, or the one in front, listed now with new refs.
     private func freshListing() -> String {
         let (pid, name): (pid_t?, String) = current.map { ($0.pid, $0.appName) } ?? (TargetApp.current?.processIdentifier, TargetApp.current?.localizedName ?? "the app")
@@ -459,8 +485,10 @@ final class UIClickTool: AgentTool {
     init(store: UISnapshotStore, log: AssistantUndoLog, poster: InputPoster = ArbitratedPoster()) { self.store = store; self.log = log; self.poster = poster }
 
     func precheck(_ arguments: [String: Any]) -> String? {
-        if case .failure(let failure) = store.entry(arguments["ref"] as? String) { return failure.message }
-        return nil
+        switch store.entry(arguments["ref"] as? String) {
+        case .failure(let failure): failure.message
+        case .success(let (snapshot, entry)): store.windowButtonWarning(snapshot, entry)
+        }
     }
 
     func summary(_ arguments: [String: Any]) -> String { "Click \(store.describe(arguments["ref"] as? String))" }

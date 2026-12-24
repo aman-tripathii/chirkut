@@ -96,6 +96,22 @@ struct JobViewTests {
         #expect(last.count == 5)
     }
 
+    @Test("The goal, the plan and dead refs do not take a note's place; facts do")
+    func notesAreFacts() {
+        let goal = "Rename report-old.txt to the invoice number in Meera's Inbox message followed by .txt, like INV-00.txt."
+        let said = """
+        Note: The user wants to rename 'report-old.txt' to an invoice number, like 'INV-00.txt'.
+        Note: The next step is to click the tab \u{201C}Files\u{201D}.
+        Note: I need to switch to the "Inbox" tab.
+        Note: The text field for the name is `sxbj:e11`.
+        Note: Meera's invoice is INV-31
+        Note: The user wants the larger amount, which is 3,400 rupees.
+        Note: The office moved to Nagpur.
+        """
+        #expect(JobView.notes([.user(goal), .assistant(text: said, calls: [], rawAnthropic: nil)])
+            == ["Meera's invoice is INV-31", "The user wants the larger amount, which is 3,400 rupees.", "The office moved to Nagpur."])
+    }
+
     @Test("A failed step is one line with the first line of what went wrong")
     func failureLine() {
         let job: [AgentMessage] = [
