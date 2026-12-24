@@ -265,9 +265,10 @@ public final class NotchController {
     public static let bannerPeek: Duration = .seconds(12)
 
     /// Shows `banner` above the current tab and peeks the island open. A newer banner replaces it.
-    public func showBanner(_ banner: IslandBanner, peek duration: Duration = bannerPeek) {
+    /// `asked`: an answer to something the user just did, so it shows even while quiet.
+    public func showBanner(_ banner: IslandBanner, peek duration: Duration = bannerPeek, asked: Bool = false) {
         state.banner = banner
-        peek(for: duration)
+        peek(for: duration, asked: asked)
         bannerTask?.cancel()
         let id = banner.id
         let remaining = max(1, banner.until.timeIntervalSinceNow)

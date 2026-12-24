@@ -144,11 +144,20 @@ final class HeyChirkut {
         guard !isLocked, !isPaused, lesson == nil, othersRecord.isEmpty else { return }
         // A key, a click or Siri: listening comes back for good, not only for this conversation.
         if isAsleep { log("awake"); isAsleep = false }
-        if FirstRun.keyAsksForMicrophone(asked: UserDefaults.standard.bool(forKey: Self.micAskedKey),
-                                         answered: AVCaptureDevice.authorizationStatus(for: .audio) != .notDetermined,
-                                         setupDone: UserDefaults.standard.bool(forKey: OnboardingView.completedKey)) {
+        let status = AVCaptureDevice.authorizationStatus(for: .audio)
+        switch FirstRun.keyPress(allowed: status == .notDetermined ? nil : status == .authorized) {
+        case .listen: break
+        case .ask:
             log("talk: asking macOS for the microphone")
-            askForMicrophone()
+            askForMicrophone { [weak self] allowed in
+                guard let self else { return }
+                // The answer may come after the conversation gave up waiting: a yes opens it again, a no is told.
+                if allowed { if !self.isTalking { self.talk() } } else { self.giveUp(); self.onCannotListen?(.microphoneDenied) }
+            }
+        case .blocked:
+            log("talk: macOS does not allow the microphone")
+            onCannotListen?(.microphoneDenied)
+            return
         }
         isCalled = true
         isTalking = true
@@ -179,6 +188,8 @@ final class HeyChirkut {
     @ObservationIgnored private var holding: Task<Void, Never>?
     /// False while a song plays that the microphone cannot leave out: its words would be taken for the user's.
     @ObservationIgnored var isQuietAround: () -> Bool = { true }
+    /// The talk key was pressed but listening cannot start: told why, to show it.
+    @ObservationIgnored var onCannotListen: ((VoiceError) -> Void)?
     /// The talk key was pressed while another app records (a call): told which, to show it.
     @ObservationIgnored var onBusyMicrophone: (([String]) -> Void)?
 
@@ -310,10 +321,10 @@ final class HeyChirkut {
     }
 
     /// Setup's "Allow microphone": macOS asks, then listening starts if the answer is yes.
-    func askForMicrophone() {
+    func askForMicrophone(then answered: (@MainActor @Sendable (Bool) -> Void)? = nil) {
         UserDefaults.standard.set(true, forKey: Self.micAskedKey)
-        AVCaptureDevice.requestAccess(for: .audio) { _ in
-            Task { @MainActor [weak self] in self?.refresh() }
+        AVCaptureDevice.requestAccess(for: .audio) { allowed in
+            Task { @MainActor [weak self] in self?.refresh(); answered?(allowed) }
         }
     }
 
@@ -340,6 +351,12 @@ final class HeyChirkut {
                 if case .needsModel? = error as? VoiceError { needsModel = true }
                 problem = (error as? VoiceError) == .noMicrophone ? "Hey Chirkut listens with your Mac's own microphone, and it is not available (is the lid closed?)." : (error as? LocalizedError)?.errorDescription ?? "\(error)"
                 lesson = nil
+                // Called just now, and nothing can be heard: end it and say why, instead of ten silent seconds.
+                if isCalled, isTalking, let why = error as? VoiceError {
+                    log("talk: cannot listen: \(why)")
+                    giveUp()
+                    onCannotListen?(why)
+                }
             }
         }
     }
