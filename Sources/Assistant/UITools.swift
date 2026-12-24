@@ -291,7 +291,7 @@ final class UISnapshotStore {
     /// The first click on a window's close or minimize button is refused once, naming the control listed just before it.
     /// macOS lists these buttons after the window's own controls, so a click one line too low on the last of them
     /// (Submit, Save Amount, Rename) closed the window, and the job ended with "the app is not open"
-    /// (about 13 of 360 bench runs, 2026-12-22 to 24). Asked again, it is meant.
+    /// (11 of 360 bench runs, 2026-12-22 to 24). Asked again, it is meant.
     func windowButtonWarning(_ snapshot: Snapshot, _ entry: UIEntry) -> String? {
         let hides = switch entry.identity.subrole {
         case "AXCloseButton": "closes"
