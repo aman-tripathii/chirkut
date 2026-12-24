@@ -22,10 +22,24 @@ public enum FirstRun {
         asked || answered || setupDone
     }
 
-    /// Whether pressing the talk key should ask macOS for the microphone first. A press is the person's own
-    /// request, so the question comes with its reason; without this, a key pressed before setup finished
-    /// started a conversation and ended it at once, with nothing heard and nothing said (2026-12-22).
-    public static func keyAsksForMicrophone(asked: Bool, answered: Bool, setupDone: Bool) -> Bool {
-        !mayStartMicrophone(asked: asked, answered: answered, setupDone: setupDone)
+    /// What pressing the talk key does about the microphone.
+    public enum KeyPress: Equatable, Sendable {
+        case listen
+        /// macOS has no answer yet: ask. A press is the person's own request, so the question comes with its reason;
+        /// without this, a key pressed before setup finished started a conversation and ended it at once, with
+        /// nothing heard and nothing said (2026-12-22).
+        case ask
+        /// macOS has said no, and does not ask twice: say so and offer the setting. The key used to open a
+        /// conversation that could not hear anything, and said nothing about it.
+        case blocked
+    }
+
+    /// `allowed`: macOS' answer, nil when it has none yet.
+    public static func keyPress(allowed: Bool?) -> KeyPress {
+        switch allowed {
+        case true?: .listen
+        case false?: .blocked
+        case nil: .ask
+        }
     }
 }

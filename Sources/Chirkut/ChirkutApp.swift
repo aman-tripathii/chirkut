@@ -373,6 +373,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if actionID == Self.stopAction { self.scheduledRun?.cancel() }
                 return
             }
+            if bannerID == Self.microphoneBanner {
+                if actionID == Self.openMicrophoneAction { GeneralPage.openPrivacy("Privacy_Microphone") }
+                return
+            }
             if bannerID == Self.codexTrustBanner {
                 if actionID == Self.openCodexAction { self.codex.openCodex() }
                 return
@@ -720,6 +724,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     static let codexTrustBanner = "codex-trust"
     static let openCodexAction = "open-codex"
+    static let microphoneBanner = "microphone-off"
+    static let openMicrophoneAction = "open-microphone-settings"
     /// Whether the "trust the hooks" reminder has shown since the hooks last needed trust.
     private var remindedCodexTrust = false
 

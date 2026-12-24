@@ -133,6 +133,15 @@ extension AppDelegate {
             let names = apps.map { id in NSWorkspace.shared.urlForApplication(withBundleIdentifier: id).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? id }
             self?.notch.flash("\(names.joined(separator: ", ")) is using the microphone, so I am not listening", for: .seconds(5))
         }
+        heyChirkut.onCannotListen = { [weak self] why in
+            guard why == .microphoneDenied else { self?.notch.flash(why.errorDescription ?? "I cannot hear you", for: .seconds(6)); return }
+            self?.notch.showBanner(IslandBanner(
+                id: Self.microphoneBanner, symbol: "mic.slash.fill", title: "The microphone is off for Chirkut",
+                subtitle: "Turn on Chirkut under Microphone, then try again.", tint: .failed,
+                actions: [.init(id: Self.openMicrophoneAction, label: "Open Settings", isPrimary: true)],
+                until: Date().addingTimeInterval(20)
+            ), asked: true)
+        }
         heyChirkut.onSilentMicrophone = { [weak self] in self?.notch.flash("I cannot hear you: the microphone is silent (muted, or the lid is closed)", for: .seconds(6)) }
         heyChirkut.canJudge = { [weak self] in (self?.chatStore.provider as? JudgingProvider)?.canJudge ?? false }
         heyChirkut.onOrder = { [weak self] order, wasCalled in
