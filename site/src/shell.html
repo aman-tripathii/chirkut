@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{title}}</title>
+<meta name="description" content="{{line}}">
+<link rel="canonical" href="{{url}}">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{line}}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{url}}">
+<meta property="og:image" content="{{site}}/img/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/img/icon-48.png" type="image/png">
+<link rel="apple-touch-icon" href="/img/icon-180.png">
+<link rel="stylesheet" href="/site.css">
+<script src="/site.js" defer></script>
+</head>
+<body class="{{kind}}">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="bar">
+  <nav class="bar-left" aria-label="Main">
+    <a class="brand" href="/"><img src="/icons/mark.svg" alt="" width="20" height="20">Chirkut</a>
+    <a class="wide" href="/#agents">Agents</a>
+    <a class="wide" href="/#music">Music</a>
+    <a class="wide" href="/#character">Character</a>
+    <a class="wide" href="/#privacy">Privacy</a>
+  </nav>
+  <nav class="bar-right" aria-label="More">
+    <a class="wide" href="/updates">Updates</a>
+    <a class="wide" href="/#get">Get it</a>
+    <a class="hub" href="{{repo}}">GitHub</a>
+    <details class="menu"><summary>Menu</summary><div>
+      <a href="/#agents">Agents</a><a href="/#music">Music</a><a href="/#character">Character</a><a href="/#privacy">Privacy</a><a href="/#get">Get it</a><a href="/updates">Updates</a><a href="{{repo}}">GitHub</a>
+    </div></details>
+  </nav>
+</header>
+<section class="notch" aria-label="Chirkut's notch, a demo with stand-in data" data-size="closed">
+  <button class="wings" type="button" aria-expanded="false" aria-label="Open the notch"><span class="wing-l"></span><span class="wing-r"></span></button>
+  <div class="island"></div>
+</section>
+<main id="main">
+{{body}}
+</main>
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-text">
+      <p class="foot-name">Chirkut</p>
+      <p>Free and open source under AGPL-3.0. The name, the character and the art are not covered by that licence.</p>
+      <p>Claude, Codex, Kiro, Cursor, GitHub Copilot, Spotify and Apple Music are trademarks of their owners. Chirkut is not connected to them.</p>
+    </div>
+    <nav class="foot-links" aria-label="Footer">
+      <a href="/updates">Updates</a>
+      <a href="{{repo}}">Source code</a>
+      <a href="{{repo}}/issues">Report a bug</a>
+      <a href="{{repo}}/blob/main/CONTRIBUTING.md">Contribute</a>
+      <a href="{{repo}}/blob/main/COMMERCIAL.md">Commercial licence</a>
+      <a href="{{repo}}/blob/main/SECURITY.md">Report a security problem</a>
+    </nav>
+    <div class="cast foot-cast" data-act="sleep"></div>
+  </div>
+</footer>
+</body>
+</html>

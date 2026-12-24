@@ -1,0 +1,157 @@
+<section class="hero" data-scene="needs">
+  <div class="scenes" role="group" aria-label="What the notch shows">
+    <button type="button" data-go="needs" aria-pressed="true">Needs you</button>
+    <button type="button" data-go="done" aria-pressed="false">Finished</button>
+    <button type="button" data-go="music" aria-pressed="false">Music</button>
+    <button type="button" data-go="home" aria-pressed="false">Home</button>
+    <button type="button" data-go="meeting" aria-pressed="false">Meeting</button>
+  </div>
+  <div class="wrap hero-in">
+    <div class="hero-text">
+      <h1>Someone lives in your notch</h1>
+      <p class="lede">Chirkut turns the MacBook notch into an island. It shows what your coding agents need, what is playing and what is next. Try the one at the top of this page.</p>
+      <p class="acts"><a class="btn" href="{{repo}}">View on GitHub</a><a class="btn quiet" href="#get">How to get it</a></p>
+      <p class="fine">Free and open source. In testing. macOS 26 or later on Apple silicon.</p>
+    </div>
+    <div class="cast hero-cast" id="hero-cast" data-act="needs"></div>
+  </div>
+</section>
+
+<section class="wrap block" id="agents" data-wing="agents">
+  <h2>Your agents ask here, not in a window you forgot</h2>
+  <p class="lede">Claude wants to run a command. The notch opens with the exact command, and you press Allow or Deny without leaving your editor. When a session finishes, you see what it said.</p>
+  <table class="agents">
+    <caption class="sr">What Chirkut does with each coding agent</caption>
+    <thead><tr><th scope="col">Agent</th><th scope="col">Shows its sessions</th><th scope="col">Allow or deny</th><th scope="col">Answer its questions</th><th scope="col">Start a session</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><img src="/logos/claude.svg" alt="" width="22" height="22">Claude Code</th><td data-l="Shows its sessions">Every step</td><td data-l="Allow or deny" class="yes">In the notch</td><td data-l="Answer its questions" class="yes">In the notch</td><td data-l="Start a session" class="yes">Yes</td></tr>
+      <tr><th scope="row"><img class="inv" src="/logos/openai.svg" alt="" width="22" height="22">Codex</th><td data-l="Shows its sessions">Every step</td><td data-l="Allow or deny" class="yes">In the notch</td><td data-l="Answer its questions" class="yes">In the notch</td><td data-l="Start a session" class="yes">Yes</td></tr>
+      <tr><th scope="row"><img src="/logos/kiro.svg" alt="" width="22" height="22">Kiro</th><td data-l="Shows its sessions">Start and finish</td><td data-l="Allow or deny" class="yes">In the notch</td><td data-l="Answer its questions">No</td><td data-l="Start a session">No</td></tr>
+      <tr><th scope="row"><img class="inv" src="/logos/cursor.svg" alt="" width="22" height="22">Cursor</th><td data-l="Shows its sessions">Working and finished</td><td data-l="Allow or deny">In Cursor</td><td data-l="Answer its questions">No</td><td data-l="Start a session">No</td></tr>
+      <tr><th scope="row"><img class="inv" src="/logos/github-copilot.svg" alt="" width="22" height="22">Copilot</th><td data-l="Shows its sessions">Working and finished</td><td data-l="Allow or deny">In Copilot</td><td data-l="Answer its questions">No</td><td data-l="Start a session">No</td></tr>
+    </tbody>
+  </table>
+  <p class="fine">Copilot support is built from GitHub's documentation and has not been tried with a live session yet.</p>
+</section>
+
+<section class="song" id="music" data-wing="music">
+  <div class="wrap song-in">
+    <div>
+      <h2>The words, as they are sung</h2>
+      <p class="lede">Chirkut follows whatever your Mac is playing: Spotify, Apple Music, a browser tab, VLC. Lyrics sit under the closed notch and light up word by word. Hindi and Punjabi songs can show their words in English letters.</p>
+      <p class="fine">The lines here are ours, not from a real song.</p>
+    </div>
+    <div class="song-stage">
+      <div class="lyrics" aria-hidden="true">
+        <p>The last train hums below the street</p>
+        <p>And I am half asleep, half home</p>
+        <p>Keep the little light on for me</p>
+        <p>I will be there by one</p>
+      </div>
+      <div class="cast song-cast" data-act="dance"></div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap block" id="more" data-wing="home">
+  <h2>The rest of the island</h2>
+  <div class="tiles">
+    <article class="tile">
+      <div class="tile-pic pic-home" aria-hidden="true">
+        <div class="w"><span>Focus</span><b class="timer">24:59</b><i class="meter"><i></i></i></div>
+        <div class="w"><span>Memory</span><b>61%</b><i class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></i></div>
+        <div class="w"><span>To do</span><em class="on">Send the invoice</em><em>Book the train</em></div>
+      </div>
+      <h3>Home</h3>
+      <p>Up to four widgets you choose: what is playing, CPU, temperature and memory, a focus timer, the weather, to-dos, or the agent that needs you.</p>
+    </article>
+    <article class="tile">
+      <div class="tile-pic pic-chat" aria-hidden="true">
+        <p class="say">Turn on dark mode</p>
+        <div class="ask"><span>Turn on Dark appearance</span><span class="cap">Deny</span><span class="cap on">Allow</span></div>
+      </div>
+      <h3>Chat</h3>
+      <p>An assistant on Apple Intelligence, a model that runs on your Mac, or your own API key. It can act on your Mac, and it shows a card first for you to approve.</p>
+    </article>
+    <article class="tile">
+      <div class="tile-pic pic-cal" aria-hidden="true">
+        <div class="ev past"><time>10:00</time><span>Standup</span></div>
+        <div class="ev now"><time>11:30</time><span>Design review</span><span class="cap on">Join</span></div>
+        <div class="ev"><time>15:00</time><span>Call with Priya</span></div>
+      </div>
+      <h3>Calendar</h3>
+      <p>Today and the week ahead, with a banner before each meeting and a Join button for video calls. It reads your calendar and never writes to it.</p>
+    </article>
+    <article class="tile">
+      <div class="tile-pic pic-prompt" aria-hidden="true"><div class="roll"><p>Good morning, everyone.</p><p>Today I want to show you</p><p>one small thing we fixed,</p><p>and why it took a month.</p><p>Let us start with the bug.</p></div></div>
+      <h3>Prompter</h3>
+      <p>Your script next to the camera, so you can read and still look at people. It scrolls at your speed or follows your voice.</p>
+    </article>
+  </div>
+  <p class="also">Chirkut also tells you when headphones connect and how much charge they have, shows message banners if you turn them on, and stays quiet for an hour with <kbd>⌃</kbd><kbd>⌥</kbd><kbd>Q</kbd>. On a display without a notch it floats as a card.</p>
+</section>
+
+<section class="paper" id="character" data-wing="character">
+  <div class="wrap paper-in">
+    <div class="paper-text">
+      <h2>It has its own life</h2>
+      <p class="lede">Let Chirkut out and it lives on your screen. It types while your agents work, waves when one needs you, and naps when you go quiet. It is off until you ask for it.</p>
+      <div class="moods" role="group" aria-label="What Chirkut is doing">
+        <button type="button" data-mood="hello" aria-pressed="true">Says hello</button><button type="button" data-mood="work" aria-pressed="false">Types</button><button type="button" data-mood="read" aria-pressed="false">Reads</button><button type="button" data-mood="coffee" aria-pressed="false">Has coffee</button><button type="button" data-mood="movie" aria-pressed="false">Watches a film</button><button type="button" data-mood="cool" aria-pressed="false">Shows off</button><button type="button" data-mood="music" aria-pressed="false">Listens</button><button type="button" data-mood="sleep" aria-pressed="false">Naps</button>
+      </div>
+    </div>
+    <div class="cast paper-cast" id="paper-cast" data-act="hello"></div>
+    <div class="paper-say">
+      <h3>Hold <kbd>⌃</kbd><kbd>⌥</kbd><kbd>V</kbd> and tell it</h3>
+      <ul><li>Go sit on the left</li><li>Scroll down</li><li>What’s the weather</li><li>Find the file invoice</li><li>Open YouTube</li><li>Click on Pull requests</li></ul>
+      <p>Or turn on “Hey Chirkut” and skip the keys. That keeps the microphone on. What it hears stays on your Mac and is not saved.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap block" id="privacy" data-wing="privacy">
+  <h2>What leaves your Mac</h2>
+  <p class="lede">Nothing, unless a feature needs it and you turned that feature on. There is no account, no tracking and no analytics.</p>
+  <dl class="leaves">
+    <div><dt>Lyrics</dt><dd>The song’s title, artist and length</dd><dd class="to">lrclib.net</dd></div>
+    <div><dt>Weather</dt><dd>The city you type or ask about</dd><dd class="to">open-meteo.com</dd></div>
+    <div><dt>Chat with a cloud model</dt><dd>Your messages</dd><dd class="to">Only the provider whose key you added</dd></div>
+    <div><dt>Chat with a model on your Mac</dt><dd>Nothing</dd><dd class="to">Nobody</dd></div>
+    <div><dt>Coding agents</dt><dd>Nothing from Chirkut</dd><dd class="to">Nobody</dd></div>
+  </dl>
+  <p class="fine">Every online service is listed in <a href="{{repo}}/blob/main/THIRD_PARTY.md">THIRD_PARTY.md</a>, with what it is sent.</p>
+</section>
+
+<section class="wrap block get" id="get" data-wing="get">
+  <div>
+    <h2>Build it today</h2>
+    <p class="lede">Chirkut is in testing with friends, so there is no download here yet. The code is public, and it builds with Apple’s free Command Line Tools.</p>
+    <ul class="needs"><li>macOS 26 or later</li><li>A Mac with Apple silicon</li><li>The Swift 6.2 toolchain</li></ul>
+  </div>
+  <div class="code">
+    <div class="code-tabs" role="tablist" aria-label="Commands"><button type="button" role="tab" id="t-run" aria-controls="c-run" aria-selected="true">Run it</button><button type="button" role="tab" id="t-app" aria-controls="c-app" aria-selected="false" tabindex="-1">Make the app</button><button type="button" class="copy" hidden>Copy</button></div>
+    <pre id="c-run" role="tabpanel" aria-labelledby="t-run" tabindex="0"><code>git clone {{repo}}.git
+cd chirkut
+swift run Chirkut</code></pre>
+    <pre id="c-app" role="tabpanel" aria-labelledby="t-app" tabindex="0" hidden><code>git clone {{repo}}.git
+cd chirkut
+scripts/package.sh
+open dist/Chirkut.app</code></pre>
+  </div>
+</section>
+
+<section class="wrap block faq" data-wing="get">
+  <h2>Questions</h2>
+  <div>
+    <details><summary>Do I need a Mac with a notch?</summary><p>No. On a display without one, Chirkut floats at the top of the screen as a card.</p></details>
+    <details><summary>What does it cost?</summary><p>Nothing. The code is under AGPL-3.0. If you want to use it in a closed-source product, there is a <a href="{{repo}}/blob/main/COMMERCIAL.md">commercial licence</a>. If you add a cloud model’s key for chat, that provider bills you directly.</p></details>
+    <details><summary>Can it click things on its own?</summary><p>It acts on your Mac only when you ask it to. It asks before it sends, deletes or pays for anything, and there is a setting to ask before every action. Longer jobs are early work and do not always finish.</p></details>
+    <details><summary>Does the assistant work offline?</summary><p>Yes, with Apple Intelligence or with a model you download. You can also use one you already have from Ollama or LM Studio.</p></details>
+    <details><summary>How do I help?</summary><p>Report a bug, suggest a feature or open a pull request. The <a href="{{repo}}/blob/main/CONTRIBUTING.md">contributing guide</a> takes you from an empty Mac to your first change.</p></details>
+  </div>
+</section>
+
+<section class="wrap block latest" data-wing="updates">
+  <div class="latest-head"><h2>What changed lately</h2><a href="/updates">All updates</a></div>
+  <ul class="posts">{{latest}}</ul>
+</section>

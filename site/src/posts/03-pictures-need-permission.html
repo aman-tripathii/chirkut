@@ -1,0 +1,18 @@
+<!--
+title: A cloud model sees a window only if you allow it
+line: Some apps show no text to read, only a picture. Sending that picture off your Mac is now a setting, and it is off.
+date: 2026-12-21
+kind: Privacy
+art: guarding
+prs: 121
+-->
+<p>Some apps draw everything as one picture: games, canvases, design tools. To help there, the assistant has to look at the window. A model on your Mac could already do that, and those pictures never leave it.</p>
+<p>A cloud model can now look too, if you turn on “Let cloud models see windows” in Settings, Assistant. It is off by default.</p>
+<h2>What we did to keep it safe</h2>
+<ul>
+<li>Password managers and messaging apps are never captured, whatever the setting says. That covers Passwords, Keychain Access, 1Password, Bitwarden, Messages, WhatsApp, Telegram, Signal and others.</li>
+<li>Each time a picture goes out, the notch says which app it shows and who received it.</li>
+<li>When a job on your Mac hands a hard step to a cloud model, no picture goes with it. While building this we found a path where one would have. It is closed, and a test now guards it.</li>
+</ul>
+<h2>Where it stands</h2>
+<p>We measured several cloud models on finding the right spot in a picture. We have not yet run a whole job this way in the app.</p>

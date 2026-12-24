@@ -1,0 +1,19 @@
+<!--
+title: Sums that are worked out, not guessed
+line: Jobs can run a small sealed program, read a database you name, and use tools from servers you approve.
+date: 2026-12-18
+kind: Assistant
+art: cast/work
+prs: 94 96 97
+-->
+<p>A small model on your Mac is good at reading a screen. It is unreliable at adding up forty invoices. So Chirkut no longer has to do that in its head.</p>
+<h2>A sealed calculator</h2>
+<p>For sums, dates, sorting and grouping, the assistant writes a few lines of JavaScript and runs them in a sandbox inside the app. The program cannot open files or reach the network. It gets 64 MB of memory and is stopped after five seconds.</p>
+<h2>Data you name</h2>
+<p>A job can read one web address or one SQLite database, and only if you write it in the job:</p>
+<pre><code>job: Price the books in my reading list
+allow: api.example.com
+db: ~/data/books.db</code></pre>
+<p>That permission ends when the job ends. Anything that would change data asks you first.</p>
+<h2>Tools from other servers</h2>
+<p>You can add MCP servers, which give the assistant extra tools. Each tool’s description is an instruction written by somebody else, so Chirkut keeps a fingerprint of the one you approved. If the server changes it later, the tool waits until you approve it again. Every call still asks.</p>
