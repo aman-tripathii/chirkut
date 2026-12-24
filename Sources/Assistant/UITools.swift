@@ -269,6 +269,14 @@ final class UISnapshotStore {
         return snapshot
     }
 
+    /// Chirkut looks for itself (the screen check): the model's own snapshot stays the one its refs belong to.
+    /// The check's snapshot used to replace it, so the model's next click was refused as "from an older snapshot".
+    func keepingRefs<T>(_ look: () async throws -> T) async rethrows -> T {
+        let models = current
+        defer { if let models { current = models } }
+        return try await look()
+    }
+
     /// The entry a ref names, or why it cannot be used.
     /// `refresh`: on a bad ref, take a fresh snapshot and list it in the failure. Only a real action may: describing a
     /// step must never snapshot, or it invalidates the refs the model was just given (every click of a job failed as

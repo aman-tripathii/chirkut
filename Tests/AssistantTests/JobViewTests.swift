@@ -148,4 +148,59 @@ struct JobViewTests {
         // 10 clicks: once when described as it starts, once for the approval card, nothing more.
         #expect(press.summaries <= 20, "summaries: \(press.summaries)")
     }
+
+    func says(_ text: String) -> AgentTurn { AgentTurn(text: text, calls: [], rawAnthropic: nil, stopReason: "end_turn") }
+
+    @Test("A job that only says its next step is told to do it, with its steps and notes; then it goes on")
+    func announcedStep() async throws {
+        let backend = ScriptedBackend([reads(1) { _ in "Note: INV-31 is 1,250 rupees" }[0], says("I see the tabs. I will now click the Next button."), reads(2)[1], says("Filed.")])
+        let runner = makeRunner(backend)
+        runner.journal = try journal()
+        let answer = try await runner.send(Self.goal.prompt, system: "s") { _ in }
+        #expect(answer == "Filed.")
+        #expect(backend.seen.count == 4)
+        #expect(backend.mustCall)
+        guard case .user(let nudge)? = backend.seen[2].last else { Issue.record("not sent on"); return }
+        #expect(nudge.hasPrefix(AgentRunner.doItNow))
+        #expect(nudge.contains("Steps so far:\n1. Looked with ui_snapshot: worked") && nudge.contains("- INV-31 is 1,250 rupees"))
+    }
+
+    @Test("Sent on a few times only, never outside a job, never after the user said no")
+    func announcedStepLimits() async throws {
+        let talk = Array(repeating: says("I will click it now."), count: 20)
+        let stubborn = ScriptedBackend(talk), runner = makeRunner(stubborn)
+        runner.journal = try journal()
+        _ = try await runner.send(Self.goal.prompt, system: "s") { _ in }
+        #expect(stubborn.seen.count == AgentRunner.sendOnLimit + 1)
+
+        let chat = ScriptedBackend(talk)
+        _ = try await makeRunner(chat).send("hello", system: "s") { _ in }
+        #expect(chat.seen.count == 1)
+
+        let declined = ScriptedBackend([reads(2)[1]] + talk), refused = makeRunner(declined)
+        refused.approve = { _, _ in false }
+        refused.journal = try journal()
+        _ = try await refused.send(Self.goal.prompt, system: "s") { _ in }
+        #expect(declined.seen.count == 2)
+    }
+
+    @Test("What counts as announcing a step", arguments: [
+        ("I still need the amounts. I will now click the Inbox tab in Suite Desk.", true),
+        ("I see the message. Now I\u{2019}ll look at the controls to find where to write a draft.", true),
+        ("I've switched to the Inbox tab. Now I need to find Kabir's invoice.", true),
+        ("The mail draft has been saved and starred.", false),
+        ("I will click Save. The amount was typed. It is saved and the tab shows 3,400.", false),
+        ("All done. I'll be here if you need anything.", false),
+        ("I need to know one thing. Which Ravi do you mean?", false),
+        ("It is saved. Let me know if you want more.", false),
+    ])
+    func announces(text: String, expected: Bool) {
+        #expect(AgentRunner.announcesStep(text) == expected)
+    }
+
+    @Test("The goal alone never carries the recap: every step opens with the same words")
+    func goalStaysPlain() {
+        let checks = [ChecklistItem(check: "Saved", passes: false)]
+        #expect(JobView.build([.user("goal")], goal: "goal", checklist: checks) { _ in "" } == [.user("goal")])
+    }
 }

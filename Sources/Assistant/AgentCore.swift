@@ -314,6 +314,7 @@ public final class AgentRunner {
         (backend as? ResilientBackend)?.onNotice = { onEvent(.notice($0)) }
         let cap = Self.outputCap(window: window)
         var guardrail = LoopGuard()
+        var sentOn = 0
         for step in 0..<steps {
             if let journalFailure { throw journalFailure }
             if Task.isCancelled {
@@ -334,7 +335,9 @@ public final class AgentRunner {
             // A job sends a short view rebuilt every step: its goal, the last steps in full, one line for each
             // older step and a recap at the end, so step 40 costs what step 10 did.
             var sent = journal.map { JobView.build(messages, goal: $0.state.opening ?? prompt, checklist: $0.state.checklist, plan: $0.state.replans > 0 ? $0.state.plan : [], describe: { [described] in described[$0.id] ?? self.describe($0) }) } ?? messages
-            if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }) { sent[asked] = .user(prompt + "\n\n" + note) }
+            if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }), case .user(let words) = sent[asked] {
+                sent[asked] = .user(words + "\n\n" + note)
+            }
             sent = examples.flatMap { [AgentMessage.user($0.0), .assistant(text: $0.1, calls: [], rawAnthropic: nil)] } + sent
             // The tools stay defined (Claude refuses tool history without them); the model is told
             // to call none, and a call it makes anyway is not run.
@@ -373,7 +376,17 @@ public final class AgentRunner {
             answer = turn.text
             write(.said(.assistant(text: said, calls: turn.calls.map { JobCall(id: $0.id, name: $0.name, arguments: $0.arguments) }, rawAnthropic: turn.rawAnthropic)))
             if let journalFailure { throw journalFailure }
-            guard !turn.calls.isEmpty else { return stop(.finished, answer) }
+            if turn.calls.isEmpty {
+                // A job that only says its next step has not ended: it is told to do it, with a call required.
+                guard journal != nil, !lastWord, sentOn < Self.sendOnLimit, !Self.wasDeclined(messages),
+                      offered.contains(where: { $0.effect == .action }), Self.announcesStep(turn.text) else { return stop(.finished, answer) }
+                sentOn += 1
+                messages.append(.user(Self.doItNow))
+                write(.said(.user(Self.doItNow)))
+                if let journalFailure { throw journalFailure }
+                (backend as? ToolChoosing)?.mustCall = true
+                continue
+            }
             if lastWord {
                 messages = Self.repaired(messages)
                 let reason: StoppedBy = guardrail.failures >= Self.failureLimit ? .failures : .stepLimit
@@ -405,6 +418,33 @@ public final class AgentRunner {
             if lastWord { break }
         }
         return stop(.stepLimit, answer.isEmpty ? "I could not finish that. Tell me what to try differently." : answer)
+    }
+
+    /// Times one run of a job is told to do the step it announced.
+    static let sendOnLimit = 6
+    static let doItNow = "(Not said by the user: you said what you will do next, but called no tool, so it has not happened. Do that step now with a tool call.)"
+
+    /// The reply ends by saying what the model will do next ("I will now click the Inbox tab."), with no question to
+    /// the user. 29 of the 67 failed runs of a 90-job bench ended on such a reply, and 2 of the 23 that passed (iMac,
+    /// 2026-12-22): being sent back from outside forced one call, spent on another look, and the job ended again.
+    /// Only the last two sentences count: a plan told before a finished step is not an unfinished job.
+    nonisolated static func announcesStep(_ text: String) -> Bool {
+        let plain = text.replacingOccurrences(of: "\u{2019}", with: "'")
+        var sentences: [String] = []
+        plain.enumerateSubstrings(in: plain.startIndex..., options: .bySentences) { sentence, _, _, _ in
+            if let sentence = sentence?.trimmingCharacters(in: .whitespacesAndNewlines), !sentence.isEmpty { sentences.append(sentence) }
+        }
+        // Lowercased after the split: a sentence is found by the capital that opens the next one.
+        let end = sentences.suffix(2).joined(separator: " ").lowercased()
+        guard !end.contains("?") else { return false }
+        let next = #"\b(?:i will|i'll|i am going to|i'm going to|i(?: \w+)? (?:need|have) to|i'm ready to|i am ready to|let me)\b(?! (?:be|know|let you|wait|need you|assume)\b)"#
+        return end.range(of: next, options: .regularExpression) != nil
+    }
+
+    /// The user said no to the last thing asked: a job is never pushed past that.
+    nonisolated static func wasDeclined(_ messages: [AgentMessage]) -> Bool {
+        for case .results(let results) in messages.reversed() { return results.contains { $0.content.hasPrefix("The user declined") } }
+        return false
     }
 
     private func stop(_ reason: StoppedBy, _ answer: String) -> String {
