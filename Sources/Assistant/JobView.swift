@@ -87,10 +87,14 @@ enum JobView {
         return parts.isEmpty ? "" : "[Job progress, from Chirkut, not from the tool]\n" + parts.joined(separator: "\n\n")
     }
 
-    /// The recap goes at the end of the newest result, the last thing the model reads.
+    /// The recap goes at the end of the newest message, the last thing the model reads.
     static func withRecap(_ view: [AgentMessage], lines: [String], notes: [String], checklist: [ChecklistItem], plan: [String] = []) -> [AgentMessage] {
         let text = recap(lines: lines, notes: notes, checklist: checklist, plan: plan)
-        guard !text.isEmpty, case .results(var results)? = view.last, let last = results.last else { return view }
+        guard !text.isEmpty else { return view }
+        // Sent back to work (a nudge, a failed check): the newest message is that one, and without the recap the model
+        // had lost its notes just then and read the Inbox again. Never on the goal itself: every step opens with it.
+        if case .user(let words)? = view.last, view.count > 1, !lines.isEmpty { return view.dropLast() + [.user(words + "\n\n" + text)] }
+        guard case .results(var results)? = view.last, let last = results.last else { return view }
         var updated = ToolResult(callID: last.callID, name: last.name, content: last.content + "\n\n" + text, isError: last.isError)
         updated.image = last.image
         results[results.count - 1] = updated
