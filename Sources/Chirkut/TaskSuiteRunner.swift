@@ -19,7 +19,8 @@ import Foundation
 ///                                          A run the bench's checker passed counts as confirmed too: bench tasks have no
 ///                                          "done when:" check, so the screen check never confirms one (run 7: 0 of 90)
 ///   CHIRKUT_TASK_TRACES=<folder>           jobs keep training rows there (slice 8.2); a run the bench's checker passed
-///                                          keeps its rows, any other run's are deleted
+///                                          keeps its rows in confirmed/, any other run's go to failed/ (for reading,
+///                                          never training data)
 ///   CHIRKUT_TASK_IMPORT_KEY=<service>:<file>   a bench machine's provider key, imported into the Keychain from this
 ///                                          logged-in session and the file deleted (the teacher pass, slice 8.2)
 ///   CHIRKUT_TASK_CHAR_BUDGET=<characters>  stop the suite once the runs have sent this much (a cloud brain's cost cap)
@@ -47,8 +48,9 @@ final class TaskSuiteRunner {
     private var deskStateFile: URL { folder.appendingPathComponent("desk-state.json") }
     private static let calculator = "com.apple.calculator"
 
-    /// Training rows (CHIRKUT_TASK_TRACES), kept for runs the bench's checker passed.
-    private lazy var traces: TraceRecorder? = environment["CHIRKUT_TASK_TRACES"].map { TraceRecorder(folder: URL(fileURLWithPath: $0, isDirectory: true), decidesItself: false) }
+    /// Training rows (CHIRKUT_TASK_TRACES), kept for runs the bench's checker passed. The steps of a failed run go to
+    /// `failed/` beside them, for reading only.
+    private lazy var traces: TraceRecorder? = environment["CHIRKUT_TASK_TRACES"].map { TraceRecorder(folder: URL(fileURLWithPath: $0, isDirectory: true), decidesItself: false, keepsFailed: true) }
 
     /// The bench's own skill book (CHIRKUT_TASK_SKILLS), shared by every run.
     private lazy var skillBook: SkillBook? = environment["CHIRKUT_TASK_SKILLS"].map { SkillBook(url: URL(fileURLWithPath: $0)) }
