@@ -149,4 +149,19 @@ struct UIToolsTests {
         #expect(tool.precheck(["ref": "\(snapshot.id):e1", "text": "x"])?.contains("not a text field") == true)
         #expect(tool.precheck(["ref": "\(snapshot.id):e2", "text": "x"]) == nil)
     }
+
+    @Test("The permission is named as this macOS names it: the list was split in 27.3")
+    func permissionList() {
+        func split(_ major: Int, _ minor: Int) -> Bool { AccessibilityAccess.hasSplitList(OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: 0)) }
+        #expect(!split(26, 4) && !split(27, 2))
+        #expect(split(27, 3) && split(28, 0))
+        #expect(AccessibilityAccess.listName(split: false) == "Accessibility")
+        #expect(AccessibilityAccess.howToAllow(split: true).contains("System & App Protection Override"))
+        for split in [true, false] { #expect(AccessibilityAccess.howToAllow(split: split).contains("add it again")) }
+        #expect(AccessibilityAccess.notAllowed("Notes").contains("add Notes"))
+        // The per-app check exists exactly on the versions with the split list.
+        for name in ["kAXTrustedCheckTargetAllApplications", "kAXTrustedCheckOptionTargetBundleIdentifier"] {
+            #expect((AccessibilityAccess.constant(name) != nil) == AccessibilityAccess.hasSplitList())
+        }
+    }
 }
