@@ -597,7 +597,8 @@ struct SKChip: View {
                 .overlay(Capsule().strokeBorder(isOn || fixed ? .clear : SK.control))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain).disabled(fixed)
+        // Not disabled(): that would fade it, and a tab that always shows would look switched off.
+        .buttonStyle(.plain).allowsHitTesting(!fixed)
         .accessibilityRepresentation { Toggle(title, isOn: $isOn).disabled(fixed).accessibilityIdentifier(id ?? "") }
     }
 }
