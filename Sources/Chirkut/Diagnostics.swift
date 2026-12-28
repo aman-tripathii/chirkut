@@ -57,7 +57,7 @@ struct DiagnosticsReport {
         let micText = switch mic { case .authorized: "allowed"; case .denied: "denied"; case .restricted: "restricted"; default: "not asked" }
         let listening = !hey.isEnabled ? "off" : hey.isAsleep ? "asleep (idle)" : hey.needsModel ? "waiting for the speech model download"
             : !hey.mayStartMicrophone ? "waiting for setup" : hey.problem ?? "on"
-        report.permissions = ["Accessibility: \(AccessibilityAccess.isGranted ? "allowed" : "off")", "Microphone: \(micText)",
+        report.permissions = ["Use other apps: \(AccessibilityAccess.level == .allApps ? "allowed" : AccessibilityAccess.level == .someApps ? "some apps" : "off")", "Microphone: \(micText)",
                               "Screen Recording: \(ScreenAccess.check())",
                               "Echo cancelling: \(DuplexAudio.whyNotPossible.map { "not possible, \($0)" } ?? "possible")",
                               "Listening: \(listening)", "Speech language: \(VoiceInput.preferredLocale.identifier)",
