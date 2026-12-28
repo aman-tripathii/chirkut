@@ -141,6 +141,7 @@ final class ClickTextTool: AgentTool {
         try InputArbiter.shared.mayPost()
         let query = arguments["text"] as? String ?? ""
         let app = try TargetApp.named(arguments["app"] as? String)
+        try AccessibilityAccess.require(app)
         guard let window = ScreenFeed.frontWindow(of: app.processIdentifier) else { throw ToolFailure("\(app.localizedName ?? "That app") has no window open.") }
         let capture = try await ScreenFeed.capture(window: window.id, frame: window.frame)
         let lines = try await ScreenText.recognize(capture.image, in: capture.frame, accurate: true)

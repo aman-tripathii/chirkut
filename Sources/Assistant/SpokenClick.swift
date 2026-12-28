@@ -34,7 +34,7 @@ public struct SpokenClick {
                 SpokenClick(label: ids[index].label, role: ids[index].role, place: BrowserTools.host(url)) { _ = try await browser("click", BrowserSnapshotStore.target(snapshot, entries[index])) }
             }
         }
-        try AccessibilityAccess.require()
+        try AccessibilityAccess.require(app)
         guard let window = AX.window(of: app.processIdentifier) else { throw ToolFailure("\(name) has no window open.") }
         let walk = UIWalk(window: window), entries = UIMatching.entries(walk.identities, values: walk.values, enabled: walk.enabled), store = UISnapshotStore()
         let snapshot = store.save(pid: app.processIdentifier, appName: name, entries: entries)

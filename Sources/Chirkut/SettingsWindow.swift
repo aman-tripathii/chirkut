@@ -284,11 +284,7 @@ struct GeneralPage: View {
                 }
                 QuietCard(quiet: app.quiet, onToggle: { app.toggleQuiet() })
                 SKCard(title: "Permissions") {
-                    SKLine(label: "Accessibility", info: "Lets Chirkut press other apps' buttons for you and read message banners. Nothing is stored or sent.") {
-                        if AccessibilityAccess.isGranted { SKStatus(text: "Allowed") } else {
-                            Button("Allow") { AccessibilityAccess.request() }.buttonStyle(.skDark).accessibilityIdentifier("quick-accessibility")
-                        }
-                    }
+                    AccessibilityLine()
                     ScreenRecordingLine()
                     SKLine(label: "Microphone", info: "For \u{201C}Hey Chirkut\u{201D} and talking to Chirkut. Heard on this Mac only.") {
                         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -773,9 +769,9 @@ struct QuickToggles: View {
             TimelineView(.periodic(from: .now, by: 2)) { _ in
                 HStack(spacing: 8) {
                     if AccessibilityAccess.isGranted {
-                        Label("Accessibility allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Label(AccessibilityAccess.level == .someApps ? "Some apps allowed" : "Allowed to use other apps", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     } else {
-                        Label("Accessibility is off", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+                        Label("Not allowed to use other apps", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
                         Button("Allow…") { AccessibilityAccess.request() }
                             .accessibilityIdentifier("quick-accessibility")
                     }
@@ -820,6 +816,37 @@ struct AgentConnectionRow: View {
 }
 
 /// Screen Recording in Settings, Permissions: allowed, off, or taken back by macOS (with what to do).
+/// "Allowed" only when Chirkut may use every app; macOS 27.3 can also allow chosen ones.
+struct AccessibilityStatus: View {
+    var body: some View {
+        if AccessibilityAccess.level == .someApps { SKStatus(text: "Some apps", tone: .wait) } else { SKStatus(text: "Allowed") }
+    }
+}
+
+private struct AccessibilityLine: View {
+    var body: some View {
+        // Re-read every 2 s: macOS does not announce the change.
+        TimelineView(.periodic(from: .now, by: 2)) { _ in
+            let level = AccessibilityAccess.level
+            VStack(alignment: .leading, spacing: 4) {
+                SKLine(label: "Use other apps", info: "Lets Chirkut press other apps\u{2019} buttons for you and read message banners. Nothing is stored or sent. In System Settings this is Privacy & Security, \(AccessibilityAccess.listName()).") {
+                    HStack(spacing: 8) {
+                        if level != .none { AccessibilityStatus() }
+                        if level == .someApps {
+                            Button("Choose apps") { AccessibilityAccess.openSettings() }.buttonStyle(.skOutline).accessibilityIdentifier("settings-accessibility-apps")
+                        } else if level == .none {
+                            Button("Allow") { AccessibilityAccess.request() }.buttonStyle(.skDark).accessibilityIdentifier("quick-accessibility")
+                        }
+                    }
+                }
+                if level == .none {
+                    Text(AccessibilityAccess.howToAllow()).font(.system(size: 11.5)).foregroundStyle(SK.ink3).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+}
+
 private struct ScreenRecordingLine: View {
     var body: some View {
         // Re-read every 2 s: macOS does not announce the change.

@@ -101,6 +101,7 @@ final class MenuListTool: AgentTool {
     func run(_ arguments: [String: Any]) async throws -> String {
         try AccessibilityAccess.require()
         let app = try TargetApp.named(arguments["app"] as? String)
+        try AccessibilityAccess.require(app)
         let items = MenuBar.items(of: app.processIdentifier)
         guard !items.isEmpty else { throw ToolFailure("\(app.localizedName ?? "That app") shows no menu items Chirkut can read.") }
         return "Menu commands of \(app.localizedName ?? "the app") (choose one with ui_menu_choose and its path):\n"
@@ -139,6 +140,7 @@ final class MenuChooseTool: AgentTool {
         let path = MenuBar.path(arguments["path"] as? String ?? "")
         guard path.count >= 2, let last = path.last, !MenuBar.isRefused(last) else { throw ToolFailure("Give the menu and the item, like Edit > Copy.") }
         let app = try TargetApp.named(arguments["app"] as? String)
+        try AccessibilityAccess.require(app)
         let item = try MenuBar.find(path, in: app.processIdentifier)
         let before = AX.window(of: app.processIdentifier).map { UIWalk(window: $0).seen } ?? []
         guard AX.bool(item, kAXEnabledAttribute) ?? true else { throw ToolFailure("\(path.joined(separator: " > ")) is disabled right now; nothing was chosen.") }

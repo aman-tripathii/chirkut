@@ -93,14 +93,14 @@ struct OnboardingView: View {
     }
 
     @ViewBuilder private var accessibility: some View {
-        SKLine(label: "Accessibility", sub: "For the talk key, asking about selected text, and message banners.") {
-            if AccessibilityAccess.isGranted { SKStatus(text: "Allowed") } else {
-                Button("Open System Settings") { GeneralPage.openPrivacy("Privacy_Accessibility") }.buttonStyle(.skDark)
+        SKLine(label: AccessibilityAccess.listName(), sub: "For the talk key, asking about selected text, and message banners.") {
+            if AccessibilityAccess.isGranted { AccessibilityStatus() } else {
+                Button("Open System Settings") { AccessibilityAccess.request() }.buttonStyle(.skDark)
                     .accessibilityIdentifier("onboarding-accessibility")
             }
         }
         if !AccessibilityAccess.isGranted {
-            Text("Turn on Chirkut in the list, then come back here.").font(.system(size: 11.5)).foregroundStyle(SK.ink3)
+            Text(AccessibilityAccess.howToAllow()).font(.system(size: 11.5)).foregroundStyle(SK.ink3)
         }
     }
 
