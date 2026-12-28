@@ -1003,7 +1003,7 @@ private struct MediaRow: View {
 }
 
 /// A level meter beside the resting notch: the song's rhythm bars while playing (moving only when
-/// chosen in Settings), low dots when paused, the real beat when "Move with the music" is on.
+/// chosen in Settings), low dots when paused, the real beat when "Follow the real beat" is on.
 struct EqualizerBars: View {
     let isPlaying: Bool
     var seed = ""

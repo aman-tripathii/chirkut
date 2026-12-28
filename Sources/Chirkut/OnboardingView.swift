@@ -5,7 +5,7 @@ import CalendarKit
 import NotchShell
 import SwiftUI
 
-/// "Set up Chirkut": opened on first launch, always reachable from the sidebar. The essentials in
+/// "Set up Chirkut": opened on first launch, always reachable from General. The essentials in
 /// order, each turning green from live state (refreshed every two seconds while shown), so a new
 /// user gets talking without hunting through Settings (a friend's first install, 2026-12-11).
 struct OnboardingView: View {
@@ -119,7 +119,7 @@ struct OnboardingView: View {
     }
 
     private var name: some View {
-        SKLine(label: "Your name or a nickname", sub: "More about you in Settings, Assistant, You.") {
+        SKLine(label: "Your name or a nickname", sub: "More about you in Settings, You.") {
             TextField("Name", text: Binding(get: { profile.callMe.isEmpty ? profile.name : profile.callMe },
                                             set: { profile.callMe = $0; profile.save() }))
                 .textFieldStyle(.roundedBorder).frame(width: 180).accessibilityIdentifier("onboarding-name")

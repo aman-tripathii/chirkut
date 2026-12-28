@@ -93,7 +93,8 @@ extension Color {
 /// Chirkut peeking over a hand-drawn line, its name and line, then the panes. Collapsed, a narrow
 /// rail of icons under its face.
 struct SKSidebar<Item: Hashable>: View {
-    let items: [Item]
+    /// Related pages together, with a thin line between the groups.
+    let groups: [[Item]]
     @Binding var selection: Item
     let title: (Item) -> String
     let symbol: (Item) -> String
@@ -131,20 +132,23 @@ struct SKSidebar<Item: Hashable>: View {
         VStack(spacing: 0) {
             SKBrand(compact: compact).padding(.top, compact ? 30 : 34).padding(.bottom, compact ? 8 : 12)
             VStack(spacing: 2) {
-                ForEach(items, id: \.self) { item in
-                    Button { selection = item } label: {
-                        HStack(spacing: 14) {
-                            SKIcon(name: id(item), symbol: symbol(item)).frame(width: 20, height: 20).foregroundStyle(SK.ink)
-                            Text(title(item)).font(.system(size: 14.5, weight: selection == item ? .medium : .regular)).foregroundStyle(SK.ink)
-                                .lineLimit(1)
-                            Spacer(minLength: 0)
+                ForEach(groups, id: \.self) { group in
+                    if group != groups.first { divider.padding(.vertical, compact ? 2 : 5) }
+                    ForEach(group, id: \.self) { item in
+                        Button { selection = item } label: {
+                            HStack(spacing: 14) {
+                                SKIcon(name: id(item), symbol: symbol(item)).frame(width: 20, height: 20).foregroundStyle(SK.ink)
+                                Text(title(item)).font(.system(size: 14.5, weight: selection == item ? .medium : .regular)).foregroundStyle(SK.ink)
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 14).frame(height: compact ? 31 : 34)
+                            .background(RoundedRectangle(cornerRadius: 11).fill(selection == item ? SK.select : .clear))
+                            .contentShape(Rectangle())
                         }
-                        .padding(.horizontal, 14).frame(height: compact ? 31 : 34)
-                        .background(RoundedRectangle(cornerRadius: 11).fill(selection == item ? SK.select : .clear))
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("settings-pane-\(id(item))")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("settings-pane-\(id(item))")
                 }
             }
             .padding(.horizontal, 16)
@@ -161,23 +165,28 @@ struct SKSidebar<Item: Hashable>: View {
     private var rail: some View {
         VStack(spacing: 4) {
             SKFace().padding(.top, 34).padding(.bottom, 10)
-            ForEach(items, id: \.self) { item in
-                Button { selection = item } label: {
-                    SKIcon(name: id(item), symbol: symbol(item)).frame(width: 21, height: 21).foregroundStyle(SK.ink)
-                        .frame(width: 44, height: 34)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(selection == item ? SK.select : .clear))
-                        .contentShape(Rectangle())
+            ForEach(groups, id: \.self) { group in
+                if group != groups.first { divider.frame(width: 30).padding(.vertical, 2) }
+                ForEach(group, id: \.self) { item in
+                    Button { selection = item } label: {
+                        SKIcon(name: id(item), symbol: symbol(item)).frame(width: 21, height: 21).foregroundStyle(SK.ink)
+                            .frame(width: 44, height: 34)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(selection == item ? SK.select : .clear))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(title(item))
+                    .accessibilityLabel(title(item))
+                    .accessibilityIdentifier("settings-pane-\(id(item))")
                 }
-                .buttonStyle(.plain)
-                .help(title(item))
-                .accessibilityLabel(title(item))
-                .accessibilityIdentifier("settings-pane-\(id(item))")
             }
             Spacer(minLength: 10)
             toggleButton(symbol: "sidebar.left", help: "Show the sidebar").padding(.bottom, 16)
         }
         .frame(maxWidth: .infinity)
     }
+
+    private var divider: some View { Rectangle().fill(SK.line).frame(height: 1) }
 
     @ViewBuilder private func toggleButton(symbol: String, help: String) -> some View {
         if let toggle {
@@ -215,7 +224,7 @@ struct SKGlyph: View {
         "sidebar.left": "sidebar", "paperplane": "plane", "lock.fill": "lock", "lightbulb.fill": "bulb",
         "checkmark.circle.fill": "check", "ellipsis": "more", "chevron.up.chevron.down": "updown",
         "chevron.left": "back", "text.line.first.and.arrowtriangle.forward": "prompter", "chart.bar": "recap",
-        "info.circle": "about",
+        "info.circle": "about", "clock": "jobs",
     ]
 
     var body: some View {
@@ -447,6 +456,7 @@ struct SKSplit<Lead: View, Trail: View>: View {
 struct SKCard<Content: View, Action: View>: View {
     let title: String
     var isNew = false
+    var info: String?
     @ViewBuilder var action: Action
     @ViewBuilder var content: Content
 
@@ -454,6 +464,7 @@ struct SKCard<Content: View, Action: View>: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(SK.ink)
+                if let info { SKInfo(text: info) }
                 if isNew { SKNew() }
                 Spacer(minLength: 0)
                 action
@@ -469,8 +480,8 @@ struct SKCard<Content: View, Action: View>: View {
 }
 
 extension SKCard where Action == EmptyView {
-    init(title: String, isNew: Bool = false, @ViewBuilder content: () -> Content) {
-        self.init(title: title, isNew: isNew, action: { EmptyView() }, content: content)
+    init(title: String, isNew: Bool = false, info: String? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title: title, isNew: isNew, info: info, action: { EmptyView() }, content: content)
     }
 }
 
@@ -501,6 +512,129 @@ struct SKLine<Control: View>: View {
 extension SKLine where Control == EmptyView {
     init(label: String, sub: String? = nil, info: String? = nil) {
         self.init(label: label, sub: sub, info: info, control: { EmptyView() })
+    }
+}
+
+/// Settings few people touch, folded away at the foot of a card.
+struct SKFold<Content: View>: View {
+    let title: String
+    var info: String?
+    var id: String?
+    @State var open = false
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Rectangle().fill(SK.line).frame(height: 1).padding(.vertical, 4)
+            HStack(spacing: 6) {
+                Button { withAnimation(.snappy(duration: 0.2)) { open.toggle() } } label: {
+                    HStack(spacing: 7) {
+                        SKChevron(open: open)
+                        Text(title).font(.system(size: 13)).foregroundStyle(SK.ink2)
+                    }
+                    .frame(minHeight: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(open ? "Open" : "Closed")
+                .accessibilityIdentifier(id ?? "")
+                if let info { SKInfo(text: info) }
+            }
+            if open { content }
+        }
+    }
+}
+
+struct SKChevron: View {
+    let open: Bool
+    var body: some View {
+        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(SK.ink3)
+            .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 12)
+    }
+}
+
+/// Pages within a page: words over a line, the chosen one underlined, an action at the end.
+struct SKTabs<Value: Hashable, Action: View>: View {
+    @Binding var selection: Value
+    let options: [(value: Value, title: String, id: String)]
+    @ViewBuilder var action: Action
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 26) {
+            ForEach(options, id: \.value) { option in
+                let on = selection == option.value
+                Button { selection = option.value } label: {
+                    VStack(spacing: 9) {
+                        Text(option.title).font(.system(size: 13, weight: on ? .semibold : .regular)).foregroundStyle(on ? SK.ink : SK.ink2)
+                        Rectangle().fill(on ? SK.dark : .clear).frame(height: 2)
+                    }
+                    .fixedSize().contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier(option.id)
+            }
+            Spacer(minLength: 0)
+            action.padding(.bottom, 7)
+        }
+        .overlay(alignment: .bottom) { Rectangle().fill(SK.line).frame(height: 1) }
+    }
+}
+
+/// An on/off choice among several, shown as a word in a capsule: filled when on.
+struct SKChip: View {
+    let title: String
+    @Binding var isOn: Bool
+    /// Always on: drawn plainly, not a button.
+    var fixed = false
+    var id: String?
+
+    var body: some View {
+        Button { isOn.toggle() } label: {
+            Text(title).font(.system(size: 12.5, weight: isOn ? .medium : .regular)).lineLimit(1).fixedSize()
+                .foregroundStyle(fixed ? Color(light: 0x6F4A1F, dark: 0xE0B98A) : isOn ? Color(light: 0xFFFFFF, dark: 0x1E1914) : SK.ink3)
+                .padding(.horizontal, 13).frame(height: 28)
+                .background(Capsule().fill(fixed ? SK.tag : isOn ? SK.brown : .clear))
+                .overlay(Capsule().strokeBorder(isOn || fixed ? .clear : SK.control))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain).disabled(fixed)
+        .accessibilityRepresentation { Toggle(title, isOn: $isOn).disabled(fixed).accessibilityIdentifier(id ?? "") }
+    }
+}
+
+/// One thing in a list inside a card: a small icon, its name and badge, a line, its actions.
+struct SKRow<Actions: View>: View {
+    let symbol: String
+    let name: String
+    var badge: String?
+    var detail: String?
+    /// Lines under the detail, such as a skill's steps.
+    var lines: [String] = []
+    /// A line above it: every row but the first.
+    var ruled = false
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if ruled { Rectangle().fill(SK.line).frame(height: 1) }
+            SKSplit(minLead: 240, indent: 42) {
+                HStack(spacing: 12) {
+                    RoundedRectangle(cornerRadius: 8).fill(SK.tile).frame(width: 30, height: 30)
+                        .overlay(SKGlyph(symbol, size: 17).foregroundStyle(Color(hex: 0xF5E8D2)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 8) {
+                            Text(name).font(.system(size: 13, weight: .medium)).foregroundStyle(SK.ink).lineLimit(1).truncationMode(.tail)
+                            if let badge { SKTag(text: badge) }
+                        }
+                        if let detail { Text(detail).font(.system(size: 11.5)).foregroundStyle(SK.ink3).fixedSize(horizontal: false, vertical: true) }
+                        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                            Text(line).font(.system(size: 12)).foregroundStyle(SK.ink2).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            } trail: { actions }
+            .padding(.vertical, 8)
+        }
     }
 }
 

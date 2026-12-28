@@ -54,7 +54,7 @@ extension AppDelegate {
             return "The mood is now \(wanted.mood)."
         case "hey_chirkut", "wake_word":
             // It may stop listening when told; turning the microphone on stays a switch the user presses.
-            guard off else { throw ToolFailure("Only the user can turn on listening: Settings, Assistant, Voice.") }
+            guard off else { throw ToolFailure("Only the user can turn on listening: Settings, Listening.") }
             heyChirkut.isEnabled = false
             return "I stopped listening for Hey Chirkut."
         default:
