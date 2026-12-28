@@ -184,7 +184,17 @@ def setup():
     return s, []
 
 
-ICONS = {"welcome": setup, "general": gear, "notch": notch, "chirkut": chirkut, "listening": mic, "shortcuts": command,
+def you():
+    """A head and shoulders: what Chirkut knows about you."""
+    return [loop(12, 8, 4.1), arc(12, 20.6, 7.6, 186, 354, 6.2)], []
+
+
+def clock():
+    """Jobs: the work Chirkut does at its own hours."""
+    return [loop(12, 12, 8.3), line((12, 7.2), (12, 12.2), (15.4, 14.2))], []
+
+
+ICONS = {"you": you, "jobs": clock, "welcome": setup, "general": gear, "notch": notch, "chirkut": chirkut, "listening": mic, "shortcuts": command,
          "assistant": brain, "models": chip, "agents": terminal, "calendar": calendar, "tools": tools, "about": info}
 
 

@@ -104,7 +104,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     /// A judge for checks no text match can decide. Nil uses the local model (`mind`), when there is one.
     var screenJudge: ((_ check: String, _ screen: String) async -> Bool?)?
     /// Plans a new job before its first step, and again after a failed screen check (slice 7.4). Nil: no plan.
-    /// A cloud planner is set only when the user switched it on (Settings, Assistant).
+    /// A cloud planner is set only when the user switched it on (Settings, Jobs).
     public var planner: JobPlanner?
     /// A stronger model for one stuck step of a job (AgentRunner.escalation). Set only when the user switched it on.
     public var escalation: (name: String, make: () async throws -> AgentBackend)?

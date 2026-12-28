@@ -7,6 +7,23 @@ import Testing
 @Suite("Appearance")
 @MainActor
 struct AppearanceTests {
+    @Test("Reset on the Notch page keeps what other pages own: the character and Home's widgets")
+    func resetKeepsTheRest() {
+        var value = IslandAppearance()
+        value.theme = .black
+        value.textOffset = 3
+        value.lyrics = false
+        value.character = true
+        value.creature = true
+        value.creatureSize = 140
+        value.creaturePoints = true
+        value.homeWidgets = [.weather]
+        let reset = value.resetForNotchPage()
+        #expect(reset.theme == IslandAppearance().theme && reset.textOffset == IslandAppearance().textOffset && reset.lyrics)
+        #expect(reset.character && reset.creature && reset.creatureSize == 140 && reset.creaturePoints)
+        #expect(reset.homeWidgets == [.weather])
+    }
+
     @Test("Defaults are the owner's setup; what needs a permission stays off; the meter moves")
     func defaults() {
         let value = IslandAppearance()
