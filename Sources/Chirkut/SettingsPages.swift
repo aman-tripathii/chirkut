@@ -11,116 +11,154 @@ import SwiftUI
 
 struct NotchPage: View {
     let app: AppDelegate
+    @State private var part = Part.look
+    enum Part: Hashable { case look, open, music }
     private var look: AppearanceSettings { app.appearance }
 
     var body: some View {
-        SKPage(title: "Notch", subtitle: "How the notch looks and what it shows when closed.",
-               tip: "Point at the notch to open it. It closes when the pointer leaves.") {
-            SKCard(title: "Look") {
-                SKLine(label: "Theme") {
-                    SKSegmented(selection: look.binding(\.theme), options: IslandAppearance.Theme.allCases.map { ($0, $0.title) })
-                }
-                SKLine(label: "Glass") {
-                    SKSlider(value: look.binding(\.glassClarity), left: "Solid", right: "Clear")
-                        .disabled(look.value.theme == .black).opacity(look.value.theme == .black ? 0.5 : 1)
-                }
-                SKLine(label: "Colour") {
-                    HStack(spacing: 9) {
-                        ForEach(IslandAppearance.Accent.allCases) { accent in
-                            Button { look.value.accent = accent } label: {
-                                Circle().fill(accent.color).frame(width: 18, height: 18)
-                                    .overlay(Circle().strokeBorder(SK.ink.opacity(look.value.accent == accent ? 0.85 : 0), lineWidth: 2).padding(-3))
-                            }
-                            .buttonStyle(.plain)
-                            .help(accent.title).accessibilityLabel(accent.title)
-                            .accessibilityIdentifier("appearance-accent-\(accent.rawValue)")
-                        }
-                    }
-                }
+        SKPage(title: "Notch", subtitle: "How the notch looks and what it shows.",
+               pill: SKPill(text: look.value.theme.title), tip: tip) {
+            SKTabs(selection: $part, options: [(.look, "Look", "notch-part-look"), (.open, "Open notch", "notch-part-open"), (.music, "Music", "notch-part-music")]) {
+                Button("Reset to defaults", action: reset).buttonStyle(.skOutline).accessibilityIdentifier("appearance-reset")
             }
-            SKCard(title: "Closed notch") {
-                SKLine(label: "Show", info: "Auto shows agents when any run, otherwise music. Both puts agents left of the notch and music right.") {
-                    SKSegmented(selection: look.binding(\.resting), options: IslandAppearance.Resting.allCases.map { ($0, $0.title) })
-                        .accessibilityIdentifier("quick-resting")
-                }
-                SKLine(label: "Width", info: "How far the closed notch reaches to each side. Wider fits longer lyric lines at full size.") {
-                    SKSlider(value: look.binding(\.closedWidth), step: 0.05, left: "Snug", right: "Wide")
-                        .accessibilityIdentifier("appearance-closed-width")
-                }
-                SKLine(label: "Message banners", info: "Shows WhatsApp, Messages and other notifications in the notch, with Open and Reply. Read through Accessibility; nothing is stored or sent.") {
-                    SKSegmented(selection: Binding(get: { app.bannerMirror.filter }, set: { app.bannerMirror.filter = $0 }),
-                                options: BannerFilter.allCases.map { ($0, $0.shortTitle) })
-                        .accessibilityIdentifier("quick-banners")
-                }
-                SKLine(label: "Plan usage beside the notch", sub: "On Agents and Home") { SKSwitch(isOn: look.binding(\.showMeters)) }
-            }
-            SKCard(title: "Open notch") {
-                SKLine(label: "Width") {
-                    SKSegmented(selection: look.binding(\.width), options: IslandAppearance.Width.allCases.map { ($0, $0.title) })
-                }
-                SKLine(label: "Corners") { SKSlider(value: look.binding(\.cornerRadius), range: 16...40, step: 2, left: "Square", right: "Round") }
-                SKLine(label: "Text size", sub: textSize) { SKSlider(value: look.binding(\.textOffset), range: -3...3, step: 1, left: "Smaller", right: "Larger") }
-                SKLine(label: "Open on hover", sub: look.value.hoverDelay == 0 ? "Instantly" : "After \(Int(look.value.hoverDelay)) ms") {
-                    SKSlider(value: look.binding(\.hoverDelay), range: 0...800, step: 50, left: "At once", right: "Slower")
-                }
-                SKLine(label: "Animations") {
-                    SKSegmented(selection: look.binding(\.motion), options: IslandAppearance.Motion.allCases.map { ($0, $0.title) })
-                }
-                SKLine(label: "Display", info: "On a display without a notch the island floats as a glass card below the top edge.") {
-                    SKSegmented(selection: look.binding(\.display), options: IslandAppearance.Display.allCases.map { ($0, $0.title) })
-                }
-                SKLine(label: "Name of the selected tab") { SKSwitch(isOn: look.binding(\.tabLabels)) }
-            }
-            SKCard(title: "Tabs") {
-                ForEach(IslandTab.allCases) { tab in
-                    SKLine(label: tab.title, sub: tab.canHide ? nil : "Always shown") {
-                        SKSwitch(isOn: Binding(get: { app.notch.state.visibleTabs.contains(tab) },
-                                               set: { app.notch.setTab(tab, visible: $0) }), id: "island-tab-\(tab.rawValue)")
-                            .disabled(!tab.canHide).opacity(tab.canHide ? 1 : 0.5)
-                    }
-                }
-            }
-            SKCard(title: "Music") {
-                SKLine(label: "Lyrics in the Music tab", info: "From LRCLIB (lrclib.net), a free lyrics database. Chirkut sends it only the song's title, artist, album and length.") {
-                    SKSwitch(isOn: look.binding(\.lyrics))
-                }
-                SKLine(label: "Current line on the closed notch", info: "Under: one line below the notch, which steps aside when the pointer comes near. Beside: split around the notch; it can cover menus or menu bar icons.") {
-                    if look.value.lyricsUnderNotch {
-                        SKSegmented(selection: look.binding(\.lyricPlace), options: IslandAppearance.LyricPlace.allCases.map { ($0, $0.title) })
-                            .accessibilityIdentifier("lyric-place")
-                    }
-                    SKSwitch(isOn: look.binding(\.lyricsUnderNotch), id: "quick-lyrics")
-                }
-                .disabled(!look.value.lyrics)
-                SKLine(label: "Lyrics in English letters", info: "Hindi, Punjabi and other scripts in Latin letters, converted on this Mac. Some words come out approximate.") {
-                    SKSwitch(isOn: look.binding(\.romanizeLyrics), id: "quick-romanize")
-                }
-                SKLine(label: "Move with the music", info: "The meters follow the real beat. macOS asks to let Chirkut record system audio, and shows a purple dot in the menu bar while it does. Chirkut listens only to the app playing the song, only while it plays. Nothing is saved or sent.") {
-                    if look.value.beatMeter, app.beatMeter.status == .silent {
-                        Button("Allow audio") { GeneralPage.openPrivacy("Privacy_ScreenCapture") }
-                            .buttonStyle(.skDark).accessibilityIdentifier("appearance-beat-settings")
-                    }
-                    SKSwitch(isOn: look.binding(\.beatMeter), id: "appearance-beat")
-                }
-                SKLine(label: "Animate the level meter", info: "The bars move while music plays, each song with its own rhythm. Chirkut does not listen to the sound for this, and it costs almost no battery.") {
-                    SKSwitch(isOn: look.binding(\.animatedMeter))
-                }
-                SKLine(label: "Meter in the album's colours", info: "The bars take the main colours of the song's cover, worked out on this Mac. Black-and-white covers keep white bars.") {
-                    SKSwitch(isOn: look.binding(\.meterColours), id: "appearance-meter-colours")
-                }
-            }
-            SKCard(title: "Beside the notch") {
-                SKLine(label: "Headphones and speakers connecting", sub: "With their battery") { SKSwitch(isOn: look.binding(\.deviceBanners)) }
-                SKLine(label: "Browser downloads", info: "Watches your Downloads folder for files a browser is still saving. macOS asks you to allow it the first time.") {
-                    SKSwitch(isOn: look.binding(\.downloads))
-                }
-            }
-            HStack {
-                Spacer()
-                Button("Reset to defaults") { look.value = IslandAppearance() }
-                    .buttonStyle(.skOutline).accessibilityIdentifier("appearance-reset")
+            switch part {
+            case .look: closed
+            case .open: opened
+            case .music: music
             }
         }
+    }
+
+    private var tip: String {
+        switch part {
+        case .look: "Point at the notch to open it."
+        case .open: "The notch closes when the pointer leaves."
+        case .music: "Chirkut hears the song only while \u{201C}Follow the real beat\u{201D} is on."
+        }
+    }
+
+    @ViewBuilder private var closed: some View {
+        SKCard(title: "Look") {
+            SKLine(label: "Theme") {
+                SKSegmented(selection: look.binding(\.theme), options: IslandAppearance.Theme.allCases.map { ($0, $0.title) })
+            }
+            SKLine(label: "Glass") {
+                SKSlider(value: look.binding(\.glassClarity), left: "Solid", right: "Clear")
+                    .disabled(look.value.theme == .black).opacity(look.value.theme == .black ? 0.5 : 1)
+            }
+            SKLine(label: "Colour") {
+                HStack(spacing: 9) {
+                    ForEach(IslandAppearance.Accent.allCases) { accent in
+                        Button { look.value.accent = accent } label: {
+                            Circle().fill(accent.color).frame(width: 18, height: 18)
+                                .overlay(Circle().strokeBorder(SK.ink.opacity(look.value.accent == accent ? 0.85 : 0), lineWidth: 2).padding(-3))
+                        }
+                        .buttonStyle(.plain)
+                        .help(accent.title).accessibilityLabel(accent.title)
+                        .accessibilityIdentifier("appearance-accent-\(accent.rawValue)")
+                    }
+                }
+            }
+        }
+        SKCard(title: "When closed") {
+            SKLine(label: "Show", info: "Auto shows agents when any run, otherwise music. Both puts agents left of the notch and music right.") {
+                SKSegmented(selection: look.binding(\.resting), options: IslandAppearance.Resting.allCases.map { ($0, $0.title) })
+                    .accessibilityIdentifier("quick-resting")
+            }
+            SKLine(label: "Width", info: "How far the closed notch reaches to each side. Wider fits longer lyric lines at full size.") {
+                SKSlider(value: look.binding(\.closedWidth), step: 0.05, left: "Snug", right: "Wide")
+                    .accessibilityIdentifier("appearance-closed-width")
+            }
+            SKLine(label: "Plan usage", info: "How much of your coding agents\u{2019} plan is used, beside the notch, on Agents and Home.") { SKSwitch(isOn: look.binding(\.showMeters)) }
+        }
+        SKCard(title: "Tell me about") {
+            SKLine(label: "Message banners", info: "Shows WhatsApp, Messages and other notifications in the notch, with Open and Reply. Read through Accessibility; nothing is stored or sent.") {
+                SKSegmented(selection: Binding(get: { app.bannerMirror.filter }, set: { app.bannerMirror.filter = $0 }),
+                            options: BannerFilter.allCases.map { ($0, $0.shortTitle) })
+                    .accessibilityIdentifier("quick-banners")
+            }
+            SKLine(label: "Headphones and speakers", info: "When one connects, with its battery.") { SKSwitch(isOn: look.binding(\.deviceBanners)) }
+            SKLine(label: "Browser downloads", info: "Watches your Downloads folder for files a browser is still saving. macOS asks you to allow it the first time.") {
+                SKSwitch(isOn: look.binding(\.downloads))
+            }
+        }
+    }
+
+    @ViewBuilder private var opened: some View {
+        SKCard(title: "Tabs") {
+            HStack(spacing: 7) {
+                ForEach(IslandTab.allCases) { tab in
+                    SKChip(title: tab.title, isOn: Binding(get: { app.notch.state.visibleTabs.contains(tab) }, set: { app.notch.setTab(tab, visible: $0) }),
+                           fixed: !tab.canHide, id: "island-tab-\(tab.rawValue)")
+                        .help(tab.canHide ? "" : "Always shown")
+                }
+            }
+            .padding(.vertical, 4)
+            SKLine(label: "Name of the selected tab") { SKSwitch(isOn: look.binding(\.tabLabels)) }
+        }
+        SKCard(title: "Size") {
+            SKLine(label: "Width") {
+                SKSegmented(selection: look.binding(\.width), options: IslandAppearance.Width.allCases.map { ($0, $0.title) })
+            }
+            SKLine(label: "Corners") { SKSlider(value: look.binding(\.cornerRadius), range: 16...40, step: 2, left: "Square", right: "Round") }
+            SKLine(label: "Text size", sub: textSize) { SKSlider(value: look.binding(\.textOffset), range: -3...3, step: 1, left: "Smaller", right: "Larger") }
+        }
+        SKCard(title: "Behaviour") {
+            SKLine(label: "Open on hover", sub: look.value.hoverDelay == 0 ? "Instantly" : "After \(Int(look.value.hoverDelay)) ms") {
+                SKSlider(value: look.binding(\.hoverDelay), range: 0...800, step: 50, left: "At once", right: "Slower")
+            }
+            SKLine(label: "Animations") {
+                SKSegmented(selection: look.binding(\.motion), options: IslandAppearance.Motion.allCases.map { ($0, $0.title) })
+            }
+            SKLine(label: "Display", info: "On a display without a notch the island floats as a glass card below the top edge.") {
+                SKSegmented(selection: look.binding(\.display), options: IslandAppearance.Display.allCases.map { ($0, $0.title) })
+            }
+        }
+    }
+
+    @ViewBuilder private var music: some View {
+        SKCard(title: "Lyrics") {
+            SKLine(label: "Show lyrics", info: "From LRCLIB (lrclib.net), a free lyrics database. Chirkut sends it only the song's title, artist, album and length.") {
+                SKSwitch(isOn: look.binding(\.lyrics))
+            }
+            SKLine(label: "On the closed notch", info: "Under: one line below the notch, which steps aside when the pointer comes near. Beside: split around the notch; it can cover menus or menu bar icons.") {
+                if look.value.lyricsUnderNotch {
+                    SKSegmented(selection: look.binding(\.lyricPlace), options: IslandAppearance.LyricPlace.allCases.map { ($0, $0.title) })
+                        .accessibilityIdentifier("lyric-place")
+                }
+                SKSwitch(isOn: look.binding(\.lyricsUnderNotch), id: "quick-lyrics")
+            }
+            .disabled(!look.value.lyrics)
+            SKLine(label: "In English letters", info: "Hindi, Punjabi and other scripts in Latin letters, converted on this Mac. Some words come out approximate.") {
+                SKSwitch(isOn: look.binding(\.romanizeLyrics), id: "quick-romanize")
+            }
+        }
+        SKCard(title: "Level meter") {
+            SKLine(label: "Animate", info: "The bars move while music plays, each song with its own rhythm. Chirkut does not listen to the sound for this, and it costs almost no battery.") {
+                SKSwitch(isOn: look.binding(\.animatedMeter))
+            }
+            SKLine(label: "Follow the real beat", info: "The meters follow the real beat. macOS asks to let Chirkut record system audio, and shows a purple dot in the menu bar while it does. Chirkut listens only to the app playing the song, only while it plays. Nothing is saved or sent.") {
+                if look.value.beatMeter, app.beatMeter.status == .silent {
+                    Button("Allow audio") { GeneralPage.openPrivacy("Privacy_ScreenCapture") }
+                        .buttonStyle(.skDark).accessibilityIdentifier("appearance-beat-settings")
+                }
+                SKSwitch(isOn: look.binding(\.beatMeter), id: "appearance-beat")
+            }
+            SKLine(label: "Use the album's colours", info: "The bars take the main colours of the song's cover, worked out on this Mac. Black-and-white covers keep white bars.") {
+                SKSwitch(isOn: look.binding(\.meterColours), id: "appearance-meter-colours")
+            }
+        }
+    }
+
+    /// All three parts at once, so it asks. The character and Home's widgets are set elsewhere and stay.
+    private func reset() {
+        let alert = NSAlert()
+        alert.messageText = "Reset the notch to its defaults?"
+        alert.informativeText = "The look, sizes, lyrics and level meter go back to how Chirkut came. Your tabs, message banners, character and Home widgets stay."
+        alert.addButton(withTitle: "Reset")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        look.value = look.value.resetForNotchPage()
     }
 
     private var textSize: String {
@@ -406,9 +444,7 @@ struct LevelBars: View {
 // MARK: - Assistant
 
 struct AssistantPage: View {
-    @AppStorage(TraceRecorder.key) private var keepTraces = false
     @AppStorage(VisionPrivacy.consentKey) private var cloudSees = false
-    @AppStorage(LlamaServer.adapterKey) private var toolAdapter = false
     let app: AppDelegate
     @State private var tools = UserDefaults.standard.object(forKey: ProviderSettings.toolsKey) as? Bool ?? true
     @State private var askEvery = UserDefaults.standard.bool(forKey: CommitGate.askEveryKey)
@@ -416,10 +452,9 @@ struct AssistantPage: View {
 
     var body: some View {
         let brain = settings.choices.first { $0.id == settings.selectedID }?.name ?? "Apple Intelligence"
-        SKPage(title: "Assistant", subtitle: "The brain Chirkut thinks with, and what it remembers.",
+        SKPage(title: "Assistant", subtitle: "What Chirkut thinks with and what it may use.",
                pill: SKPill(text: brain.replacingOccurrences(of: " (on this Mac)", with: ""), kind: brain.contains("on this Mac") ? .lock : .ok),
-               tip: "Say \u{201C}remember that…\u{201D} or \u{201C}forget…\u{201D} any time.") {
-            ProfileCard(app: app)
+               tip: "Chirkut always asks before it sends, deletes or pays.") {
             SKCard(title: "Brain") {
                 SKLine(label: "Think with", info: "Apple Intelligence runs on this Mac and needs nothing. Downloaded models appear here, models other apps already put on this Mac (Ollama, LM Studio, the terminal), and any cloud service whose key you add under Models.") {
                     SKPopup(selection: Binding(get: { settings.selectedID }, set: { settings.select($0) }),
@@ -439,41 +474,34 @@ struct AssistantPage: View {
                 SKLine(label: "Use tools", info: "Lets the assistant look things up on this Mac and act in your apps: the time, your calendar, the song playing, clicking and typing for you.") {
                     SKSwitch(isOn: Binding(get: { tools }, set: { tools = $0; settings.toolsEnabled = $0 }), id: "settings-tools")
                 }
-                // Only where an add-on file sits beside a downloaded model (the developer's Macs for now), never a dead switch.
-                if LlamaServer.anyAdapter() {
-                    SKLine(label: "Tool-call add-on", info: "An experiment: a small add-on trained to help the model on this Mac use its tools. Leave it off for real work. The first version finished fewer jobs in tests: 6 of 90, against 23 of 90 without it. It applies only to the model it was trained for, and the model restarts with it on its next use. Off by default.") {
-                        SKSwitch(isOn: $toolAdapter, id: "settings-tool-adapter")
-                    }
-                }
-                SKLine(label: "Plan jobs with", info: "Before a job (a message starting \u{201C}job:\u{201D}) starts, a model writes its steps and the checks that prove it is done, and writes them again if a check fails. The steps still run on this Mac. A cloud planner receives the job's goal and, when planning again, the one-line list of steps taken and the checks still false, never the screen. Off by default.") {
-                    SKPopup(selection: Binding(get: { settings.plannerChoice }, set: { settings.plannerChoice = $0 }),
-                            options: settings.plannerChoices)
-                        .accessibilityIdentifier("settings-job-planner")
-                }
-                SKLine(label: "Hand a stuck step to", info: "When the model on this Mac fails a job's step twice in a row, a stronger cloud model takes that one step (at most three times a job), then the model on this Mac carries on. It receives what the local model sees for that step, including the text of the app window it is working in, never a picture of it. Off by default.") {
-                    SKPopup(selection: Binding(get: { settings.escalationChoice }, set: { settings.escalationChoice = $0 }),
-                            options: settings.escalationChoices)
-                        .accessibilityIdentifier("settings-job-escalation")
-                }
-                SKLine(label: "Keep jobs for training", info: "When a job is confirmed done, Chirkut keeps what the model saw at each step and what it did, on this Mac only (Application Support, Chirkut, Traces), to teach a future model. Never pictures. Jobs that were not confirmed are deleted. Off by default.") {
-                    SKSwitch(isOn: $keepTraces, id: "settings-keep-traces")
+                SKLine(label: "Ask before every action", info: "Off: Chirkut clicks and types on its own, showing where with an outline and a Stop button, and asks you only before something that cannot be undone, such as sending, deleting, paying or buying. On: it asks before every action.") {
+                    SKSwitch(isOn: Binding(get: { askEvery }, set: { askEvery = $0; UserDefaults.standard.set($0, forKey: CommitGate.askEveryKey) }), id: "settings-ask-every-action")
                 }
                 SKLine(label: "Let cloud models see windows", info: "With a cloud brain, Chirkut may send a picture of the app window it is working in, for drawings, canvases and apps that give no text, and click what the model points at. The notch says each time a picture goes out. Never for password managers, Keychain, Messages, WhatsApp, Telegram or Signal. Off by default: with a brain on this Mac, pictures never leave it.") {
                     SKSwitch(isOn: $cloudSees, id: "settings-cloud-sees-windows")
                 }
-                SKLine(label: "Ask before every action", info: "Off: Chirkut clicks and types on its own, showing where with an outline and a Stop button, and asks you only before something that cannot be undone, such as sending, deleting, paying or buying. On: it asks before every action.") {
-                    SKSwitch(isOn: Binding(get: { askEvery }, set: { askEvery = $0; UserDefaults.standard.set($0, forKey: CommitGate.askEveryKey) }), id: "settings-ask-every-action")
-                }
             }
             WebCard(app: app)
-            ToolServersCard(app: app)
+            ConnectionsCard(app: app)
+        }
+    }
+}
+
+// MARK: - You
+
+/// What Chirkut knows about the person, apart from the brain that uses it.
+struct YouPage: View {
+    let app: AppDelegate
+
+    var body: some View {
+        // The facts and the note go with each question, so a cloud brain sees them: say so.
+        let cloud = app.providers.selectedID.hasPrefix("cloud-")
+        SKPage(title: "You", subtitle: "What Chirkut knows about you.",
+               pill: cloud ? SKPill(text: "Your cloud brain sees this too", kind: .wait) : SKPill(text: "Kept on this Mac", kind: .lock),
+               tip: "Say \u{201C}remember that…\u{201D} or \u{201C}forget…\u{201D} any time.") {
+            ProfileCard(app: app)
             MemoryCard(memory: app.memory)
             ChatsCard(store: app.chatStore)
-            // The extension is not in the shared app yet: the section appears once a browser was
-            // set up (the developer's Mac), never as a dead end on a friend's.
-            if !app.browserSettings.registered.isEmpty || app.browserSettings.connected != nil {
-                BrowserItems(settings: app.browserSettings)
-            }
         }
     }
 }
@@ -487,7 +515,7 @@ private struct ProfileCard: View {
     @State private var city = ""
 
     var body: some View {
-        SKCard(title: "You") {
+        SKCard(title: "About you") {
             HStack(alignment: .center, spacing: 16) {
                 initial
                 VStack(alignment: .leading, spacing: 8) {
@@ -628,15 +656,14 @@ private struct WebCard: View {
 
     var body: some View {
         SKCard(title: "Web") {
-            SKLine(label: "Search the web", sub: hasKey ? (checked ?? "With your context.dev key, kept in your Keychain.") : (problem ?? "Add a context.dev key to search and read pages."),
-                   info: "News, prices, scores and anything recent. Your question goes to context.dev, asked not to keep it (zero data retention); an answer without their confirmation is thrown away. Each search uses about 2 of your credits, each page about 1.") {
+            SKLine(label: "Search the web", sub: hasKey ? (checked ?? (checking ? "Checking…" : "With your context.dev key")) : (problem ?? "Add a context.dev key to search and read pages."),
+                   info: "News, prices, scores and anything recent. Your question goes to context.dev, asked not to keep it (zero data retention); an answer without their confirmation is thrown away. Each search uses about 2 of your credits, each page about 1. The key is kept in your Keychain.") {
                 if hasKey {
-                    Button(checking ? "Checking…" : "Check", action: check).buttonStyle(.skOutline).disabled(checking)
-                        .accessibilityIdentifier("settings-web-check")
-                    SKSwitch(isOn: Binding(get: { search }, set: { search = $0; app.refreshWebTools() }), id: "settings-web-search")
                     SKMore {
+                        Button("Check the key", action: check).disabled(checking).accessibilityIdentifier("settings-web-check")
                         Button("Remove key", role: .destructive) { removeKey() }.accessibilityIdentifier("settings-web-remove-key")
                     }
+                    SKSwitch(isOn: Binding(get: { search }, set: { search = $0; app.refreshWebTools() }), id: "settings-web-search")
                 } else {
                     SecureField("context.dev key", text: $draft)
                         .textFieldStyle(.roundedBorder).frame(width: 180)
@@ -647,17 +674,20 @@ private struct WebCard: View {
                     SKMore { Link("Get a key", destination: URL(string: "https://www.context.dev/")!) }
                 }
             }
-            if hasKey {
-                SKLine(label: "Search without zero data retention",
-                       sub: withoutRetention ? "Accepted. Chirkut still asks for retention first, and uses it once your account has it." : "Off: searches stop if your account has no zero data retention.",
-                       info: "Only matters while context.dev has not turned on zero data retention for your account. With this on, context.dev may keep what Chirkut searches for and the pages it reads, and its terms let it use them to train models. Its servers are in the US. Your questions can include personal details, so turn this on only if you accept that.") {
-                    SKSwitch(isOn: Binding(get: { withoutRetention }, set: { withoutRetention = $0; checked = nil; app.refreshWebTools() }),
-                             id: "settings-web-without-retention")
-                }
-                .disabled(!search)
-            }
             SKLine(label: "Wikipedia", info: "Facts about people, places and things, from Wikipedia's free public service. No key. What you ask is sent to Wikipedia.") {
                 SKSwitch(isOn: Binding(get: { wikipedia }, set: { wikipedia = $0; app.refreshWebTools() }), id: "settings-web-wikipedia")
+            }
+            if hasKey {
+                // Open while it is on: a privacy choice should not hide.
+                SKFold(title: "Data retention", id: "settings-web-retention", open: withoutRetention) {
+                    SKLine(label: "Search without zero data retention",
+                           sub: withoutRetention ? "Accepted. Chirkut still asks for retention first, and uses it once your account has it." : "Off: searches stop if your account has no zero data retention.",
+                           info: "Only matters while context.dev has not turned on zero data retention for your account. With this on, context.dev may keep what Chirkut searches for and the pages it reads, and its terms let it use them to train models. Its servers are in the US. Your questions can include personal details, so turn this on only if you accept that.") {
+                        SKSwitch(isOn: Binding(get: { withoutRetention }, set: { withoutRetention = $0; checked = nil; app.refreshWebTools() }),
+                                 id: "settings-web-without-retention")
+                    }
+                    .disabled(!search)
+                }
             }
         }
     }
@@ -757,17 +787,31 @@ private struct ChatsCard: View {
     }
 }
 
-private struct BrowserItems: View {
+/// What the assistant reaches beyond this Mac's own apps: the browser extension and tool servers.
+private struct ConnectionsCard: View {
+    let app: AppDelegate
+
+    var body: some View {
+        SKCard(title: "Connections") {
+            // The extension is not in the shared app yet: the rows appear once a browser was
+            // set up (the developer's Mac), never as a dead end on a friend's.
+            if !app.browserSettings.registered.isEmpty || app.browserSettings.connected != nil {
+                BrowserLines(settings: app.browserSettings)
+            }
+            ToolServerLines(app: app)
+        }
+    }
+}
+
+private struct BrowserLines: View {
     let settings: BrowserSettings
 
     var body: some View {
-        SKSection(symbol: "globe", title: "Browser", subtitle: "With the Chirkut extension, the assistant reads pages you open and acts after you approve.")
         ForEach(settings.browsers) { browser in
             let ready = settings.registered.contains(browser.id)
             let live = settings.connected == browser.name
-            SKItem(tile: browser.id == "chrome" ? .logo("chrome") : .symbol("globe"), name: browser.name,
-                   description: live ? "Connected. Links open at once; buttons ask first." : ready ? "Ready. Load the extension (chirkut-chrome) in it." : "Not connected.",
-                   meta: "Password and card fields are never touched") {
+            SKLine(label: browser.name, sub: ready && !live ? "Load the extension (chirkut-chrome) in it." : nil,
+                   info: "With the Chirkut extension, the assistant reads pages you open. Links open at once; buttons ask first. Password and card fields are never touched.") {
                 if ready {
                     SKStatus(text: live ? "Connected" : "Ready", tone: live ? .ok : .wait)
                     SKMore { Button("Disconnect") { settings.disconnect(browser) }.accessibilityIdentifier("settings-browser-disconnect-\(browser.id)") }
@@ -1051,7 +1095,7 @@ private struct CloudItem: View {
 
 /// MCP servers from mcp.json (slice 7.5). A tool is offered only once approved here, and again after any change to
 /// what it says it does: a changed description is how a server could slip new instructions in.
-private struct ToolServersCard: View {
+private struct ToolServerLines: View {
     let app: AppDelegate
     @State private var loading = false
     @State private var version = 0
@@ -1059,12 +1103,11 @@ private struct ToolServersCard: View {
     var body: some View {
         let hub = app.toolServers
         let servers = Set(hub.listed.map(\.server)).union(hub.problems.keys).sorted()
-        SKCard(title: "Tool servers") {
-            SKLine(label: "MCP servers", sub: servers.isEmpty ? "None. Add them to mcp.json." : "\(servers.count) \(servers.count == 1 ? "server" : "servers")",
+        VStack(alignment: .leading, spacing: 2) {
+            SKLine(label: "Tool servers", sub: servers.isEmpty ? "None yet" : "\(servers.count) \(servers.count == 1 ? "server" : "servers")",
                    info: "Programs that give Chirkut extra tools, which you add yourself in mcp.json in Chirkut's Application Support folder. A tool is offered only after you approve it here, and again whenever its description changes. Chirkut asks before every use, and treats what a server returns as data, never instructions.") {
                 Button("Open mcp.json") { openConfig() }.buttonStyle(.skOutline).accessibilityIdentifier("settings-mcp-open")
-                Button(loading ? "Loading…" : "Reload") { reload() }.buttonStyle(.skOutline).disabled(loading)
-                    .accessibilityIdentifier("settings-mcp-reload")
+                SKMore { Button(loading ? "Loading…" : "Reload") { reload() }.disabled(loading).accessibilityIdentifier("settings-mcp-reload") }
             }
             ForEach(servers, id: \.self) { server in
                 let tools = hub.listed.filter { $0.server == server }

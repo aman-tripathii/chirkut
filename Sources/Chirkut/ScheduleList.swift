@@ -72,72 +72,153 @@ final class ScheduleList {
 
 struct JobsPage: View {
     let list: ScheduleList
+    let settings: ProviderSettings
+    @AppStorage(TraceRecorder.key) private var keepTraces = false
+    @AppStorage(LlamaServer.adapterKey) private var toolAdapter = false
+    @State private var showsHow = false
+    @State private var showsLessons = false
+    /// Approved skills whose steps are unfolded.
+    @State private var unfolded: Set<UUID> = []
 
     var body: some View {
-        SKPage(title: "Jobs", subtitle: "Jobs Chirkut runs on its own, on a schedule.",
+        SKPage(title: "Jobs", subtitle: "Jobs Chirkut runs on its own.",
                pill: SKPill(text: "Never sends or deletes on its own", kind: .lock),
                tip: "Write a job in the chat with an \u{201C}every:\u{201D} line to schedule it.") {
-            SKCard(title: "How to schedule a job") {
-                HStack(alignment: .top, spacing: 9) {
-                    SKInfo(text: "Runs while nobody watches can click and type, but anything that cannot be undone (send, delete, pay, submit, a Shortcut) is refused and you are told. They do not take pictures of the screen. A job that ends with nothing to report stays quiet; a failure always shows in the notch. Give a job a \u{201C}done when:\u{201D} line with text the app shows when it is finished: without one, Chirkut cannot confirm a run and asks you to check each time.")
-                    Text("job: Add up today's invoices in Suite Desk\nevery: weekday at 9:30\ndone when: Suite Desk shows \"<text it shows when finished>\"\nbetween: 9:00 and 18:00  (for \u{201C}every 2 hours\u{201D} jobs)\nwhen idle  (only while you are away)")
-                        .font(.system(size: 12, design: .monospaced)).foregroundStyle(SK.ink2).textSelection(.enabled)
-                }
-            }
-            if let problem = list.problem {
-                Text(problem).font(.system(size: 12.5)).foregroundStyle(.red)
-            }
+            scheduled
+            skills
+            running
+        }
+        .onAppear { list.refresh() }
+    }
+
+    private var scheduled: some View {
+        SKCard(title: "Scheduled", action: {
+            Button("How to schedule") { showsHow.toggle() }.buttonStyle(.skOutline).accessibilityIdentifier("jobs-how-to")
+                .popover(isPresented: $showsHow, arrowEdge: .bottom) { how }
+        }) {
+            if let problem = list.problem { Text(problem).font(.system(size: 12.5)).foregroundStyle(SK.risk) }
             if let week = list.week {
-                Text(week).font(.system(size: 12.5)).foregroundStyle(SK.ink2).accessibilityIdentifier("jobs-week")
+                Text(week).font(.system(size: 12)).foregroundStyle(SK.ink2).accessibilityIdentifier("jobs-week")
             }
-            if list.jobs.isEmpty {
-                Text("No scheduled jobs yet.").font(.system(size: 12.5)).foregroundStyle(SK.ink2)
-            }
+            if list.jobs.isEmpty { empty("No scheduled jobs yet.") }
             ForEach(list.jobs) { job in
-                SKItem(tile: .symbol(job.incident == nil ? "clock.arrow.circlepath" : "exclamationmark.triangle"), name: Self.short(job.name),
-                       badge: job.enabled ? nil : "Off",
-                       description: ScheduleText.describe(job.schedule) + (job.name.count > 48 ? "\n" + job.name : ""),
-                       meta: Self.meta(job)) {
+                SKRow(symbol: job.incident == nil ? "clock" : "exclamationmark.triangle", name: Self.short(job.name),
+                      badge: !job.enabled ? "Off" : job.incident == nil ? nil : "Needs a look",
+                      detail: ScheduleText.describe(job.schedule) + "\n" + Self.meta(job), lines: job.name.count > 48 ? [job.name] : [],
+                      ruled: job.id != list.jobs.first?.id) {
+                    SKMore { Button("Remove job", role: .destructive) { list.remove(job.id) }.accessibilityIdentifier("job-\(job.id.uuidString)-remove") }
                     SKSwitch(isOn: Binding(get: { job.enabled }, set: { list.setEnabled(job.id, $0) }), id: "job-\(job.id.uuidString)-on")
-                    Button("Remove") { list.remove(job.id) }.buttonStyle(.skDanger).accessibilityIdentifier("job-\(job.id.uuidString)-remove")
-                }
-            }
-            SKSection(symbol: "graduationcap", title: "Skills",
-                      subtitle: "Steps that worked for a job, kept for the next job like it. None is used until you approve it.")
-            if list.skills.isEmpty {
-                Text("No skills yet. When the screen check confirms a job done, its steps wait here for you.").font(.system(size: 12.5)).foregroundStyle(SK.ink2)
-            }
-            ForEach(list.skills) { skill in
-                SKItem(tile: .symbol(skill.status == .approved ? "checkmark.seal" : "hourglass"), name: Self.short(skill.name),
-                       badge: skill.status == .staged ? "Waiting for you" : skill.struggling ? "Not working well" : nil,
-                       description: (skill.name.count > 48 ? skill.goal + "\n" : "") + skill.steps.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n"),
-                       meta: skill.uses == 0 ? nil : "Used \(skill.uses) time\(skill.uses == 1 ? "" : "s"), confirmed done \(skill.successes)") {
-                    if skill.status == .staged {
-                        Button("Approve") { list.book.approve(skill.id) }.buttonStyle(.skDark).accessibilityIdentifier("skill-\(skill.id.uuidString)-approve")
-                    }
-                    Button("Remove") { list.book.remove(skill.id) }.buttonStyle(.skDanger).accessibilityIdentifier("skill-\(skill.id.uuidString)-remove")
-                }
-            }
-            SKSection(symbol: "brain.head.profile", title: "What jobs learned",
-                      subtitle: "Short lessons jobs keep for later jobs, \(JobMemory.limit) characters at most. A job sees them as they were when it started.")
-            if let proposal = list.proposal {
-                SKItem(tile: .symbol("wand.and.stars"), name: "A shorter version", badge: "Waiting for you",
-                       description: proposal.map { "- " + $0 }.joined(separator: "\n"),
-                       meta: "Written on this Mac while you were away, from the lessons below only. \(proposal.reduce(0) { $0 + $1.count }) characters instead of \(list.lessons.reduce(0) { $0 + $1.text.count }).") {
-                    Button("Use it") { list.memory?.acceptProposal() }.buttonStyle(.skDark).accessibilityIdentifier("memory-proposal-accept")
-                    Button("Dismiss") { list.memory?.dismissProposal() }.buttonStyle(.skOutline).accessibilityIdentifier("memory-proposal-dismiss")
-                }
-            }
-            if list.lessons.isEmpty {
-                Text("Nothing yet.").font(.system(size: 12.5)).foregroundStyle(SK.ink2)
-            }
-            ForEach(list.lessons) { lesson in
-                SKItem(tile: .symbol("lightbulb"), name: "Lesson", description: lesson.text, meta: "Learned \(ScheduleList.when(lesson.learned) ?? "")") {
-                    Button("Remove") { list.memory?.remove(lesson.id) }.buttonStyle(.skDanger).accessibilityIdentifier("lesson-\(lesson.id.uuidString)-remove")
                 }
             }
         }
-        .onAppear { list.refresh() }
+    }
+
+    private var how: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Write this in the chat").font(.system(size: 13, weight: .semibold)).foregroundStyle(SK.ink)
+            Text("job: Add up today's invoices in Suite Desk\nevery: weekday at 9:30\ndone when: Suite Desk shows \"<text it shows when finished>\"\nbetween: 9:00 and 18:00  (for \u{201C}every 2 hours\u{201D} jobs)\nwhen idle  (only while you are away)")
+                .font(.system(size: 12, design: .monospaced)).foregroundStyle(SK.ink2).textSelection(.enabled)
+            Text("Runs while nobody watches can click and type, but anything that cannot be undone (send, delete, pay, submit, a Shortcut) is refused and you are told. They do not take pictures of the screen. A job that ends with nothing to report stays quiet; a failure always shows in the notch. Give a job a \u{201C}done when:\u{201D} line with text the app shows when it is finished: without one, Chirkut cannot confirm a run and asks you to check each time.")
+                .font(.system(size: 12)).foregroundStyle(SK.ink2)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 440, alignment: .leading).padding(16)
+    }
+
+    /// The ones waiting come first, their steps in full: nobody should approve what they have not read.
+    private var skills: some View {
+        let ordered = list.skills.filter { $0.status == .staged } + list.skills.filter { $0.status != .staged }
+        return SKCard(title: "Skills", info: "Steps that worked for a job, kept for the next job like it. None is used until you approve it.") {
+            if ordered.isEmpty { empty("None yet. When the screen check confirms a job done, its steps wait here for you.") }
+            ForEach(ordered) { skill in
+                let staged = skill.status == .staged
+                let open = staged || unfolded.contains(skill.id)
+                SKRow(symbol: staged ? "hourglass" : "checkmark.circle.fill", name: Self.short(skill.name),
+                      badge: staged ? "Waiting for you" : skill.struggling ? "Not working well" : nil,
+                      detail: staged ? "Not used until you approve it" : Self.meta(skill),
+                      lines: open ? (skill.name.count > 48 ? [skill.goal] : []) + skill.steps.enumerated().map { "\($0.offset + 1). \($0.element)" } : [],
+                      ruled: skill.id != ordered.first?.id) {
+                    if staged {
+                        Button("Approve") { list.book.approve(skill.id) }.buttonStyle(.skDark).accessibilityIdentifier("skill-\(skill.id.uuidString)-approve")
+                    } else {
+                        Button { withAnimation(.snappy(duration: 0.2)) { if unfolded.remove(skill.id) == nil { unfolded.insert(skill.id) } } } label: {
+                            SKChevron(open: open).frame(width: 28, height: 28).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).accessibilityLabel(open ? "Hide the steps" : "Show the steps")
+                        .accessibilityIdentifier("skill-\(skill.id.uuidString)-steps")
+                    }
+                    SKMore { Button("Remove skill", role: .destructive) { list.book.remove(skill.id) }.accessibilityIdentifier("skill-\(skill.id.uuidString)-remove") }
+                }
+            }
+        }
+    }
+
+    private var running: some View {
+        SKCard(title: "Running a job") {
+            SKLine(label: "Plan jobs with", info: "Before a job (a message starting \u{201C}job:\u{201D}) starts, a model writes its steps and the checks that prove it is done, and writes them again if a check fails. The steps still run on this Mac. A cloud planner receives the job's goal and, when planning again, the one-line list of steps taken and the checks still false, never the screen. Off by default.") {
+                SKPopup(selection: Binding(get: { settings.plannerChoice }, set: { settings.plannerChoice = $0 }),
+                        options: settings.plannerChoices)
+                    .accessibilityIdentifier("settings-job-planner")
+            }
+            SKLine(label: "Hand a stuck step to", info: "When the model on this Mac fails a job's step twice in a row, a stronger cloud model takes that one step (at most three times a job), then the model on this Mac carries on. It receives what the local model sees for that step, including the text of the app window it is working in, never a picture of it. Off by default.") {
+                SKPopup(selection: Binding(get: { settings.escalationChoice }, set: { settings.escalationChoice = $0 }),
+                        options: settings.escalationChoices)
+                    .accessibilityIdentifier("settings-job-escalation")
+            }
+            lessons
+            SKFold(title: "Experiments", info: "Off for everyday use: they help to teach a future model.", id: "jobs-experiments", open: toolAdapter || keepTraces) {
+                // Only where an add-on file sits beside a downloaded model (the developer's Macs for now), never a dead switch.
+                if LlamaServer.anyAdapter() {
+                    SKLine(label: "Tool-call add-on", info: "An experiment: a small add-on trained to help the model on this Mac use its tools. Leave it off for real work. The first version finished fewer jobs in tests: 6 of 90, against 23 of 90 without it. It applies only to the model it was trained for, and the model restarts with it on its next use. Off by default.") {
+                        SKSwitch(isOn: $toolAdapter, id: "settings-tool-adapter")
+                    }
+                }
+                SKLine(label: "Keep jobs for training", info: "When a job is confirmed done, Chirkut keeps what the model saw at each step and what it did, on this Mac only (Application Support, Chirkut, Traces), to teach a future model. Never pictures. Jobs that were not confirmed are deleted. Off by default.") {
+                    SKSwitch(isOn: $keepTraces, id: "settings-keep-traces")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var lessons: some View {
+        SKLine(label: "Lessons learned", sub: list.lessons.isEmpty ? "Nothing yet" : "\(list.lessons.count) \(list.lessons.count == 1 ? "lesson" : "lessons")",
+               info: "Short lessons jobs keep for later jobs, \(JobMemory.limit) characters at most. A job sees them as they were when it started.") {
+            if !list.lessons.isEmpty {
+                Button(showsLessons ? "Hide" : "Show") { withAnimation(.snappy(duration: 0.2)) { showsLessons.toggle() } }.buttonStyle(.skOutline)
+                    .accessibilityIdentifier("jobs-lessons-show")
+            }
+        }
+        if let proposal = list.proposal {
+            SKRow(symbol: "wand.and.stars", name: "A shorter version", badge: "Waiting for you",
+                  detail: "Written on this Mac while you were away, from these lessons only. \(proposal.reduce(0) { $0 + $1.count }) characters instead of \(list.lessons.reduce(0) { $0 + $1.text.count }).",
+                  lines: proposal.map { "- " + $0 }) {
+                Button("Use it") { list.memory?.acceptProposal() }.buttonStyle(.skDark).accessibilityIdentifier("memory-proposal-accept")
+                Button("Dismiss") { list.memory?.dismissProposal() }.buttonStyle(.skOutline).accessibilityIdentifier("memory-proposal-dismiss")
+            }
+        }
+        if showsLessons {
+            ForEach(list.lessons) { lesson in
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(lesson.text).font(.system(size: 12.5)).foregroundStyle(SK.ink2).fixedSize(horizontal: false, vertical: true)
+                        Text("Learned \(ScheduleList.when(lesson.learned) ?? "")").font(.system(size: 11)).foregroundStyle(SK.ink3)
+                    }
+                    Spacer()
+                    Button { list.memory?.remove(lesson.id) } label: { SKGlyph("xmark.circle.fill", size: 15).foregroundStyle(SK.ink3) }
+                        .buttonStyle(.plain).accessibilityLabel("Forget: \(lesson.text)").accessibilityIdentifier("lesson-\(lesson.id.uuidString)-remove")
+                }
+                .padding(.vertical, 3)
+            }
+        }
+    }
+
+    private func empty(_ text: String) -> some View {
+        Text(text).font(.system(size: 12.5)).foregroundStyle(SK.ink2).fixedSize(horizontal: false, vertical: true).padding(.bottom, 5)
+    }
+
+    static func meta(_ skill: Skill) -> String {
+        let steps = "\(skill.steps.count) step\(skill.steps.count == 1 ? "" : "s")"
+        return steps + "  •  " + (skill.uses == 0 ? "Not used yet" : "Used \(skill.uses) time\(skill.uses == 1 ? "" : "s"), confirmed done \(skill.successes)")
     }
 
     /// A card's name is one unwrapped line: long goals are cut, the full text stays in the line below or in Settings' list.

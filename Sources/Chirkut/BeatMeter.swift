@@ -3,7 +3,7 @@ import MediaKit
 import NotchShell
 import Observation
 
-/// Settings › Appearance › "Move with the music": listens to the playing app while a song plays,
+/// Settings › Notch › Music › "Follow the real beat": listens to the playing app while a song plays,
 /// and only then. The meters switch to real levels once sound arrives, so without the permission
 /// they stay as they were.
 @MainActor

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Settings › Assistant › You: who the person is, in their own words. Kept on this Mac
+/// Settings › You: who the person is, in their own words. Kept on this Mac
 /// (UserDefaults) and given to whichever brain answers, as context, never as instructions to follow
 /// blindly. What other assistants ask for (2026-12-10): a name, what to call you, how to say it
 /// (Siri's pronunciation field), and free text about yourself (ChatGPT, Claude, Gemini, Raycast).

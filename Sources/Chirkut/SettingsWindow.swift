@@ -36,17 +36,20 @@ enum SettingsLook: String, CaseIterable {
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     enum Pane: String, CaseIterable, Identifiable {
-        case welcome, general, notch, chirkut, listening, shortcuts, assistant, models, jobs, agents, calendar, tools, about
+        case general, shortcuts, notch, chirkut, listening, assistant, you, models, jobs, agents, calendar, tools, about
         // Reached from another page or from the app, not listed in the sidebar.
-        case prompter, recap
+        case welcome, prompter, recap
         var id: String { rawValue }
 
-        static let sidebar: [Pane] = [.welcome, .general, .notch, .chirkut, .listening, .shortcuts, .assistant, .models, .jobs, .agents, .calendar, .tools, .about]
+        /// The Mac app, how Chirkut looks and hears, how it thinks and works, what it works with.
+        static let sidebar: [[Pane]] = [[.general, .shortcuts], [.notch, .chirkut, .listening], [.assistant, .you, .models, .jobs],
+                                        [.agents, .calendar, .tools], [.about]]
 
         /// The sidebar row lit while this page shows.
         var listed: Pane {
             switch self {
             case .prompter, .recap: .tools
+            case .welcome: .general
             default: self
             }
         }
@@ -60,6 +63,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             case .listening: "Listening"
             case .shortcuts: "Shortcuts"
             case .assistant: "Assistant"
+            case .you: "You"
             case .models: "Models"
             case .jobs: "Jobs"
             case .agents: "Coding agents"
@@ -80,8 +84,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             case .listening: "mic"
             case .shortcuts: "command"
             case .assistant: "brain"
+            case .you: "person"
             case .models: "cpu"
-            case .jobs: "clock.arrow.circlepath"
+            case .jobs: "clock"
             case .agents: "terminal"
             case .calendar: "calendar"
             case .tools: "wrench.and.screwdriver"
@@ -174,7 +179,7 @@ private struct SettingsWindowView: View {
             let rail = sidebarChoice == "closed" || (sidebarChoice.isEmpty && proxy.size.width < Self.railBelow)
             HStack(spacing: 0) {
                 SKSidebar(
-                    items: SettingsWindowController.Pane.sidebar,
+                    groups: SettingsWindowController.Pane.sidebar,
                     selection: Binding(get: { navigation.pane.listed }, set: { navigation.pane = $0 }),
                     title: \.title, symbol: \.symbol, id: \.rawValue,
                     collapsed: rail,
@@ -196,6 +201,7 @@ private struct SettingsWindowView: View {
         switch navigation.pane {
         case .welcome:
             SKPage(title: "Set up Chirkut", subtitle: "The essentials, in order. Two minutes, once.") {
+                SKBack(to: .general, navigation: navigation)
                 OnboardingView(app: app)
             }
         case .general: GeneralPage(app: app)
@@ -204,8 +210,9 @@ private struct SettingsWindowView: View {
         case .listening: ListeningPage(app: app)
         case .shortcuts: ShortcutsPage(app: app)
         case .assistant: AssistantPage(app: app)
+        case .you: YouPage(app: app)
         case .models: ModelsPage(settings: app.providers)
-        case .jobs: JobsPage(list: app.scheduleList)
+        case .jobs: JobsPage(list: app.scheduleList, settings: app.providers)
         case .agents: AgentsPage(app: app)
         case .calendar: CalendarPage(store: app.calendar)
         // The recap lives on Tools: the menu's "Weekly recap" and the Monday notification open it there.
@@ -272,13 +279,16 @@ struct GeneralPage: View {
                         .accessibilityIdentifier("settings-look")
                     }
                     login
+                    SKLine(label: "Set up Chirkut", info: "The first steps again: microphone, voice, brain, permissions and your name.") {
+                        Button("Open") { app.openSettingsWindow(.welcome) }.buttonStyle(.skOutline).accessibilityIdentifier("general-set-up")
+                    }
                     SKLine(label: "Sounds") { defaultsSwitch(AttentionPresenter.soundsKey, id: "toggle-sounds") }
                     SKLine(label: "Show in Dock", info: "Keeps Chirkut in the Dock and in \u{2318}-Tab, like other apps. Click its Dock icon to open Settings; right-click it for quiet and listening. Off, Chirkut lives in the menu bar and the notch.") {
                         defaultsSwitch(DockPresence.key, id: "toggle-show-in-dock") { app.applyDockPresence(settingsOpen: true) }
                     }
                     SKLine(label: "Calmer on battery",
                            sub: app.notch.state.calm ? "On battery now: calmer." : nil,
-                           info: "On battery or in Low Power Mode, Chirkut does less: listening stops after 3 quiet minutes (or your shorter choice), Move with the music pauses so nothing records system audio (the level meter keeps moving to the song\u{2019}s own rhythm), and the character moves at half speed. Plugged in, everything is back as you chose.") {
+                           info: "On battery or in Low Power Mode, Chirkut does less: listening stops after 3 quiet minutes (or your shorter choice), \u{201C}Follow the real beat\u{201D} pauses so nothing records system audio (the level meter keeps moving to the song\u{2019}s own rhythm), and the character moves at half speed. Plugged in, everything is back as you chose.") {
                         defaultsSwitch(BatteryCalm.key, id: "toggle-calm-on-battery") { app.applyCalm() }
                     }
                 }
