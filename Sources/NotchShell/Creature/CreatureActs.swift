@@ -55,9 +55,13 @@ extension CreatureAct {
                     Beat(pose: up, seconds: pause(1.3...1.9), left: .wave, right: .wave, mouth: .yawn, eyes: .squint),
                     Beat(pose: [.upper: 0.55, .lookY: -0.2], seconds: pause(0.5...0.9)), Beat(seconds: 0.4)]
         case .scratch:
-            return [Beat(pose: [.lookX: 0.6, .lookY: 0.6, .roll: -6, .rightX: 190, .rightY: 250], seconds: 0.4, right: .wave)] + (0..<Int(pause(4...7))).map { i in
-                Beat(pose: [.lookX: 0.6, .lookY: 0.6, .roll: -6 + CGFloat(i % 2) * 2, .rightX: i % 2 == 0 ? 172 : 200, .rightY: i % 2 == 0 ? 272 : 250], seconds: 0.13, right: .wave)
-            } + [Beat(seconds: 0.5)]
+            // In steps: as one expression, Swift 6.3 gives up on it.
+            let reach = Beat(pose: [.lookX: 0.6, .lookY: 0.6, .roll: -6, .rightX: 190, .rightY: 250], seconds: 0.4, right: .wave)
+            let strokes = (0..<Int(pause(4...7))).map { i -> Beat in
+                let even = i % 2 == 0
+                return Beat(pose: [.lookX: 0.6, .lookY: 0.6, .roll: even ? -6 : -4, .rightX: even ? 172 : 200, .rightY: even ? 272 : 250], seconds: 0.13, right: .wave)
+            }
+            return [reach] + strokes + [Beat(seconds: 0.5)]
         case .think:
             let chin: Pose = [.rightX: 34, .rightY: 38, .leftX: 10, .leftY: -70, .roll: pause(3...8)]
             return [Beat(pose: chin.with([.lookX: 0.5, .lookY: 0.8]), seconds: pause(1...1.8), right: .fist, mark: .question), Beat(pose: chin.with([.lookX: -0.5, .lookY: 0.7, .roll: -4]), seconds: pause(0.8...1.5), right: .fist, mark: .question)]
