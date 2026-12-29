@@ -38,8 +38,8 @@ Add the agreement line from CLA.md to your pull request description.
 
 ## Set up your Mac
 
-You need macOS 26 or later on Apple Silicon and the Swift 6.2 toolchain. Xcode is optional;
-the Command Line Tools are enough (`xcode-select --install`).
+You need macOS 26 or later on Apple Silicon and Xcode 27 or its Command Line Tools
+(`xcode-select --install`). The code uses the macOS 27 SDK, so Xcode 26 cannot compile it.
 
 ```bash
 git clone https://github.com/aman-tripathii/chirkut.git

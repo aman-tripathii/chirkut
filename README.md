@@ -182,8 +182,8 @@ permission and why it is needed.
 
 ## Build from source
 
-You need macOS 26 or later on Apple silicon and the Swift 6.2 toolchain. Xcode is optional:
-the app builds with the Command Line Tools.
+You need macOS 26 or later on Apple silicon and Xcode 27 or its Command Line Tools: the code uses the
+macOS 27 SDK, so Xcode 26 cannot compile it.
 
 ```bash
 swift build                                    # compile

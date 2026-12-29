@@ -14,8 +14,8 @@ concurrency:
 
 jobs:
   tests:
-    # Chirkut needs macOS 26 on Apple silicon.
-    runs-on: macos-26
+    # GitHub's Apple silicon Mac with Xcode 27: the code uses the macOS 27 SDK.
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
