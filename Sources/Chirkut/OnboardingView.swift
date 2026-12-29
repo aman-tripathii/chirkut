@@ -5,7 +5,7 @@ import CalendarKit
 import NotchShell
 import SwiftUI
 
-/// "Set up Chirkut": opened on first launch, always reachable from the sidebar. The essentials in
+/// "Set up Chirkut": opened on first launch, always reachable from General. The essentials in
 /// order, each turning green from live state (refreshed every two seconds while shown), so a new
 /// user gets talking without hunting through Settings (a friend's first install, 2026-12-11).
 struct OnboardingView: View {
@@ -93,14 +93,14 @@ struct OnboardingView: View {
     }
 
     @ViewBuilder private var accessibility: some View {
-        SKLine(label: "Accessibility", sub: "For the talk key, asking about selected text, and message banners.") {
-            if AccessibilityAccess.isGranted { SKStatus(text: "Allowed") } else {
-                Button("Open System Settings") { GeneralPage.openPrivacy("Privacy_Accessibility") }.buttonStyle(.skDark)
+        SKLine(label: AccessibilityAccess.listName(), sub: "For the talk key, asking about selected text, and message banners.") {
+            if AccessibilityAccess.isGranted { AccessibilityStatus() } else {
+                Button("Open System Settings") { AccessibilityAccess.request() }.buttonStyle(.skDark)
                     .accessibilityIdentifier("onboarding-accessibility")
             }
         }
         if !AccessibilityAccess.isGranted {
-            Text("Turn on Chirkut in the list, then come back here.").font(.system(size: 11.5)).foregroundStyle(SK.ink3)
+            Text(AccessibilityAccess.howToAllow()).font(.system(size: 11.5)).foregroundStyle(SK.ink3)
         }
     }
 
@@ -119,7 +119,7 @@ struct OnboardingView: View {
     }
 
     private var name: some View {
-        SKLine(label: "Your name or a nickname", sub: "More about you in Settings, Assistant, You.") {
+        SKLine(label: "Your name or a nickname", sub: "More about you in Settings, You.") {
             TextField("Name", text: Binding(get: { profile.callMe.isEmpty ? profile.name : profile.callMe },
                                             set: { profile.callMe = $0; profile.save() }))
                 .textFieldStyle(.roundedBorder).frame(width: 180).accessibilityIdentifier("onboarding-name")

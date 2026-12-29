@@ -80,6 +80,17 @@ struct TraceRecorderTests {
         #expect(try String(contentsOf: folder.appendingPathComponent("confirmed/\(provider.lastJob!.uuidString).source"), encoding: .utf8) == "bench checker\n")
     }
 
+    @Test("The bench keeps a failed job's steps apart, for reading; the app never does")
+    func failed() async throws {
+        let folder = Self.folder(), recorder = TraceRecorder(folder: folder, decidesItself: false, keepsFailed: true)
+        let provider = try await job(recorder, done: false)
+        recorder.finish(job: try #require(provider.lastJob), confirmed: false, source: "bench checker")
+        #expect(files(folder, "failed").count == 1 && files(folder, "confirmed").isEmpty && files(folder, "pending").isEmpty)
+        #expect(try String(contentsOf: files(folder, "failed")[0], encoding: .utf8).split(separator: "\n").count == 2)
+        #expect(recorder.summary().steps == 0)
+        #expect(!TraceRecorder(folder: folder).keepsFailed)
+    }
+
     @Test("A row never carries a picture")
     func noPictures() throws {
         let folder = Self.folder(), recorder = TraceRecorder(folder: folder), job = UUID()

@@ -1193,7 +1193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Self.log.info("ask about selection: shortcut pressed")
         guard AXIsProcessTrusted() else {
             Self.log.info("ask about selection: no Accessibility permission")
-            notch.flash("Allow Chirkut in Accessibility to read selections")
+            notch.flash("Allow Chirkut in System Settings to read selections")
             return
         }
         Task { @MainActor [weak self] in

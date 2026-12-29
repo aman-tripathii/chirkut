@@ -51,10 +51,9 @@ final class WindowTextTool: AgentTool {
     static let enough = 250
 
     func run(_ arguments: [String: Any]) async throws -> String {
-        guard AXIsProcessTrusted() else {
-            throw ToolFailure("Chirkut needs Accessibility access to read windows: System Settings, Privacy & Security, Accessibility, then turn on Chirkut.")
-        }
+        try AccessibilityAccess.require()
         guard let front = TargetApp.current else { throw ToolFailure("No app is in front.") }
+        try AccessibilityAccess.require(front)
         let app = AXUIElementCreateApplication(front.processIdentifier)
         AXUIElementSetMessagingTimeout(app, 1.0)
         let name = front.localizedName ?? "the app"

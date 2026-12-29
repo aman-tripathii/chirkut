@@ -200,6 +200,17 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
 
     public init() {}
 
+    /// The defaults, but for what other pages own: the character and Home's widgets.
+    public func resetForNotchPage() -> IslandAppearance {
+        var fresh = IslandAppearance()
+        fresh.character = character
+        fresh.creature = creature
+        fresh.creatureSize = creatureSize
+        fresh.creaturePoints = creaturePoints
+        fresh.homeWidgets = homeWidgets
+        return fresh
+    }
+
     /// The hover delay as a duration.
     public var hoverDuration: Duration { .milliseconds(Int(hoverDelay)) }
 

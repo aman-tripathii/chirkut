@@ -56,34 +56,89 @@ public enum TargetApp {
     }
 }
 
-/// Accessibility permission, with a guide to the pane on first use. The request API never adds a
-/// new app to the list (agent-desktop's lesson), so the pane is opened instead.
+/// Permission to read and press other apps' controls. Until macOS 27.2 this is the Accessibility list. macOS 27.3
+/// split it: Accessibility is for assistive apps such as screen readers and cannot be added to by hand; everything
+/// else, Chirkut included, is under System & App Protection Override, for all apps or for chosen ones.
 @MainActor
 public enum AccessibilityAccess {
-    private static var guided = false
+    public enum Level: Equatable, Sendable { case none, someApps, allApps }
 
+    /// The same address opens the right list on every version: macOS 27.3 kept it for the new one
+    /// (Privacy_AccessibilityApps is the assistive apps' list).
+    public nonisolated static let settingsAnchor = "Privacy_Accessibility"
+    private static var guided = false
+    /// Apps macOS was asked about since launch: one question each, not one per step.
+    private static var asked: Set<String> = []
+
+    /// On macOS 27.3 this is also true when only some apps are allowed; `level` tells the two apart.
     public static var isGranted: Bool { AXIsProcessTrusted() }
 
-    /// Asks macOS for Accessibility: this is what adds Chirkut to System Settings › Privacy &
-    /// Security › Accessibility (an app that never asks is not listed), with macOS's own dialog
-    /// offering to open that page. Then opens the page too, so the switch is one click away.
+    public static var level: Level {
+        guard AXIsProcessTrusted() else { return .none }
+        guard let all = constant("kAXTrustedCheckTargetAllApplications") else { return .allApps }
+        return trusted(for: all, prompt: false) ? .allApps : .someApps
+    }
+
+    public nonisolated static func hasSplitList(_ version: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion) -> Bool {
+        (version.majorVersion, version.minorVersion) >= (27, 3)
+    }
+
+    /// What System Settings calls the list Chirkut is in.
+    public nonisolated static func listName(split: Bool = hasSplitList()) -> String {
+        split ? "System & App Protection Override" : "Accessibility"
+    }
+
+    /// Shown while the permission is off. The second half is for an entry saved for a copy signed with another
+    /// certificate: the list shows it as allowed and macOS still refuses (seen on 27.3, 2026-12-28).
+    public nonisolated static func howToAllow(split: Bool = hasSplitList()) -> String {
+        (split ? "Add Chirkut with + under \(listName(split: true)), then choose the apps it may use."
+               : "Turn on Chirkut under \(listName(split: false)) (add it with + if it is not listed).")
+            + " If it is already there, remove it with \u{2212} and add it again."
+    }
+
+    /// Asks macOS, which may show its own dialog, then opens the list too: macOS 27.3 can stay silent.
     public static func request() {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         if AXIsProcessTrustedWithOptions(options) { return }
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
+        openSettings()
+    }
+
+    public static func openSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(settingsAnchor)") { NSWorkspace.shared.open(url) }
     }
 
     public static func require() throws {
         if AXIsProcessTrusted() { return }
         if !guided {
             guided = true
-            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-                NSWorkspace.shared.open(url)
-            }
+            openSettings()
         }
-        throw ToolFailure("Chirkut needs Accessibility access to see and use other apps' controls. I opened System Settings, Privacy & Security, Accessibility: turn on Chirkut (add it with + if it is not listed), then ask again.")
+        throw ToolFailure("Chirkut needs permission to see and use other apps' controls. I opened System Settings, Privacy & Security, \(listName()). \(howToAllow()) Then ask again.")
+    }
+
+    /// For work in one app: with only some apps allowed, says which one is missing instead of finding an empty
+    /// window, and has macOS ask about that app once.
+    static func require(_ app: NSRunningApplication) throws {
+        try require()
+        guard let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier else { return }
+        if trusted(for: id, prompt: false) { return }
+        if asked.insert(id).inserted { _ = trusted(for: id, prompt: true) }
+        throw ToolFailure(notAllowed(app.localizedName ?? id))
+    }
+
+    nonisolated static func notAllowed(_ name: String) -> String {
+        "macOS does not let Chirkut use \(name) yet. In System Settings, Privacy & Security, \(listName(split: true)), open Chirkut and add \(name), then ask again."
+    }
+
+    /// Before macOS 27.3 there is no per-app answer, so the general one counts.
+    private static func trusted(for target: String, prompt: Bool) -> Bool {
+        guard let key = constant("kAXTrustedCheckOptionTargetBundleIdentifier") else { return AXIsProcessTrusted() }
+        return AXIsProcessTrustedWithOptions([key: target, "AXTrustedCheckOptionPrompt": prompt] as CFDictionary)
+    }
+
+    /// A string constant new in macOS 27.3, looked up while running so Chirkut still builds with older SDKs.
+    nonisolated static func constant(_ name: String) -> String? {
+        dlsym(UnsafeMutableRawPointer(bitPattern: -2), name).map { $0.assumingMemoryBound(to: CFString.self).pointee as String }
     }
 }
 
@@ -153,7 +208,7 @@ enum AX {
         case .invalidUIElement: ToolFailure("The element is gone (the window changed). Take a new ui_snapshot.")
         case .cannotComplete: ToolFailure("The app did not answer in time while trying to \(action).")
         case .actionUnsupported, .attributeUnsupported: ToolFailure("That element does not support \(action).")
-        case .apiDisabled: ToolFailure("Accessibility access is off for Chirkut.")
+        case .apiDisabled: ToolFailure("macOS does not let Chirkut use that app. Allow it under Privacy & Security, \(AccessibilityAccess.listName()).")
         default: ToolFailure("Could not \(action) (accessibility error \(error.rawValue)).")
         }
     }
@@ -326,6 +381,7 @@ final class UISnapshotStore {
         guard let app = NSRunningApplication(processIdentifier: snapshot.pid), !app.isTerminated else {
             throw ToolFailure("\(snapshot.appName) has quit.")
         }
+        try AccessibilityAccess.require(app)
         guard let window = AX.window(of: snapshot.pid) else { throw ToolFailure("\(snapshot.appName) has no window open.") }
         let walk = UIWalk(window: window)
         switch UIMatching.resolve(entry, in: walk.identities) {
@@ -414,6 +470,7 @@ final class UISnapshotTool: AgentTool {
     func run(_ arguments: [String: Any]) async throws -> String {
         try AccessibilityAccess.require()
         let app = try TargetApp.named(arguments["app"] as? String)
+        try AccessibilityAccess.require(app)
         return try Self.listing(pid: app.processIdentifier, name: app.localizedName ?? "the app", store: store)
     }
 
@@ -720,6 +777,7 @@ final class UIKeysTool: AgentTool {
         let combo = KeyCombo(arguments["keys"] as? String ?? "")
         guard typed != nil || combo.map({ !$0.isBlocked }) == true else { throw ToolFailure("Those keys are not allowed.") }
         let app = try TargetApp.named(arguments["app"] as? String)
+        try AccessibilityAccess.require(app)
         if NSWorkspace.shared.frontmostApplication != app {
             NSApp.yieldActivation(to: app)
             app.activate()

@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Assistant
 
 /// Development only (CHIRKUT_AX_PROBE=1): writes how macOS's notification banners look in the
 /// Accessibility tree to ~/Library/Application Support/Chirkut/ax-probe.txt, for the message
@@ -10,7 +11,7 @@ enum NotificationProbe {
     static let marker = "ChirkutProbe"
 
     static func run() {
-        var out = "trusted: \(AXIsProcessTrusted())\n"
+        var out = "trusted: \(AXIsProcessTrusted())\nlevel: \(AccessibilityAccess.level)\n"
         let candidates = NSWorkspace.shared.runningApplications.filter {
             let id = $0.bundleIdentifier ?? ""
             return id.contains("notificationcenter") || id.contains("usernoted") || $0.localizedName == "Notification Center"

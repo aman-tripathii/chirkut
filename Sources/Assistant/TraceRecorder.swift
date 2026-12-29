@@ -12,13 +12,17 @@ public final class TraceRecorder {
     public let folder: URL
     /// True: the job's screen-check verdict decides. False: someone else calls `finish` (the task suite).
     public let decidesItself: Bool
+    /// True only in the task suite: a job that was not confirmed moves to `failed/` instead of being deleted, so a
+    /// failed bench run can be read afterwards. Never training data, and never on in the app.
+    public let keepsFailed: Bool
 
     /// Whether to record now (the app: Settings' switch, read every job).
     public var enabled: () -> Bool = { true }
 
-    public init(folder: URL, decidesItself: Bool = true) {
+    public init(folder: URL, decidesItself: Bool = true, keepsFailed: Bool = false) {
         self.folder = folder
         self.decidesItself = decidesItself
+        self.keepsFailed = keepsFailed
     }
 
     /// Where Settings' switch keeps them: Application Support/Chirkut/Traces.
@@ -31,6 +35,7 @@ public final class TraceRecorder {
 
     private var pending: URL { folder.appendingPathComponent("pending", isDirectory: true) }
     private var confirmed: URL { folder.appendingPathComponent("confirmed", isDirectory: true) }
+    private var failed: URL { folder.appendingPathComponent("failed", isDirectory: true) }
 
     /// One step: what was sent and the call that came back. `teacher` names a stronger model that answered instead.
     public func record(job: UUID, step: Int, system: String, messages: [AgentMessage], tools: [ToolSpec], turn: AgentTurn, teacher: String? = nil) {
@@ -56,19 +61,21 @@ public final class TraceRecorder {
         }
     }
 
-    /// The job ended: its rows are kept when it was confirmed done, deleted otherwise. `source` says who confirmed.
+    /// The job ended: its rows are kept when it was confirmed done, deleted otherwise (the task suite moves them to
+    /// `failed/`). `source` says who confirmed.
     public func finish(job: UUID, confirmed done: Bool, source: String) {
         let from = pending.appendingPathComponent(job.uuidString + ".jsonl")
         guard FileManager.default.fileExists(atPath: from.path) else { return }
-        guard done else { try? FileManager.default.removeItem(at: from); return }
+        guard done || keepsFailed else { try? FileManager.default.removeItem(at: from); return }
+        let kept = done ? confirmed : failed
         do {
-            try FileManager.default.createDirectory(at: confirmed, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            let to = confirmed.appendingPathComponent(job.uuidString + ".jsonl")
+            try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let to = kept.appendingPathComponent(job.uuidString + ".jsonl")
             try? FileManager.default.removeItem(at: to)
             try FileManager.default.moveItem(at: from, to: to)
-            try? Data((source + "\n").utf8).write(to: confirmed.appendingPathComponent(job.uuidString + ".source"))
+            if done { try? Data((source + "\n").utf8).write(to: confirmed.appendingPathComponent(job.uuidString + ".source")) }
         } catch {
-            NSLog("Chirkut: could not keep a confirmed job's rows: \(error)")
+            NSLog("Chirkut: could not keep a job's rows: \(error)")
         }
     }
 
