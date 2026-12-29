@@ -6,7 +6,7 @@
 
 <p align="center">
   A notch companion for macOS. Your MacBook's notch becomes an island that shows what your coding<br>
-  agents need, what is playing, and a little character who lives there.
+  agents need, what is playing, and a little character you can talk to and hand small jobs to.
 </p>
 
 <p align="center">
@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="https://chirkut.sakama.in">chirkut.sakama.in</a><br>
   Free and open source (AGPL-3.0) · macOS 26 or later on Apple silicon · runs on your Mac, no account
 </p>
 
@@ -90,10 +91,38 @@ what comes next.
   before each meeting.
 - Chat: an assistant on Apple Intelligence, your own API key, or a model that runs on your Mac:
   one you download in Chirkut, or one you already have from Ollama, LM Studio or the terminal.
-  ⌃⌥C opens it ready to type; hold ⌃⌥V to talk, and it can read the answer aloud. It can read your Mac and take actions you approve one by one on a card.
+  ⌃⌥C opens it ready to type; hold ⌃⌥V to talk, and it can read the answer aloud.
 - Prompter: a teleprompter that scrolls at your speed or follows your voice.
 
-**The character** (off by default: Settings › Appearance › Let Chirkut out)
+**Acting on your Mac**
+- Ask in Chat or by voice, and Chirkut works in your apps: it reads the window, clicks, types, drags
+  and picks menu items, with an outline on the spot it is about to use.
+- It asks first before anything that cannot be undone, such as sending, deleting or paying. Settings ›
+  Assistant › Ask before every action makes it ask every time.
+- Stop it with the Stop button, by saying "stop", or by pressing Escape twice.
+- With a cloud model, it works from a window's text. Pictures of windows go to the cloud only if you turn
+  on Let cloud models see windows, and never from password managers,
+  Keychain Access, Messages, WhatsApp, Telegram or Signal.
+
+**Jobs** (early)
+- A job is a task with several steps that Chirkut checks at the end. Write it in Chat:
+
+  ```
+  job: Make a note called Groceries in Notes with milk, eggs and bread
+  done when: Notes shows "Groceries"
+  every: saturday at 10
+  ```
+
+- `done when:` is how Chirkut knows it finished. Without it, Chirkut asks you to check. `every:` repeats
+  the job, and `when idle` runs it only while you are away. Leave both out to run it once, now.
+- By voice: "Hey Chirkut, start a job to fill the signup form". It reads the goal back, says how it is
+  going, takes corrections ("no, the second row") and asks you for a yes before a risky step.
+- A scheduled run that nobody watches refuses to send, delete, pay or submit, and tells you so.
+- Steps that worked can become a skill for the next job like it, once you approve them in Settings › Jobs.
+- Expect misses. With the model that runs on your Mac (Gemma 4 E4B), Chirkut finishes about 3 in 10 of our
+  own test jobs. A cloud model can plan a job or take over a stuck step, if you allow it.
+
+**The character** (off by default: Settings › Chirkut › Let Chirkut out of the notch)
 - Chirkut comes out of the notch and lives on your screen. It types while your agents work, waves
   when one needs you, cheers when one finishes, dances to your music, reads and naps.
 - Hold ⌃⌥V and tell it: "go sit on the left", "come here", "scroll down", "what's the weather",
@@ -101,6 +130,7 @@ what comes next.
   it asks the assistant.
 - Optional: say "Hey Chirkut" and no key is needed (keeps the Mac's microphone on, heard on your
   Mac only, nothing saved).
+- Optional: it walks to the spot and points before each click, then nods or shrugs at the result.
 - Quick phrases: your own commands. "Hey Chirkut, focus" can turn on Quiet for an hour and pause
   the music; "Hey Chirkut, standup" can open your notes or run a shortcut.
 
@@ -111,17 +141,30 @@ what comes next.
 - Charging, downloads and other short live activities beside the notch.
 
 **Make it yours**
-- Settings › Appearance: glass, black or tinted theme, glass clarity, accent colour, text size,
-  open and closed width, corners, animations, what the closed notch shows (Agents, Music or Both).
+- Settings › Notch: glass, black or tinted theme, glass clarity, accent colour, text size, open and
+  closed width, corners, animations, which tabs to show, and what the closed notch shows.
+- Settings › Chirkut: its mood, its voice and its size on screen.
+- Settings › You: your name, what Chirkut remembers about you, and past chats.
 - Works on displays without a notch as a floating glass card.
 
 ## Privacy
 
-Nothing leaves your Mac unless a feature needs it and you turned it on. Lyrics send the song's
-title, artist and length to lrclib.net. Weather sends the city you type or ask about to open-meteo.com.
-Cloud chat sends your messages only to the provider whose key you added. There is no account,
-no tracking and no analytics. [THIRD_PARTY.md](THIRD_PARTY.md) lists every online service and
-what it is sent.
+There is no account, no tracking and no analytics. Chirkut goes online only for these:
+
+| Feature | What is sent, and where |
+|---|---|
+| Lyrics | The song's title, artist, album and length, to lrclib.net |
+| Weather | The city you type or ask about, to open-meteo.com |
+| Wikipedia (on by default) | What you ask about a person, place or thing, to wikipedia.org |
+| Web search and reading pages | Your search or the page's address, to context.dev, with your own key |
+| Cloud chat | Your messages, what Chirkut remembers about you, and what its tools read for the task, to the provider whose key you added |
+| Cloud help for jobs (off by default) | The goal and steps to plan a job, or the window's text to take over a stuck step |
+| A job's web service | What the job needs, only to the domains you list in the job with `allow:` |
+| Downloads | Models and voices, from huggingface.co, when you press Download |
+
+Your voice is turned into text on your Mac. Tool servers and coding agents you connect talk to their own
+services, and links you ask it to open load in your browser. [THIRD_PARTY.md](THIRD_PARTY.md) has the
+terms of the lyrics and weather services.
 
 ## Install (testers)
 
@@ -129,6 +172,10 @@ what it is sent.
 2. Open it once. When macOS says it cannot check the app, open System Settings › Privacy &
    Security and press Open Anyway.
 3. Connect your coding agents in Settings › Coding agents.
+
+For Chirkut to use other apps, allow it in System Settings › Privacy & Security: under System & App
+Protection Override on macOS 27.3 or later, and under Accessibility before that. If it is already in the
+list but Chirkut says it is off, remove it with "−" and add it again.
 
 Requires macOS 26 or later on Apple silicon. The DMG carries a "Read Me First" with each
 permission and why it is needed.
@@ -142,7 +189,7 @@ the app builds with the Command Line Tools.
 swift build                                    # compile
 scripts/test.sh                                # unit tests (retries a Command Line Tools macro flake)
 swift run Chirkut                              # launch; quit from the Chirkut face in the menu bar
-scripts/package.sh                             # dist/Chirkut.app and a DMG (first run downloads llama.cpp, 17 MB)
+scripts/package.sh                             # dist/Chirkut.app and a DMG (the first run downloads llama.cpp and other engines)
 CHIRKUT_SIGN_IDENTITY=dev scripts/package.sh   # a DMG for testers (see below)
 ```
 
@@ -186,12 +233,16 @@ Sources/Chirkut/              the app: composition root, tabs, settings
 Sources/NotchShell/           the island: geometry, panel, layout, appearance, all island views
 Sources/AgentBridge/          coding agents: hook protocol, socket server, installers, translators
 Sources/MediaKit/             Now Playing (system and AppleScript), lyrics, audio devices
-Sources/Assistant/            chat providers, tools, voice input, message banners
+Sources/Assistant/            chat providers, tools, jobs, skills, schedules, voice, message banners
+Sources/CEar/                 the C bridge to the second speech recogniser
 Sources/CalendarKit/          EventKit, read only
 Sources/BundleTools/          runs helpers bundled in a downloaded app
-Sources/BrowserBridge/        the channel to a companion Chrome extension (in progress)
+Sources/BrowserBridge/        the channel to a companion browser extension (not released yet)
+Sources/chirkut-browser-host/ the helper the browser starts to reach Chirkut
 Sources/chirkut-hook/         the command agents run; translates Kiro, Cursor and Copilot events
 Sources/chirkut-cli/          hook status, install and uninstall per agent; model downloads
+Sources/suite-desk/           a stand-in app the job tests run in, so they never touch your files
+training/                     a notebook and data for teaching a small model Chirkut's tools
 ThirdParty/                   vendored permissive code (see THIRD_PARTY.md)
 Tests/                        Swift Testing suites per module
 docs/                         product, design, roadmap, research
