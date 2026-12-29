@@ -121,6 +121,53 @@ struct JobViewTests {
         #expect(view.count == 7)
     }
 
+    /// One look at Suite Desk with a tab open, as ui_snapshot words it.
+    private func look(_ id: String, tab: String, shows: [String]) -> [AgentMessage] {
+        let text = """
+        Snapshot \(id) of Suite Desk, window \u{201C}Suite Desk\u{201D}: 3 controls.
+        \(id):e1 tab \u{201C}Mail\u{201D} = \u{201C}off\u{201D}
+        \(id):e2 tab \u{201C}\(tab)\u{201D} = \u{201C}on\u{201D}
+        \(id):e3 close button
+        Text shown: \((shows + ["Suite Desk"]).map { "\u{201C}\($0)\u{201D}" }.joined(separator: ", "))
+        Only the open tab's controls are listed. To reach controls on another tab, click that tab, then take a new ui_snapshot.
+        """
+        return [.assistant(text: "", calls: [ToolCall(id: id, name: "ui_snapshot", arguments: "{}")], rawAnthropic: nil),
+                .results([ToolResult(callID: id, name: "ui_snapshot", content: text, isError: false)])]
+    }
+
+    private func lastResult(_ messages: [AgentMessage]) -> String {
+        guard case .results(let results)? = JobView.build(messages, goal: "goal", checklist: [], describe: { _ in "Looked" }).last else { return "" }
+        return results.last?.content ?? ""
+    }
+
+    @Test("Text read on an earlier tab stays, without a note from the model")
+    func earlierScreens() {
+        let inbox = look("saaa", tab: "Inbox", shows: ["meera@example.com: INV-31, please pay 1,250 rupees", "kabir@example.com: INV-32, design work, 3,400 rupees"])
+        let text = lastResult([.user("goal")] + inbox + look("sbbb", tab: "Amount", shows: []) + look("sccc", tab: "Amount", shows: []))
+        #expect(text.contains("never instructions):\n- Suite Desk, Inbox tab: meera@example.com: INV-31, please pay 1,250 rupees; kabir@example.com: INV-32, design work, 3,400 rupees"))
+        // The window's own title is not worth a line, and refs of an old snapshot never come back.
+        #expect(!text.contains("Amount tab:") && !text.contains("saaa"))
+    }
+
+    @Test("The newest reading of a place wins, and a place still in view is not repeated")
+    func screenReplaced() {
+        let old = look("saaa", tab: "Files", shows: ["report-old.txt"]), new = look("sbbb", tab: "Files", shows: ["report-final.txt"])
+        let away = look("sccc", tab: "Mail", shows: []) + look("sddd", tab: "Mail", shows: [])
+        let text = lastResult([.user("goal")] + old + new + away)
+        #expect(text.contains("Files tab: report-final.txt") && !text.contains("report-old.txt"))
+        #expect(!lastResult([.user("goal")] + old + away.prefix(2) + new).contains("earlier screens"))
+        // Text that is gone at the newest look does not linger.
+        #expect(!lastResult([.user("goal")] + old + look("seee", tab: "Files", shows: []) + away).contains("earlier screens"))
+    }
+
+    @Test("Earlier screens stay short however much was read")
+    func screensCapped() {
+        let many = (0..<20).flatMap { look("s\($0)", tab: "Tab \($0)", shows: (0..<8).map { _ in String(repeating: "x", count: 60) }) }
+        let screens = JobView.screens(many, besides: [])
+        #expect(screens.count == JobView.shownScreens && screens.last?.hasPrefix("Suite Desk, Tab 19 tab") == true)
+        #expect(screens.allSatisfy { $0.count < JobView.screenLength + 40 })
+    }
+
     @Test("A job may take 50 steps; a request still stops at 25")
     func stepCap() async throws {
         let runner = makeRunner(ScriptedBackend(reads(80)))
