@@ -631,7 +631,9 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     /// The text of an app's front window now, through the reading tool only: checking never acts.
     func screen(of app: String?) async -> String? {
         guard let tool = tools.first(where: { $0.spec.name == "ui_snapshot" && $0.spec.effect == .read }) else { return nil }
-        return try? await tool.run(app.map { ["app": $0] } ?? [:])
+        let look = { try await tool.run(app.map { ["app": $0] } ?? [:]) }
+        guard let store = (tool as? UISnapshotTool)?.store else { return try? await look() }
+        return try? await store.keepingRefs(look)
     }
 
     /// The fresh-context judge: the one set for tests, else the local model when there is one.
