@@ -68,6 +68,15 @@ struct UIToolsTests {
         #expect(store.describe("\(second.id):e1") == "the button \u{201C}Send\u{201D} in Mail")
     }
 
+    @Test("Chirkut's own look at the screen keeps the model's refs valid")
+    func ownLookKeepsRefs() async {
+        let store = UISnapshotStore()
+        let models = store.save(pid: 1, appName: "Mail", entries: entries([id("AXButton", "Send")]))
+        await store.keepingRefs { _ = store.save(pid: 1, appName: "Mail", entries: entries([id("AXButton", "Send")])) }
+        #expect(store.current?.id == models.id)
+        guard case .success = store.entry("\(models.id):e1") else { Issue.record("the model's ref was refused"); return }
+    }
+
     @Test("Password fields are never interactive")
     func secure() {
         #expect(UIRoles.isSecure(role: "AXSecureTextField", subrole: ""))
