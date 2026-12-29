@@ -60,10 +60,14 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
             item.view = view
             tabs.addTabViewItem(item)
         }
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 420), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 330), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "Suite Desk"
         window.contentView = tabs
-        window.center()
+        // The bottom right corner, at every launch: the bench starts it for each job, and a window in the middle of
+        // the screen is in the way of whoever uses that Mac meanwhile.
+        if let screen = NSScreen.main?.visibleFrame {
+            window.setFrameOrigin(NSPoint(x: screen.maxX - window.frame.width - 16, y: screen.minY + 16))
+        }
         if let startTab, let item = tabs.tabViewItems.first(where: { $0.label == startTab }) { tabs.selectTabViewItem(item) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
