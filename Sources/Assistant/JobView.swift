@@ -58,15 +58,32 @@ enum JobView {
     /// The model's own "Note:" lines, newest last, each kept short.
     static func notes(_ job: [AgentMessage]) -> [String] {
         var notes: [String] = []
+        let goal = job.lazy.compactMap { if case .user(let text) = $0 { text } else { nil } }.first ?? ""
         for case .assistant(let text, _, _) in job {
             for line in text.split(whereSeparator: \.isNewline) {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
                 guard trimmed.lowercased().hasPrefix("note:") else { continue }
                 let note = String(trimmed.dropFirst(5)).trimmingCharacters(in: .whitespaces)
-                if !note.isEmpty, !notes.contains(note) { notes.append(String(note.prefix(noteLength))) }
+                if !note.isEmpty, !notes.contains(note), isFact(note, goal: goal) { notes.append(String(note.prefix(noteLength))) }
             }
         }
         return Array(notes.suffix(shownNotes))
+    }
+
+    /// Whether a note is worth one of the eight places. Gemma writes the goal again ("The user wants me to…"), its plan
+    /// ("The next step is…") and refs that stop working at the next snapshot, and those pushed the facts it had read out
+    /// of the recap (bench, 2026-12-24). A note that opens that way stays only when it holds a number or an address
+    /// the goal does not have; a note with a ref never stays. Every other note is kept.
+    static func isFact(_ note: String, goal: String) -> Bool {
+        if note.range(of: #"\bs[a-z0-9]{3}:e[0-9]+\b"#, options: .regularExpression) != nil { return false }
+        let plan = #"^(?:the (?:user|goal|task|instructions?|approved steps?|next step|first step|current step|previous steps?|subsequent steps?|provided (?:plan|step|instructions?)|sequence of actions|required changes)\b|(?:i|we) (?:need|will|must|should|have to|am going to|tried|have (?:clicked|opened|listed|successfully))\b|i'll\b|once i\b|after (?:saving|calculation)\b|the (?:current|previous) (?:view|snapshot|state)\b)"#
+        guard note.replacingOccurrences(of: "\u{2019}", with: "'").range(of: plan, options: [.regularExpression, .caseInsensitive]) != nil else { return true }
+        let value = try? NSRegularExpression(pattern: #"[\w.+-]+@[\w-]+\.[\w.]+|\w*\d[\d,.]*\w*"#)
+        let known = goal.lowercased()
+        return value?.matches(in: note, range: NSRange(note.startIndex..., in: note)).contains { match in
+            guard let range = Range(match.range, in: note) else { return false }
+            return !known.contains(note[range].lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ",.")))
+        } ?? false
     }
 
     static func recap(lines: [String], notes: [String], checklist: [ChecklistItem], plan: [String] = []) -> String {
