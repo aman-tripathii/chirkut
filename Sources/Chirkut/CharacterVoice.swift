@@ -298,7 +298,7 @@ final class CharacterTool: AgentTool {
     init(notch: NotchController) { self.notch = notch }
 
     func run(_ arguments: [String: Any]) async throws -> String {
-        guard notch.characterIsOn else { throw ToolFailure("The character is off. The user can turn it on in Settings, Appearance, Let Chirkut out.") }
+        guard notch.characterIsOn else { throw ToolFailure("The character is off. The user can turn it on in Settings, Chirkut, Let Chirkut out of the notch.") }
         guard case .character(let order) = SpokenCommand.parse(arguments["order"] as? String ?? "") else { throw ToolFailure("I do not know that order. Use one like: go sit on the left.") }
         notch.characterObey(order)
         return "Done."
