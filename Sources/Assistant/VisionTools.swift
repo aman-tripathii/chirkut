@@ -37,6 +37,9 @@ final class LookTool: AgentTool, ShowsPicture {
         let access = ScreenAccess.check()
         guard access == .allowed || access == .refused else { throw ToolFailure(ScreenAccess.problem(access) ?? "Chirkut cannot see the screen.") }
         let app = try TargetApp.named(arguments["app"] as? String)
+        // With only chosen apps allowed, a picture follows the same list as ui_snapshot. Without the permission at all,
+        // looking still works: that needs Screen Recording only.
+        if AccessibilityAccess.isGranted { try AccessibilityAccess.require(app) }
         let destination = VisionPrivacy.destination
         if let refusal = VisionPrivacy.refusal(bundleID: app.bundleIdentifier, appName: app.localizedName ?? "that app", destination: destination,
                                                consent: VisionPrivacy.cloudConsent, never: VisionPrivacy.neverCapture) {
@@ -122,6 +125,8 @@ final class ClickAtTool: AgentTool {
 
     func run(_ arguments: [String: Any]) async throws -> String {
         guard let seen = store.window, let pid = store.pid else { throw ToolFailure("Take a look_at_window first.") }
+        guard let app = NSRunningApplication(processIdentifier: pid) else { throw ToolFailure("\(store.appName) is not open any more.") }
+        try AccessibilityAccess.require(app)
         let window = store.windowID.flatMap(ScreenFeed.frame(of:)) ?? seen
         guard let (x, y) = LookTool.centre(ofBox: arguments["box_2d"] as? String ?? "") else { throw ToolFailure("box_2d needs four numbers: [ymin, xmin, ymax, xmax].") }
         var point = LookTool.place(x: x, y: y, in: window)
