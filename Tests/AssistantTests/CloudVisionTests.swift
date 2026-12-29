@@ -34,6 +34,28 @@ struct CloudVisionTests {
         #expect(!VisionPrivacy.cloudConsent)
     }
 
+    @Test("A stuck step handed to a cloud model carries no text kept from earlier screens")
+    func escalationDropsEarlierScreens() async throws {
+        func call(_ id: String, _ name: String, _ arguments: String = "{}") -> AgentTurn {
+            AgentTurn(text: "", calls: [ToolCall(id: id, name: name, arguments: arguments)], rawAnthropic: nil, stopReason: "tool_use")
+        }
+        let done = AgentTurn(text: "Done.", calls: [], rawAnthropic: nil, stopReason: "end_turn")
+        let local = ScriptedBackend([call("a", "ui_snapshot"), call("b", "ui_type", #"{"text":"b"}"#), call("c", "ui_type", #"{"text":"c"}"#), call("d", "ui_type", #"{"text":"d"}"#), done])
+        let stronger = ScriptedBackend([call("s", "echo", #"{"text":"ok"}"#)])
+        let runner = AgentRunner(backend: local, tools: [InboxTool(), FailingTool(), EchoTool()])
+        runner.approve = { _, _ in true }
+        runner.journal = try JobJournal.start(GoalContract(outcome: "Type hi"),
+                                              at: FileManager.default.temporaryDirectory.appendingPathComponent("chirkut-jobs-\(UUID().uuidString)/job.jsonl"))
+        runner.escalation = ("a cloud model", { stronger })
+        _ = try await runner.send("Type hi", system: "s") { _ in }
+        func kept(_ messages: [AgentMessage]) -> Bool {
+            messages.contains { if case .results(let results) = $0 { results.contains { $0.content.contains("Text you read on earlier screens") } } else { false } }
+        }
+        #expect(!stronger.seen.isEmpty)
+        #expect(local.seen.contains(where: kept), "the model on this Mac does get it")
+        #expect(!stronger.seen.contains(where: kept))
+    }
+
     @Test("A stuck step handed to a cloud model carries no picture, though the local model saw one")
     func escalationDropsPictures() async throws {
         func call(_ id: String, _ name: String, _ arguments: String = "{}") -> AgentTurn {
@@ -79,5 +101,14 @@ struct CloudVisionTests {
         #expect((blocks.first?["source"] as? [String: Any])?["data"] as? String == image.base64EncodedString())
         #expect(blocks.last?["text"] as? String == "second look")
         #expect(new["tool_use_id"] as? String == "new")
+    }
+}
+
+/// A ui_snapshot of an app with private text on it.
+@MainActor
+private final class InboxTool: AgentTool {
+    let spec = ToolSpec(name: "ui_snapshot", description: "Looks", parameters: [])
+    func run(_ arguments: [String: Any]) async throws -> String {
+        "Snapshot saaa of Suite Desk, window \u{201C}Suite Desk\u{201D}: 1 controls.\nsaaa:e1 tab \u{201C}Inbox\u{201D} = \u{201C}on\u{201D}\nText shown: \u{201C}meera@example.com: private\u{201D}"
     }
 }

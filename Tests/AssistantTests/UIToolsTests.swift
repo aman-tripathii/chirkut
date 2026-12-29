@@ -24,6 +24,25 @@ struct UIToolsTests {
         #expect(UIMatching.resolve(snapshot[1], in: later) == .found(3))
     }
 
+    @Test("The first click on a close or minimize button is refused and names the control above it; the second goes through")
+    func windowButtons() {
+        let store = UISnapshotStore()
+        let listed = entries([id("AXTextField", "Name"), id("AXButton", "Submit"), id("AXButton", "", subrole: "AXCloseButton"),
+                              id("AXButton", "", subrole: "AXZoomButton"), id("AXButton", "", subrole: "AXMinimizeButton")])
+        let first = store.save(pid: 1, appName: "Suite Desk", entries: listed)
+        let tool = UIClickTool(store: store, log: AssistantUndoLog())
+        let refused = tool.precheck(["ref": "\(first.id):e3"])
+        #expect(refused?.contains("closes the whole Suite Desk window") == true)
+        #expect(refused?.contains("the button \u{201C}Submit\u{201D}, its ref is \(first.id):e2") == true)
+        #expect(tool.precheck(["ref": "\(first.id):e3"]) == nil)
+        #expect(tool.precheck(["ref": "\(first.id):e5"])?.contains("minimizes") == true)
+        #expect(tool.precheck(["ref": "\(first.id):e2"]) == nil)
+        #expect(tool.precheck(["ref": "\(first.id):e4"]) == nil)
+        // A new snapshot asks again.
+        let second = store.save(pid: 1, appName: "Suite Desk", entries: listed)
+        #expect(tool.precheck(["ref": "\(second.id):e3"]) != nil)
+    }
+
     @Test("Lookalikes resolve by order only while their count is unchanged")
     func lookalikes() {
         let row = id("AXRow", "")
