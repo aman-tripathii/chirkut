@@ -63,7 +63,7 @@ struct ChirkutApp: App {
             ))
             .accessibilityIdentifier("menu-sounds")
             Button(appDelegate.quiet.isQuietNow
-                   ? (appDelegate.quiet.hours.until.flatMap { $0 > .now ? "End quiet (on until \($0.formatted(date: .omitted, time: .shortened)))" : nil } ?? "End quiet")
+                   ? (appDelegate.quiet.hours.until.flatMap { $0 > .now ? "End quiet (on until \($0.formatted(date: .omitted, time: .shortened)))" : nil } ?? (appDelegate.quiet.isSharingQuietNow ? "End quiet (on while your screen is shared)" : "End quiet"))
                    : "Quiet for 1 hour") { appDelegate.toggleQuiet() }
                 .accessibilityIdentifier("menu-quiet")
             Divider()
@@ -169,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = ChirkutUpdater.shared
         notch.isQuiet = { [quiet] in quiet.isQuiet }
         focusTimer.isQuiet = { [quiet] in quiet.isQuiet }
+        quiet.onSharingQuiet = { [weak self] in self?.hush() }
         notch.start()
         claudeCode.refreshBinaryIfConnected()
         codex.refreshBinaryIfConnected()
@@ -1068,9 +1069,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func toggleQuiet() {
-        quiet.hours.toggle(at: .now)
-        if quiet.isQuiet { spokenReply.stop(); notch.dismissBanner() }
+    func toggleQuiet() { setQuiet(!quiet.isQuiet) }
+
+    private func hush() {
+        spokenReply.stop()
+        notch.dismissBanner()
+    }
+
+    func setQuiet(_ on: Bool) {
+        quiet.set(on)
+        if quiet.isQuiet { hush() }
         // Long enough to notice, with the way back: the character goes to sleep and the notch
         // stays shut, which otherwise looks like Chirkut vanished.
         let undo = ShortcutMap.load().combo(for: .quietHour).map { " · \($0.display) to end" } ?? ""

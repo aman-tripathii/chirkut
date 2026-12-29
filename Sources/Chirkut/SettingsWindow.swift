@@ -338,7 +338,7 @@ private struct QuietCard: View {
     var body: some View {
         SKCard(title: "Quiet hours") {
             SKLine(label: status, info: "No sounds, no message banners, and the notch does not open by itself. The closed notch still shows when an agent needs you. Shortcut: ⌃⌥Q.") {
-                Button(quiet.isQuiet ? "End quiet" : "Quiet for 1 hour", action: onToggle)
+                Button(quiet.isQuietNow ? "End quiet" : "Quiet for 1 hour", action: onToggle)
                     .buttonStyle(.skOutline).accessibilityIdentifier("quiet-toggle")
             }
             SKLine(label: "Every day") {
@@ -355,11 +355,17 @@ private struct QuietCard: View {
                     quiet.hours.skipUntil = nil
                 }), id: "quiet-scheduled")
             }
+            SKLine(label: "While my screen is shared",
+                   sub: ScreenWatch.seesSharing ? nil : "This macOS only tells Chirkut about mirrored displays.",
+                   info: "In a call that shows your screen, while something records it, or with the same picture on a second display: quiet starts by itself and ends a few seconds after. Chirkut only asks macOS whether the screen is being shown, never what is on it. End quiet brings everything back for that call.") {
+                SKSwitch(isOn: Binding(get: { quiet.whileSharing }, set: { quiet.whileSharing = $0 }), id: "quiet-sharing")
+            }
         }
     }
 
     private var status: String {
-        guard quiet.isQuiet else { return "Quiet now" }
+        guard quiet.isQuietNow else { return "Quiet now" }
+        if quiet.isSharingQuietNow { return "Quiet now, your screen is shared" }
         if let until = quiet.hours.until, until > .now { return "Quiet until \(until.formatted(date: .omitted, time: .shortened))" }
         return "Quiet now, on schedule"
     }
