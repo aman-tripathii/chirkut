@@ -333,9 +333,12 @@ public final class AgentRunner {
             let lastWord = step == steps - 1 || guardrail.failures >= Self.failureLimit
             // A job sends a short view rebuilt every step: its goal, the last steps in full, one line for each
             // older step and a recap at the end, so step 40 costs what step 10 did.
-            var sent = journal.map { JobView.build(messages, goal: $0.state.opening ?? prompt, checklist: $0.state.checklist, plan: $0.state.replans > 0 ? $0.state.plan : [], describe: { [described] in described[$0.id] ?? self.describe($0) }) } ?? messages
-            if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }) { sent[asked] = .user(prompt + "\n\n" + note) }
-            sent = examples.flatMap { [AgentMessage.user($0.0), .assistant(text: $0.1, calls: [], rawAnthropic: nil)] } + sent
+            func view(earlierScreens: Bool) -> [AgentMessage] {
+                var sent = journal.map { JobView.build(messages, goal: $0.state.opening ?? prompt, checklist: $0.state.checklist, plan: $0.state.replans > 0 ? $0.state.plan : [], earlierScreens: earlierScreens, describe: { [described] in described[$0.id] ?? self.describe($0) }) } ?? messages
+                if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }) { sent[asked] = .user(prompt + "\n\n" + note) }
+                return examples.flatMap { [AgentMessage.user($0.0), .assistant(text: $0.1, calls: [], rawAnthropic: nil)] } + sent
+            }
+            var sent = view(earlierScreens: true)
             // The tools stay defined (Claude refuses tool history without them); the model is told
             // to call none, and a call it makes anyway is not run.
             let offered = specs
@@ -354,9 +357,11 @@ public final class AgentRunner {
                 onEvent(.notice("Asking \(escalation.name) for this step"))
                 if let stronger = try? await escalation.make() {
                     (stronger as? ToolChoosing)?.mustCall = true
-                    // Never a picture: one taken for the model on this Mac must not reach a cloud one unasked.
-                    turn = try? await stronger.turn(messages: Self.withoutPictures(sent), tools: offered, system: turnSystem) { onEvent(.text($0)) }
-                    if turn != nil { teacher = escalation.name }
+                    // Never a picture, nor text kept from earlier screens: what was read for the model on this Mac must
+                    // not reach a cloud one unasked. The setting says it gets the window the job is in.
+                    let handed = Self.withoutPictures(view(earlierScreens: false))
+                    turn = try? await stronger.turn(messages: handed, tools: offered, system: turnSystem) { onEvent(.text($0)) }
+                    if turn != nil { teacher = escalation.name; sent = handed }
                     escalations += 1
                     escalatedCharacters += size + (turn.map { $0.text.count + $0.calls.reduce(0) { $0 + $1.arguments.count } } ?? 0)
                 }
