@@ -37,7 +37,7 @@ extension AppDelegate {
         switch key {
         case "quiet", "quiet_mode", "do_not_disturb":
             guard on || off else { throw ToolFailure("quiet takes on or off.") }
-            if quiet.isQuiet != on { toggleQuiet() }
+            setQuiet(on)
             return on ? "Quiet is on for an hour." : "Quiet is off."
         case "read_aloud", "spoken_replies", "voice_answers":
             guard on || off else { throw ToolFailure("read_aloud takes on or off.") }

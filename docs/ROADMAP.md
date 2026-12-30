@@ -145,7 +145,7 @@ Batch B (next, by visibility):
 - [x] Context per session row: Claude's percentage from the status line (orange from 80%), or the
       tokens in use from the transcript for VS Code and Cursor sessions (window size unknown there)
 - [x] Unanswered-wait reminder: a chime and a peek at 2 and 5 minutes, unless you are in that app
-- [x] Quiet: for an hour (⌃⌥Q) or on a daily schedule; no sounds, no message banners, no opening by itself
+- [x] Quiet: for an hour (⌃⌥Q), on a daily schedule, or while the screen is shared, recorded or mirrored; no sounds, no message banners, no opening by itself
 - [x] Mute a project from its row: no sounds, and its cards wait without opening the island
 - [ ] Sessions started with `--dangerously-skip-permissions` pass through without a card
 

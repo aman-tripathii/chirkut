@@ -34,7 +34,7 @@ extension AppDelegate {
         case .shortcut(let name):
             return await Self.runShortcut(name)
         case .quietHour:
-            if !quiet.isQuiet { toggleQuiet() }
+            setQuiet(true)
             return nil
         case .pauseMusic:
             _ = controlMusic(.pause)
