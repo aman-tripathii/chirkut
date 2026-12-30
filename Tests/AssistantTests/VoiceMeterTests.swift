@@ -11,9 +11,9 @@ struct VoiceMeterTests {
         let tone = (0..<Int(rate)).map { Float(0.03 * sin(Double($0) * 0.3)) }
         var ended = false
         try player.play(tone, rate: rate, semitones: 0) { ended = true }
-        try await Task.sleep(for: .milliseconds(500))
-        let during = VoiceMeter.level
-        while !ended { try await Task.sleep(for: .milliseconds(50)) }
+        // The loudest reading of the whole clip: a busy Mac may start the sound late.
+        var during: Float = 0
+        while !ended { during = max(during, VoiceMeter.level); try await Task.sleep(for: .milliseconds(20)) }
         try await Task.sleep(for: .milliseconds(300))
         let after = VoiceMeter.level
         player.stop()
