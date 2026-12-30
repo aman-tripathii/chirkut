@@ -1,5 +1,14 @@
 import CoreGraphics
 
+/// How much the Chat tab has to show.
+public enum ChatRoom: Equatable, Sendable {
+    /// Nothing asked yet: one line and the field.
+    case empty
+    /// No model to answer yet: why, and a button.
+    case setup
+    case talking
+}
+
 /// The island's size in every state (docs/NOTCH-V3.md, Shell). Size follows content: each tab and
 /// each Agents view has its own size, so the open island never shows empty black.
 ///
@@ -13,18 +22,28 @@ enum NotchLayout {
     /// The floating card's distance from the top of a screen without a notch.
     static let floatGap: CGFloat = 6
 
-    /// The menu beside the notch: the tabs against the cutout's left side; plan usage, New session and
-    /// Settings on the right. Both sides have one fixed width, so nothing moves from tab to tab.
+    /// The menu around the notch: half of the tabs against each side of the cutout, so the open
+    /// island stays narrow and no icon moves from tab to tab.
     static let menuIcon: CGFloat = 26
     static let menuSpacing: CGFloat = 1
-    /// Room for every tab but Settings; both meters, New session and Settings need as much.
-    static let menuSide: CGFloat = 8 * menuIcon + 7 * menuSpacing
     /// From the island's edge to the menu, and from the menu to the cutout.
     static let menuEdge: CGFloat = 14
     static let menuGap: CGFloat = 6
+    /// Both usage meters and New session, where the strip has this much left over.
+    static let menuExtras: CGFloat = 190
+    /// The same in a line under the tab, where it does not.
+    static let agentRowHeight: CGFloat = 20
+
+    /// One side of the menu: the bigger half of `tabs` icons.
+    static func menuSide(tabs: Int) -> CGFloat {
+        let icons = CGFloat((tabs + 1) / 2)
+        return icons * menuIcon + max(icons - 1, 0) * menuSpacing
+    }
 
     /// The narrowest open island that holds the menu, shoulders included.
-    static func menuWidth(cutout: CGFloat) -> CGFloat { cutout + 2 * (menuSide + menuGap + menuEdge + openShoulder) }
+    static func menuWidth(cutout: CGFloat, tabs: Int) -> CGFloat {
+        cutout + 2 * (menuSide(tabs: tabs) + menuGap + menuEdge + openShoulder)
+    }
     static let outputRowHeight: CGFloat = 26
     static let secondPlayerHeight: CGFloat = 34
     /// Room under the content inside the island, and above it under the notch band.
@@ -46,6 +65,9 @@ enum NotchLayout {
         }
 
         var tab: IslandTab = .agents
+        var chat: ChatRoom = .talking
+        /// Selected text or files wait above the chat's field.
+        var chatHasExtra = false
         var agents: Agents = .empty
         var hasMedia = false
         /// The row of sound outputs to choose from, and the row of a second player.
@@ -102,7 +124,7 @@ enum NotchLayout {
             case .empty:
                 width = 440; body = 84
             case .list(let rows, let stepLines, let doneLines, let doneReply, let replying):
-                width = 600
+                width = 540
                 body = CGFloat(min(max(rows, 1), 5)) * 44
                 if stepLines > 0 { body += CGFloat(stepLines) * 17 + 8 }
                 if doneLines > 0 { body += CGFloat(doneLines) * 17 + 10 }
@@ -110,7 +132,7 @@ enum NotchLayout {
                 if replying { body += 52 }
             }
         case .music:
-            width = content.hasMedia ? 520 : 440
+            width = content.hasMedia ? 480 : 440
             body = content.hasMedia ? 162 : 84
             if content.hasMedia && content.choosesOutput { body += outputRowHeight + 12 }
             if content.hasMedia && content.hasSecondMedia { body += secondPlayerHeight + 12 }
@@ -122,13 +144,23 @@ enum NotchLayout {
             if content.homeEditing { body += 96 }
         case .prompter:
             width = 740; body = 238
-        case .chat, .calendar, .clipboard:
-            width = 640; body = 300
+        case .chat:
+            width = 500
+            switch content.chat {
+            case .talking: body = 300
+            case .empty: body = 134
+            case .setup: body = 200
+            }
+            if content.chat != .talking && content.chatHasExtra { body += 54 }
+        case .calendar:
+            width = 480; body = 270
+        case .clipboard:
+            width = 540; body = 300
         case .shelf:
-            width = 640; body = 206
+            width = 500; body = 206
         case .settings:
             // Two agent rows, five quick settings, the Accessibility line and the button.
-            width = 640; body = 344
+            width = 440; body = 336
         }
         if content.hasBanner { body += 60 }
         if content.hasNote { body += 22 }
@@ -193,6 +225,7 @@ extension NotchState {
                                           lyricsNoteOnly: lyrics?.status != .found && lyrics?.status != .plain,
                                           hasBanner: banner != nil, hasNote: note != nil,
                                           homeEditing: homeEditing)
+        if selectedTab == .chat { (content.chat, content.chatHasExtra) = chatRoom() }
         guard selectedTab == .agents else { return content }
         if let done = doneFocus {
             let others = items.filter { $0.id != done.id }.count
@@ -264,6 +297,24 @@ extension NotchState {
     /// The plan usage meters beside the notch on the selected tab.
     var stripGauges: [IslandGauge] { appearance.showMeters && selectedTab.showsAgentStrip ? gauges : [] }
 
+    /// New session shows on the tabs about agents, when there is one to start.
+    var canStartSession: Bool { selectedTab.showsAgentStrip && launcher.map { !$0.agents.isEmpty } ?? false }
+
+    /// The menu has room for the meters and New session on an island this wide.
+    func menuHoldsExtras(width: CGFloat) -> Bool {
+        let inner = width - 2 * (NotchLayout.menuEdge + NotchLayout.openShoulder)
+        let side = NotchLayout.menuSide(tabs: visibleTabs.count)
+        // Without a notch the strip is one line, with the open tab's name in it.
+        if floating { return inner - 2 * side - 80 >= NotchLayout.menuExtras }
+        let cutout = (geometry?.restingFrame.width ?? 200) + 2 * NotchLayout.menuGap
+        return (inner - cutout) / 2 - side >= NotchLayout.menuExtras
+    }
+
+    /// The meters and New session get their own line under the tab.
+    func showsAgentRow(width: CGFloat) -> Bool {
+        (!stripGauges.isEmpty || canStartSession) && !menuHoldsExtras(width: width)
+    }
+
     /// Home's widgets that fit this screen.
     public func fittingWidgets(_ widgets: [IslandAppearance.HomeWidget]) -> [IslandAppearance.HomeWidget] {
         NotchLayout.fitting(widgets, screenWidth: screenWidth)
@@ -296,7 +347,8 @@ extension NotchState {
             if presentation == .banner { return NotchLayout.bannerSize(restingHeight: resting.height) }
             var size = NotchLayout.openSize(openContent, restingHeight: resting.height, screenWidth: screenWidth)
             if showsMenu {
-                size.width = min(max(size.width, NotchLayout.menuWidth(cutout: resting.width)), screenWidth - NotchLayout.screenMargin)
+                size.width = min(max(size.width, NotchLayout.menuWidth(cutout: resting.width, tabs: visibleTabs.count)), screenWidth - NotchLayout.screenMargin)
+                if showsAgentRow(width: size.width) { size.height += NotchLayout.agentRowHeight + 6 }
             }
             return size
         case .resting:

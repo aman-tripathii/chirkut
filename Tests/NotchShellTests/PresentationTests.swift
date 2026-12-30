@@ -35,20 +35,42 @@ struct PresentationTests {
         #expect(controller.state.showsMenu)
     }
 
-    @Test("Every tab but Settings fits left of the notch, and the menu never makes one tab wider than it was asked to be")
+    @Test("The menu sits half on each side of the notch and hardly widens any tab; meters it cannot hold get a line")
     func menuFits() {
         let controller = NotchController(), state = controller.state
         state.geometry = NotchGeometry(kind: .hardwareNotch, restingFrame: CGRect(x: 663, y: 950, width: 185, height: 32))
         state.screenWidth = 1512
         state.mode = .expanded
         #expect(state.showsMenu)
-        let icons = CGFloat(IslandTab.allCases.count - 1)
-        #expect(icons * NotchLayout.menuIcon + (icons - 1) * NotchLayout.menuSpacing <= NotchLayout.menuSide)
+        let count = IslandTab.allCases.count
+        #expect(NotchLayout.menuWidth(cutout: 185, tabs: count) <= 520)
+        #expect(NotchLayout.menuWidth(cutout: 185, tabs: 8) <= 460)
         for tab in IslandTab.allCases {
             state.selectedTab = tab
             let own = NotchLayout.openSize(state.openContent, restingHeight: 32, screenWidth: 1512).width
-            #expect(state.islandSize.width == max(own, NotchLayout.menuWidth(cutout: 185)), "\(tab)")
+            #expect(state.islandSize.width == max(own, NotchLayout.menuWidth(cutout: 185, tabs: count)), "\(tab)")
         }
+        state.selectedTab = .agents
+        let without = state.islandSize
+        state.gauges = [IslandGauge(id: "five-hour", label: "5h", fraction: 0.2, caption: "20%")]
+        #expect(state.showsAgentRow(width: without.width))
+        #expect(state.islandSize.height == without.height + NotchLayout.agentRowHeight + 6)
+        #expect(!state.showsAgentRow(width: 1000), "a wide Home keeps them in the menu")
+        state.selectedTab = .music
+        #expect(!state.showsAgentRow(width: 500))
+    }
+
+    @Test("An empty chat is short, and grows with the first message")
+    func chatRoom() {
+        let state = NotchController().state
+        state.mode = .expanded
+        state.selectedTab = .chat
+        state.chatRoom = { (.empty, false) }
+        let empty = state.islandSize.height
+        state.chatRoom = { (.empty, true) }
+        #expect(state.islandSize.height > empty)
+        state.chatRoom = { (.talking, false) }
+        #expect(state.islandSize.height > empty + 100)
     }
 
     @Test("Smaller text does not cut the Music tab: its art and buttons keep their size")
