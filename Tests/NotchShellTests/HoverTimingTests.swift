@@ -11,14 +11,23 @@ struct HoverTimingTests {
         NotchController.hoverCloseDelay = .milliseconds(80)
     }
 
+    /// Looks for `mode` up to 250 times, 20 ms apart. It counts looks, not seconds: the mascot's
+    /// tests can fill every worker thread for longer than any sensible time limit, and then the
+    /// island's own timers are as late as this one.
+    private func reaches(_ mode: NotchState.Mode, _ controller: NotchController) async -> Bool {
+        for _ in 0..<250 where controller.state.mode != mode {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return controller.state.mode == mode
+    }
+
     @Test("Opens after the dwell, not before; a quick pass does not open it")
     func dwell() async {
         fast()
         let controller = NotchController()
         controller.setHovering(true)
         #expect(controller.state.mode == .resting)
-        try? await Task.sleep(for: .milliseconds(120))
-        #expect(controller.state.mode == .expanded)
+        #expect(await reaches(.expanded, controller))
 
         let passing = NotchController()
         passing.setHovering(true)
@@ -32,15 +41,14 @@ struct HoverTimingTests {
         fast()
         let controller = NotchController()
         controller.setHovering(true)
-        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await reaches(.expanded, controller))
         controller.setHovering(false)
         #expect(controller.state.mode == .expanded)
         controller.setHovering(true)
         try? await Task.sleep(for: .milliseconds(160))
         #expect(controller.state.mode == .expanded, "came back within the grace period")
         controller.setHovering(false)
-        try? await Task.sleep(for: .milliseconds(200))
-        #expect(controller.state.mode == .resting)
+        #expect(await reaches(.resting, controller))
     }
 
     @Test("Over a fullscreen app, hover does not open it")
