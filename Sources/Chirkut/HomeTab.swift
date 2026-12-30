@@ -1,4 +1,5 @@
 import AppKit
+import MediaKit
 import NotchShell
 import Observation
 import SwiftUI
@@ -11,6 +12,7 @@ struct HomeTab: View {
     let timer: FocusTimer
     let todos: TodoStore
     let weather: WeatherStore
+    let headphones: Headphones
     let appearance: AppearanceSettings
     let editor: HomeEditor
     let onMedia: (IslandMedia.Action) -> Void
@@ -95,6 +97,8 @@ struct HomeTab: View {
             HomeWeather(store: weather, onTyping: onTyping).frame(width: widget.width)
         case .agent:
             HomeAgent(items: notch.state.items).frame(width: widget.width)
+        case .headphones:
+            HomeHeadphones(store: headphones).frame(width: widget.width)
         case .todos:
             HomeTodos(store: todos, onTyping: onTyping).frame(minWidth: 190, maxWidth: .infinity)
         }

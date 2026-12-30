@@ -82,10 +82,11 @@ what comes next.
   notch. Optional: lyrics in English letters for Hindi, Punjabi and other scripts.
 - Optional: level bars that move with the real sound (off by default; asks for System Audio
   Recording, listens only to the app playing the song, saves and sends nothing).
-- A banner when headphones or a speaker connect, with the battery.
+- A banner when headphones or a speaker connect, with the battery: left, right and case for earbuds.
 
 **Home**
-- Widgets you pick, up to four: Now Playing, CPU, temperature and RAM, a Focus timer (five more minutes
+- Widgets you pick, up to four: Now Playing, CPU, temperature and RAM, headphones (every paired pair with its
+  batteries, connected with one click), a Focus timer (five more minutes
   with one click, and it can keep the Mac awake), weather for your city, the coding agent that needs you, and to-dos.
 
 **More tabs**

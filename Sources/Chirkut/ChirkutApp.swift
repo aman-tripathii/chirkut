@@ -130,6 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         .appendingPathComponent("app.chirkut.Chirkut/lyrics"))
     private let audioDevices = AudioDeviceMonitor()
     private let soundOutputs = SoundOutputs()
+    private let headphones = Headphones()
     private(set) lazy var downloads = DownloadsWatcher(notch: notch)
     let prompterStore = PrompterStore()
     private let prompter = PrompterSession()
@@ -355,7 +356,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onTyping: { [notch] typing in if !typing { notch.releaseKeyboard() } }
         )))
         notch.setTabContent(.home, AnyView(HomeTab(
-            notch: notch, stats: systemStats, timer: focusTimer, todos: todos, weather: weather,
+            notch: notch, stats: systemStats, timer: focusTimer, todos: todos, weather: weather, headphones: headphones,
             appearance: appearance, editor: homeEditor,
             onMedia: { [weak self] action in self?.handleMedia(action) },
             onTyping: { [notch] typing in if !typing { notch.releaseKeyboard() } }
@@ -430,12 +431,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         applyCalm()
         audioDevices.onConnected = { [weak self] name in
-            guard let self, self.appearance.value.deviceBanners else { return }
+            guard let self else { return }
+            Task { await self.headphones.refresh() }
+            guard self.appearance.value.deviceBanners else { return }
             self.showConnected(name, for: 6, peek: .seconds(4))
         }
         audioDevices.start()
         soundOutputs.onChange = { [weak self] in self?.publishSound() }
         soundOutputs.start()
+        headphones.onChosen = { [weak self] name in self?.playSound(on: name) }
         notch.onSound = { [weak self] order in
             switch order {
             case .volume(let level): self?.soundOutputs.volume = level
@@ -1477,17 +1481,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// (2026-12-11): the banner shows straight away and the ring fills in when the level comes.
     func showConnected(_ name: String, for seconds: TimeInterval, peek: Duration) {
         let until = Date().addingTimeInterval(seconds)
-        let symbol = BluetoothBattery.symbol(for: name)
+        func banner(_ device: BluetoothDevice?) -> IslandBanner {
+            .connected(name: name, symbol: device?.symbol ?? BluetoothReport.symbol(for: name), battery: device?.lowest, parts: device?.parts ?? [], until: until)
+        }
         Task { @MainActor [notch] in
-            var battery = await BluetoothBattery.level(named: name)
-            notch.showBanner(.connected(name: name, symbol: symbol, battery: battery, until: until), peek: peek)
+            func read() async -> BluetoothDevice? { await BluetoothReport.devices().first { $0.connected && $0.name == name } }
+            var device = await read()
+            notch.showBanner(banner(device), peek: peek)
             var tries = 0
-            while battery == nil, tries < 4, until.timeIntervalSinceNow > 1.5 {
+            while device?.lowest == nil, tries < 4, until.timeIntervalSinceNow > 1.5 {
                 tries += 1
                 try? await Task.sleep(for: .seconds(1.2))
-                battery = await BluetoothBattery.level(named: name)
+                device = await read()
             }
-            if let battery { notch.updateBanner(.connected(name: name, symbol: symbol, battery: battery, until: until)) }
+            if device?.lowest != nil { notch.updateBanner(banner(device)) }
+        }
+    }
+
+    /// Sends the sound to headphones just picked on Home. They join the sound devices a moment after they connect.
+    private func playSound(on name: String) {
+        Task { [soundOutputs] in
+            for _ in 0..<16 {
+                if let output = soundOutputs.outputs.first(where: { $0.name == name }) { soundOutputs.select(output.id); return }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
         }
     }
 

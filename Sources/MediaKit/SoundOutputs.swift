@@ -72,7 +72,7 @@ public final class SoundOutputs {
     nonisolated static func symbol(name: String, transport: UInt32) -> String {
         let lower = name.lowercased()
         switch transport {
-        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: return BluetoothBattery.symbol(for: name)
+        case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE: return BluetoothReport.symbol(for: name)
         case kAudioDeviceTransportTypeAirPlay: return "airplay.audio"
         case kAudioDeviceTransportTypeHDMI, kAudioDeviceTransportTypeDisplayPort: return "display"
         case kAudioDeviceTransportTypeBuiltIn: return lower.contains("headphone") ? "headphones" : "laptopcomputer"

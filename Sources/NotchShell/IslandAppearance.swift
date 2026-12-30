@@ -88,7 +88,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
 
     /// The Home tab's widgets, in the order they show (the widget editing image).
     public enum HomeWidget: String, Codable, CaseIterable, Identifiable, Sendable {
-        case music, system, timer, weather, agent, todos
+        case music, system, timer, weather, agent, headphones, todos
         public var id: String { rawValue }
         /// Home shows at most this many side by side (wider would not fit a laptop screen).
         public static let maxShown = 4
@@ -102,6 +102,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
             case .timer: "Focus Timer"
             case .weather: "Weather"
             case .agent: "Coding Agent"
+            case .headphones: "Headphones"
             case .todos: "To-dos"
             }
         }
@@ -112,6 +113,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
             case .timer: "timer"
             case .weather: "cloud.sun.fill"
             case .agent: "sparkles"
+            case .headphones: "headphones"
             case .todos: "checklist"
             }
         }
@@ -123,6 +125,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
             case .timer: 292
             case .weather: 214
             case .agent: 220
+            case .headphones: 230
             case .todos: 200
             }
         }

@@ -220,7 +220,17 @@ struct NotchView: View {
                     badge: banner.tint == .failed ? .failed : banner.finishedItemID != nil ? .done : nil,
                     title: banner.title, subtitle: banner.subtitle, monospacedSubtitle: false,
                     eyebrow: banner.eyebrow, plainIcon: banner.ring != nil || banner.eyebrow != nil) {
-                if let ring = banner.ring {
+                if !banner.rings.isEmpty {
+                    HStack(spacing: 12) {
+                        ForEach(banner.rings, id: \.label) { ring in
+                            VStack(spacing: 2) {
+                                LevelRing(value: ring.value)
+                                Text(ring.label).font(.island(10, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                } else if let ring = banner.ring {
                     LevelRing(value: ring)
                 } else if banner.finishedItemID != nil, banner.tint != .failed {
                     Image(systemName: "checkmark")
