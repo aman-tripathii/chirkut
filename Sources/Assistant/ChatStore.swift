@@ -14,6 +14,10 @@ public final class ChatStore {
     public var isListening = false
     /// Text selected in another app, sent with the next question, typed or spoken (⌃⌥/).
     public var selection: Selection?
+    /// Files from the shelf, sent with the next question.
+    public var files: [ShelfFile] = []
+    /// What is on the shelf now: a question that names the shelf takes it along, also when spoken.
+    @ObservationIgnored public var shelf: () -> [ShelfFile] = { [] }
 
     public private(set) var provider: any ChatProvider
     private var replyTask: Task<Void, Never>?
@@ -80,18 +84,21 @@ public final class ChatStore {
     public func notice(_ text: String?) { errorText = text }
 
     public var canSend: Bool {
-        !isResponding && (selection != nil || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) && status.isReady
+        !isResponding && (selection != nil || !files.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) && status.isReady
     }
 
     /// Sends the draft and streams the reply into a new assistant message.
     public func send(byVoice: Bool = false) {
         let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend else { return }
-        let question = ChatMessage(role: .user, text: typed.isEmpty ? Selection.defaultQuestion : typed, selection: selection)
+        if files.isEmpty, ToolPicker.matches(word: "shelf", in: typed.lowercased()) || typed.contains("शेल्फ") { files = shelf() }
+        let question = ChatMessage(role: .user, text: !typed.isEmpty ? typed : selection == nil ? Shelf.defaultQuestion : Selection.defaultQuestion, selection: selection,
+                                   files: files.isEmpty ? nil : files)
         let prompt = question.prompt
         onInterrupt?()
         draft = ""
         selection = nil
+        files = []
         errorText = nil
         messages.append(question)
         onAsked?(question.text)
@@ -138,6 +145,7 @@ public final class ChatStore {
         stop()
         messages = []
         selection = nil
+        files = []
         chatID = UUID()
         replyID = nil
         errorText = nil

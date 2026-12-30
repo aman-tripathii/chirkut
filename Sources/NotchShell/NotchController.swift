@@ -56,6 +56,8 @@ public final class NotchState {
     public internal(set) var sound: IslandSound?
     /// The Music tab shows the sound outputs instead of the volume.
     public internal(set) var choosingOutput = false
+    /// Files are being dragged over the island.
+    public internal(set) var isDropping = false
     /// Where the volume is being dragged to; nil when not dragging.
     public internal(set) var volumeDrag: Double?
     /// Lyrics for what is playing: loading, found or not found.
@@ -476,6 +478,12 @@ public final class NotchController {
         }
         return nil
     }
+
+    /// Files dropped on the island; false when there was nothing to take. With none set, drags are not wanted.
+    public var onFiles: ((NSPasteboard) -> Bool)?
+    var tabBeforeDrop: IslandTab?
+    var dropTask: Task<Void, Never>?
+    func dropChanged() { refreshMode() }
 
     private var openedForTyping = false
     private var typingTask: Task<Void, Never>?
@@ -957,7 +965,7 @@ public final class NotchController {
     /// the pointer arriving turns it into the full panel.
     private func refreshMode() {
         let peeking = peekUntil.map { $0 > Date() } ?? false
-        let held = isHovering || holdOpen || state.pinnedOpen || state.isKey || state.scrub != nil || state.volumeDrag != nil
+        let held = isHovering || holdOpen || state.pinnedOpen || state.isKey || state.isDropping || state.scrub != nil || state.volumeDrag != nil
             || state.replyingItemID != nil || state.diffItemID != nil
         let open = held || peeking
         if !open { peekShowsPanel = false }
@@ -1013,6 +1021,7 @@ public final class NotchController {
 
         if panel == nil {
             let panel = NotchPanel(contentRect: currentFrame() ?? .zero)
+            panel.onDrag = { [weak self] drag in self?.drag(drag) ?? false }
             panel.onEscape = { [weak self] in self?.escape() }
             let root = NotchView(
                 state: state,

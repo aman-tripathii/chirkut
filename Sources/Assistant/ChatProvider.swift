@@ -12,16 +12,22 @@ public struct ChatMessage: Codable, Identifiable, Equatable, Sendable {
     public var text: String
     /// The selected text a question was about (⌃⌥/). Missing in chats saved before it existed.
     public var selection: Selection?
+    /// The files from the shelf a question was about. Missing in chats saved before it existed.
+    public var files: [ShelfFile]?
 
-    public init(id: UUID = UUID(), role: Role, text: String, selection: Selection? = nil) {
+    public init(id: UUID = UUID(), role: Role, text: String, selection: Selection? = nil, files: [ShelfFile]? = nil) {
         self.id = id
         self.role = role
         self.text = text
         self.selection = selection
+        self.files = files
     }
 
-    /// What the model saw for this message: the question with its selection.
-    public var prompt: String { selection?.prompt(text) ?? text }
+    /// What the model saw for this message: the question with its selection and its files.
+    public var prompt: String {
+        let question = selection?.prompt(text) ?? text
+        return files.map { ShelfFile.prompt(question, files: $0) } ?? question
+    }
 }
 
 /// Whether a provider can answer right now, and if not, why (in words the user can act on).

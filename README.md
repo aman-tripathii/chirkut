@@ -137,6 +137,13 @@ what comes next.
 - Quick phrases: your own commands. "Hey Chirkut, focus" can turn on Quiet for an hour and pause
   the music; "Hey Chirkut, standup" can open your notes or run a shortcut.
 
+**File shelf**
+- Drag files onto the notch and it opens to take them. They stay where they are. A screenshot's thumbnail or a picture
+  from a web page gets a copy, so it does not vanish.
+- Say what to do with them: summarise, rename, move, zip, convert pictures. Chirkut can reach only the files on the
+  shelf, never overwrites one, can undo each change, and asks before anything goes to the Trash.
+- Zip, To JPEG and AirDrop buttons that need no model. Drag a file out again to use it elsewhere.
+
 **Clipboard history** (off by default: the notch's Clipboard tab)
 - Text, links, files and pictures you copied, to search, pin, copy again or paste (⌃⌥H). A picture is found by
   the words in it. Or ask: "what was that link I copied this morning?"

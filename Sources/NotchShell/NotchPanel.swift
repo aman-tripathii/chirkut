@@ -22,7 +22,11 @@ final class NotchPanel: NSPanel {
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = true
+        registerForDraggedTypes(Self.dropTypes)
     }
+
+    /// Files dragged over the island (FileDrop.swift). For `.entered`, whether they are wanted.
+    var onDrag: ((PanelDrag) -> Bool)?
 
     /// Key only when a text field inside is clicked (`becomesKeyOnlyIfNeeded`), and never
     /// activating Chirkut (`.nonactivatingPanel`): typing in the island without pulling the user

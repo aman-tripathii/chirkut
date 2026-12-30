@@ -124,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let focusBanner = "focus-", focusMoreAction = "focus-more"
     private let todos = TodoStore()
     let clips = ClipStore()
+    private let shelf = ShelfDesk(shelf: Shelf(in: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Chirkut")))
     let weather = WeatherStore()
     private let homeEditor = HomeEditor()
     private let lyricsClient = LyricsClient(cacheFolder: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
@@ -355,6 +356,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onPaste: { [weak self] clip in self?.paste(clip) },
             onTyping: { [notch] typing in if !typing { notch.releaseKeyboard() } }
         )))
+        notch.setTabContent(.shelf, AnyView(ShelfTab(
+            notch: notch, desk: shelf, log: undoLog,
+            cloud: { [chatStore] in chatStore.provider.isOnDevice ? nil : chatStore.provider.displayName },
+            onAsk: { [weak self] question in self?.askAboutShelf(question) },
+            onTyping: { [notch] typing in if !typing { notch.releaseKeyboard() } }
+        )))
+        chatStore.shelf = { [shelf] in shelf.shelf.refresh(); return shelf.shelf.urls.map(ShelfFile.init) }
+        notch.onFiles = { [shelf] board in
+            shelf.say(nil)
+            return ShelfDrop.take(board, onto: shelf.shelf) { shelf.say("One of them did not arrive") }
+        }
         notch.setTabContent(.home, AnyView(HomeTab(
             notch: notch, stats: systemStats, timer: focusTimer, todos: todos, weather: weather, headphones: headphones,
             appearance: appearance, editor: homeEditor,
@@ -516,7 +528,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         UserDefaults.standard.register(defaults: [WebTools.searchKey: true, WebTools.wikipediaKey: true])
-        providers.tools = webTools() + ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog) + JobTools.all() + [JobMemoryTool(memory: jobMemory), PastJobsTool(index: .standard)]
+        providers.tools = webTools() + ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog) + ShelfTools.all(shelf: shelf.shelf, log: undoLog) + JobTools.all() + [JobMemoryTool(memory: jobMemory), PastJobsTool(index: .standard)]
             + UITools.all(log: undoLog, vision: true) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
             + [OwnStatusTool(status: { [weak self] in self?.ownStatus() ?? "" }), OwnSettingTool(set: { [weak self] name, value in try self?.setOwn(name, to: value) ?? "" }),
                MusicTool(control: { [weak self] order, player, song in self?.controlMusic(order, player: player, song: song) ?? "" }), ClipHistoryTool(history: { [clips] in clips.isOn ? clips.history : nil }, appName: ClipStore.appName), BatteryTool(), FeedbackTool(notes: feedback)] + MemoryTools.all(memory)
@@ -1242,6 +1254,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self.show(selection)
         }
+    }
+
+    /// Asks about the files on the shelf, in Chat. With no brain to answer, the question waits there with them.
+    private func askAboutShelf(_ question: String) {
+        shelf.shelf.refresh()
+        guard !shelf.shelf.items.isEmpty else { return }
+        chatStore.files = shelf.shelf.urls.map(ShelfFile.init)
+        chatStore.draft = question
+        chatStore.send()
+        notch.open(tab: .chat)
     }
 
     /// Puts the selection above the chat field and opens Chat for the question.
