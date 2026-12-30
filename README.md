@@ -76,6 +76,8 @@ what comes next.
 **Music**
 - What is playing in any app macOS lists as Now Playing (Spotify, Apple Music, Chrome, Brave,
   Safari, VLC and more), with artwork and controls.
+- Volume, a choice of speakers and headphones, and a two-finger swipe to skip. A second player, such as
+  Spotify under a video in the browser, has its own row.
 - Time-synced lyrics from LRCLIB, swept word by word, in the Music tab and under the closed
   notch. Optional: lyrics in English letters for Hindi, Punjabi and other scripts.
 - Optional: level bars that move with the real sound (off by default; asks for System Audio

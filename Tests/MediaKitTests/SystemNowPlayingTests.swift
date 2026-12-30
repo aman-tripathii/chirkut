@@ -93,6 +93,13 @@ struct SystemNowPlayingTests {
         #expect(MediaController.merge(system: spotifySystem, scripted: [spotifyScript]) == spotifyScript)
         #expect(MediaController.merge(system: pausedChrome, scripted: [spotifyScript]) == spotifyScript)
         #expect(MediaController.merge(system: nil, scripted: [pausedSpotify]) == pausedSpotify)
+        // The other one is kept too, for the second row; never the same app twice.
+        let music = NowPlaying(player: .music, title: "M", artist: "", album: "", isPlaying: true, position: nil, duration: nil)
+        #expect(MediaController.pair(system: chrome, scripted: [pausedSpotify]) == (chrome, pausedSpotify))
+        #expect(MediaController.pair(system: pausedChrome, scripted: [spotifyScript]) == (spotifyScript, pausedChrome))
+        #expect(MediaController.pair(system: chrome, scripted: [pausedSpotify, music]) == (chrome, music))
+        #expect(MediaController.pair(system: spotifySystem, scripted: [spotifyScript]).second == nil)
+        #expect(MediaController.pair(system: nil, scripted: []).first == nil)
     }
 
     @Test("A player that does not answer is given up on; artwork data is read from osascript's text")

@@ -128,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let lyricsClient = LyricsClient(cacheFolder: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
         .appendingPathComponent("app.chirkut.Chirkut/lyrics"))
     private let audioDevices = AudioDeviceMonitor()
+    private let soundOutputs = SoundOutputs()
     private(set) lazy var downloads = DownloadsWatcher(notch: notch)
     let prompterStore = PrompterStore()
     private let prompter = PrompterSession()
@@ -140,6 +141,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var playerToStart: MediaPlayer?
     let feedback = FeedbackNotes()
     private(set) var nowPlaying: NowPlaying?
+    /// Another player that also has something on.
+    private var secondPlaying: NowPlaying?
 
     /// Every event updates the session list and clears approval cards the session has moved past.
     /// Permission requests wait for a click on the island's card; anything else (timeout, "use
@@ -426,6 +429,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.showConnected(name, for: 6, peek: .seconds(4))
         }
         audioDevices.start()
+        soundOutputs.onChange = { [weak self] in self?.publishSound() }
+        soundOutputs.start()
+        notch.onSound = { [weak self] order in
+            switch order {
+            case .volume(let level): self?.soundOutputs.volume = level
+            case .output(let id): self?.soundOutputs.select(id)
+            }
+        }
+        notch.onSecondMediaAction = { [weak self] action in
+            guard let self, let track = self.secondPlaying else { return }
+            self.sendMedia(action == .next ? .next : .playPause, for: track)
+        }
         if appearance.value.downloads { downloads.start() }
         UserDefaults.standard.register(defaults: [Self.shortcutsKey: true])
         applyShortcuts()
@@ -1286,8 +1301,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard mediaRead == nil else { mediaAgain = true; return }
         mediaRead = Task { [weak self] in
             guard let self else { return }
-            let track = await self.media.current()
+            let (track, second) = await self.media.both()
             self.mediaRead = nil
+            self.secondPlaying = second
             self.show(track)
             if self.mediaAgain { self.mediaAgain = false; self.refreshMedia() }
         }
@@ -1370,8 +1386,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         beatMeter.update(bundleID: playing?.bundleID, track: playing?.trackKey ?? "")
     }
 
+    private func publishSound() {
+        notch.setSound(IslandSound(outputs: soundOutputs.outputs.map { .init(id: $0.id, name: $0.name, symbol: $0.symbol) },
+                                   current: soundOutputs.current, volume: soundOutputs.volume))
+    }
+
     private func publishMedia() {
         updateBeat()
+        notch.setSecondMedia(secondPlaying.map { track in
+            // No position: it would make every reading look like a change.
+            IslandMedia(title: track.title, subtitle: track.artist.isEmpty ? track.appName : track.artist, isPlaying: track.isPlaying,
+                        appBundleID: track.bundleID, capturedAt: .distantPast)
+        })
         notch.setMedia(nowPlaying.map { track in
             IslandMedia(
                 title: track.title,
@@ -1590,6 +1616,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         browserLink.stop()
         power.stop()
         audioDevices.stop()
+        soundOutputs.stop()
         downloads.stop()
         meetings.stop()
         registryTask?.cancel()

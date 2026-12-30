@@ -16,6 +16,8 @@ enum NotchLayout {
     /// The floating tab bar under the open island.
     static let tabBarGap: CGFloat = 12
     static let tabBarHeight: CGFloat = 34
+    static let soundRowHeight: CGFloat = 26
+    static let secondPlayerHeight: CGFloat = 34
     /// Room under the content inside the island, and above it under the notch band.
     static let contentTop: CGFloat = 8
     static let contentBottom: CGFloat = 18
@@ -37,6 +39,9 @@ enum NotchLayout {
         var tab: IslandTab = .agents
         var agents: Agents = .empty
         var hasMedia = false
+        /// The volume row, and the row of a second player.
+        var hasSound = false
+        var hasSecondMedia = false
         /// The Music tab shows its three lyric lines.
         var hasLyrics = false
         /// Only a one-line note instead ("Waiting for lyrics", "No lyrics for this song").
@@ -97,6 +102,8 @@ enum NotchLayout {
         case .music:
             width = content.hasMedia ? 520 : 440
             body = content.hasMedia ? 158 : 84
+            if content.hasMedia && content.hasSound { body += soundRowHeight + 12 }
+            if content.hasMedia && content.hasSecondMedia { body += secondPlayerHeight + 12 }
             if content.hasMedia && content.hasLyrics { body += content.lyricsNoteOnly ? 30 : 82 }
         case .home:
             // While editing, room for every widget, so ticking one on never squeezes the row.
@@ -167,7 +174,7 @@ enum NotchLayout {
 extension NotchState {
     /// What the open island currently shows, reduced to what its size depends on.
     var openContent: NotchLayout.Content {
-        var content = NotchLayout.Content(tab: selectedTab, hasMedia: media != nil,
+        var content = NotchLayout.Content(tab: selectedTab, hasMedia: media != nil, hasSound: sound != nil, hasSecondMedia: secondMedia != nil,
                                           hasLyrics: appearance.lyrics && lyrics != nil,
                                           lyricsNoteOnly: lyrics?.status != .found && lyrics?.status != .plain,
                                           hasBanner: banner != nil, hasNote: note != nil,

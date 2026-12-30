@@ -51,6 +51,13 @@ public final class NotchState {
     public internal(set) var gauges: [IslandGauge] = []
     /// What is playing, if anything.
     public internal(set) var media: IslandMedia?
+    /// Another player that also has something on, under the main one in the Music tab.
+    public internal(set) var secondMedia: IslandMedia?
+    public internal(set) var sound: IslandSound?
+    /// The Music tab shows the sound outputs instead of the volume.
+    public internal(set) var choosingOutput = false
+    /// Where the volume is being dragged to; nil when not dragging.
+    public internal(set) var volumeDrag: Double?
     /// Lyrics for what is playing: loading, found or not found.
     public internal(set) var lyrics: IslandLyrics?
     /// The row under the pointer, for its hover highlight.
@@ -377,6 +384,9 @@ public final class NotchController {
     public var onReplySend: ((String, String) -> String?)?
     /// Called when the user presses a media button.
     public var onMediaAction: ((IslandMedia.Action) -> Void)?
+    /// The same for the second player.
+    public var onSecondMediaAction: ((IslandMedia.Action) -> Void)?
+    public var onSound: ((IslandSound.Order) -> Void)?
     /// Called with an item's id when the user mutes or unmutes its project.
     public var onToggleMute: ((String) -> Void)?
     /// Called with the position, in seconds, the user moved the song to.
@@ -416,7 +426,7 @@ public final class NotchController {
     }
 
     public func selectTab(_ tab: IslandTab) {
-        if tab != .music { state.scrub = nil }
+        if tab != .music { state.scrub = nil; state.volumeDrag = nil; state.choosingOutput = false }
         // Leaving a typing tab with nothing else typing: the keyboard goes back.
         if !Self.tabTypes(tab) && state.replyingItemID == nil && !state.launcherOpen && state.otherOpen.isEmpty {
             releaseKeyboard()
@@ -581,9 +591,15 @@ public final class NotchController {
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             MainActor.assumeIsolated { self?.clickedOutside() }
         }
+        swipeMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            MainActor.assumeIsolated { self?.swiped(event) }
+            return event
+        }
     }
 
     private var outsideClickMonitor: Any?
+    private var swipeMonitor: Any?
+    private var swipe = SwipeSkip()
 
     /// Closes the open island after a click elsewhere, unless something holds it open (the
     /// prompter running or locked, the widget editor).
@@ -609,6 +625,8 @@ public final class NotchController {
         screenObserver = nil
         if let outsideClickMonitor { NSEvent.removeMonitor(outsideClickMonitor) }
         outsideClickMonitor = nil
+        if let swipeMonitor { NSEvent.removeMonitor(swipeMonitor) }
+        swipeMonitor = nil
         panel?.orderOut(nil)
         panel = nil
     }
@@ -634,6 +652,39 @@ public final class NotchController {
         state.media = media
         if state.lyrics?.title != media?.title { state.lyrics = nil }
         applyFrame()
+    }
+
+    public func setSecondMedia(_ media: IslandMedia?) {
+        guard media != state.secondMedia else { return }
+        state.secondMedia = media
+        applyFrame()
+    }
+
+    public func setSound(_ sound: IslandSound) {
+        guard sound != state.sound else { return }
+        state.sound = sound
+        applyFrame()
+    }
+
+    /// The volume follows the drag; nil when it is let go. Holds the island open like a song drag.
+    func dragVolume(_ fraction: Double?) {
+        let value = fraction.map { min(max($0, 0), 1) }
+        guard value != state.volumeDrag else { return }
+        let edge = (value == nil) != (state.volumeDrag == nil)
+        state.volumeDrag = value
+        if let value { onSound?(.volume(value)) }
+        if edge { refreshMode() }
+    }
+
+    func pickOutput(_ id: UInt32?) {
+        if let id { onSound?(.output(id)) }
+        state.choosingOutput = id == nil && !state.choosingOutput
+    }
+
+    private func swiped(_ event: NSEvent) {
+        // The row of outputs scrolls sideways itself.
+        guard state.mode == .expanded, state.selectedTab == .music, state.media != nil, !state.choosingOutput, event.window === panel else { return }
+        if let action = swipe.take(event) { onMediaAction?(action) }
     }
 
     /// Calmer on battery started or ended (BatteryCalm).
@@ -906,7 +957,7 @@ public final class NotchController {
     /// the pointer arriving turns it into the full panel.
     private func refreshMode() {
         let peeking = peekUntil.map { $0 > Date() } ?? false
-        let held = isHovering || holdOpen || state.pinnedOpen || state.isKey || state.scrub != nil
+        let held = isHovering || holdOpen || state.pinnedOpen || state.isKey || state.scrub != nil || state.volumeDrag != nil
             || state.replyingItemID != nil || state.diffItemID != nil
         let open = held || peeking
         if !open { peekShowsPanel = false }
@@ -989,6 +1040,9 @@ public final class NotchController {
                     else if self.state.hoveredItemID == itemID { self.state.hoveredItemID = nil }
                 },
                 onMediaAction: { [weak self] action in self?.onMediaAction?(action) },
+                onSecondMediaAction: { [weak self] action in self?.onSecondMediaAction?(action) },
+                onVolume: { [weak self] fraction in self?.dragVolume(fraction) },
+                onOutput: { [weak self] id in self?.pickOutput(id) },
                 onScrub: { [weak self] fraction in self?.setScrub(fraction) },
                 onScrubEnd: { [weak self] in self?.finishScrub() },
                 onToggleSetting: { [weak self] setting in self?.onToggleSetting?(setting) },

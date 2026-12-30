@@ -15,13 +15,21 @@ public final class MediaController {
     public init(system: SystemMediaStream? = nil) { self.system = system }
 
     /// The track to show, or nil when nothing is playing or loaded anywhere.
-    public func current() async -> NowPlaying? {
+    public func current() async -> NowPlaying? { await both().first }
+
+    /// The track to show, and another player's, if two have something on: a video in the browser over Spotify.
+    public func both() async -> (first: NowPlaying?, second: NowPlaying?) {
         var scripted: [NowPlaying] = []
         for player in runningPlayers() {
             if let output = await Self.run(player.stateScript), let track = NowPlaying.parse(output, player: player) { scripted.append(track) }
         }
-        guard let system, system.isAvailable else { return NowPlaying.choose(scripted) }
-        return Self.merge(system: system.current(), scripted: scripted)
+        guard let system, system.isAvailable else { return Self.pair(system: nil, scripted: scripted) }
+        return Self.pair(system: system.current(), scripted: scripted)
+    }
+
+    nonisolated static func pair(system: NowPlaying?, scripted: [NowPlaying]) -> (first: NowPlaying?, second: NowPlaying?) {
+        guard let first = merge(system: system, scripted: scripted) else { return (nil, nil) }
+        return (first, NowPlaying.choose((scripted + [system].compactMap { $0 }).filter { $0.bundleID != first.bundleID }))
     }
 
     /// Which track to show: the system's Now Playing app, read through AppleScript instead when it

@@ -25,6 +25,11 @@ struct NotchView: View {
     let onOtherSubmit: (String) -> Void
     let onItemHover: (String, Bool) -> Void
     let onMediaAction: (IslandMedia.Action) -> Void
+    let onSecondMediaAction: (IslandMedia.Action) -> Void
+    /// The volume while it is dragged, nil when let go.
+    let onVolume: (Double?) -> Void
+    /// A sound output, or nil to show or hide the list.
+    let onOutput: (UInt32?) -> Void
     let onScrub: (Double?) -> Void
     let onScrubEnd: () -> Void
     let onToggleSetting: (WritableKeyPath<IslandAppearance, Bool>) -> Void
@@ -376,7 +381,9 @@ struct NotchView: View {
             }
         case .music:
             MusicTab(media: state.media, lyrics: IslandStyle.current.lyrics ? state.lyrics : nil, onAction: onMediaAction,
-                     beat: state.beatActive, scrub: state.scrub, onScrub: onScrub, onScrubEnd: onScrubEnd, onToggle: onToggleSetting)
+                     beat: state.beatActive, scrub: state.scrub, onScrub: onScrub, onScrubEnd: onScrubEnd, onToggle: onToggleSetting,
+                     second: state.secondMedia, sound: state.sound, choosingOutput: state.choosingOutput, volumeDrag: state.volumeDrag,
+                     onSecond: onSecondMediaAction, onVolume: onVolume, onOutput: onOutput)
         case .home, .chat, .calendar, .clipboard, .prompter, .settings:
             if let view = tabContent(state.selectedTab) {
                 view.environment(\.colorScheme, .dark)
@@ -1355,6 +1362,13 @@ private struct MusicTab: View {
     let onScrub: (Double?) -> Void
     let onScrubEnd: () -> Void
     let onToggle: (WritableKeyPath<IslandAppearance, Bool>) -> Void
+    let second: IslandMedia?
+    let sound: IslandSound?
+    let choosingOutput: Bool
+    let volumeDrag: Double?
+    let onSecond: (IslandMedia.Action) -> Void
+    let onVolume: (Double?) -> Void
+    let onOutput: (UInt32?) -> Void
 
     var body: some View {
         if let media {
@@ -1395,21 +1409,20 @@ private struct MusicTab: View {
                     Spacer(minLength: 0)
                     control("forward.fill", .next, "Next", size: 19)
                     Spacer(minLength: 0)
-                    Button {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.Sound-Settings.extension?output") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    } label: {
-                        Image(systemName: "laptopcomputer").font(.island(15, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.75))
+                    Button { onOutput(nil) } label: {
+                        Image(systemName: sound?.output?.symbol ?? "hifispeaker.fill").font(.island(15, weight: .semibold))
+                            .foregroundStyle(choosingOutput ? IslandStyle.current.accent.color : .white.opacity(0.75))
                             .frame(width: 36, height: 36).contentShape(Rectangle())
                     }
                     .buttonStyle(PressScaleStyle())
-                    .help("Sound output")
+                    .help(sound?.output.map { "Playing on \($0.name). Click to choose another output" } ?? "Sound output")
                     .accessibilityLabel("Sound output")
+                    .accessibilityValue(sound?.output?.name ?? "")
                     .accessibilityIdentifier("music-output")
                 }
                 .frame(height: 46)
+                if let sound { soundRow(sound).frame(height: NotchLayout.soundRowHeight) }
+                if let second { secondRow(second).frame(height: NotchLayout.secondPlayerHeight) }
                 if let lyrics {
                     HStack(spacing: 6) {
                         toggle(\.lyricsUnderNotch, "Lyrics on the closed notch", id: "music-lyric-line") {
@@ -1472,6 +1485,84 @@ private struct MusicTab: View {
         } else {
             Color.clear.frame(height: 16)
         }
+    }
+
+    /// The volume, or the outputs to choose from.
+    @ViewBuilder
+    private func soundRow(_ sound: IslandSound) -> some View {
+        if choosingOutput {
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(sound.outputs) { output in
+                        let on = output.id == sound.current
+                        Button { onOutput(output.id) } label: {
+                            Label(output.name, systemImage: output.symbol).font(.island(12, weight: .medium)).lineLimit(1)
+                                .foregroundStyle(on ? IslandStyle.current.accent.color : .white.opacity(0.85))
+                                .padding(.horizontal, 11).frame(height: 26)
+                                .background(Capsule().fill(.white.opacity(on ? 0.16 : 0.08))).contentShape(Capsule())
+                        }
+                        .buttonStyle(PressScaleStyle())
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                        .accessibilityIdentifier("music-output-choice")
+                    }
+                }
+                .frame(minWidth: 0)
+            }
+            .scrollIndicators(.never)
+        } else if let volume = volumeDrag ?? sound.volume {
+            HStack(spacing: 10) {
+                Image(systemName: volume == 0 ? "speaker.slash.fill" : "speaker.fill").frame(width: 16)
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(.white.opacity(0.16))
+                        Capsule().fill(.white.opacity(volumeDrag == nil ? 0.7 : 1)).frame(width: proxy.size.width * volume)
+                    }
+                    .frame(height: volumeDrag == nil ? 5 : 8).frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { onVolume($0.location.x / max(proxy.size.width, 1)) }
+                        .onEnded { _ in onVolume(nil) })
+                }
+                Image(systemName: "speaker.wave.3.fill").frame(width: 20)
+            }
+            .font(.island(11, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
+            .onDisappear { onVolume(nil) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Volume")
+            .accessibilityValue("\(Int((volume * 100).rounded())) percent")
+            .accessibilityAdjustableAction { direction in
+                onVolume(volume + (direction == .increment ? 0.0625 : -0.0625))
+                onVolume(nil)
+            }
+            .accessibilityIdentifier("music-volume")
+        } else {
+            Text("\(sound.output?.name ?? "This output") has its own volume control.").font(.island(11)).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
+        }
+    }
+
+    /// The other player: its song, play or pause, and next.
+    private func secondRow(_ media: IslandMedia) -> some View {
+        HStack(spacing: 10) {
+            MediaArtwork(media: media, size: 20, radius: 5)
+            Text(media.title).font(.island(12, weight: .semibold)).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+            Text(media.subtitle).font(.island(12)).foregroundStyle(.white.opacity(0.45)).lineLimit(1).layoutPriority(-1)
+            Spacer(minLength: 6)
+            ForEach([IslandMedia.Action.playPause, .next], id: \.self) { action in
+                let label = action == .next ? "Next" : media.isPlaying ? "Pause" : "Play"
+                Button { onSecond(action) } label: {
+                    Image(systemName: action == .next ? "forward.fill" : media.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.island(12, weight: .semibold)).foregroundStyle(.white)
+                        .contentTransition(.symbolEffect(.replace)).frame(width: 28, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(PressScaleStyle())
+                .help(label)
+                .accessibilityLabel("\(label), \(media.title)")
+                .accessibilityIdentifier("music-second-\(action.rawValue)")
+            }
+        }
+        .padding(.leading, 10).padding(.trailing, 6)
+        .frame(maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(.white.opacity(0.07)))
     }
 
     /// A lyrics setting beside the lyrics: lit while on, the same value as in Settings.
