@@ -25,7 +25,7 @@ enum NotchLayout {
 
     /// The narrowest open island that holds the menu, shoulders included.
     static func menuWidth(cutout: CGFloat) -> CGFloat { cutout + 2 * (menuSide + menuGap + menuEdge + openShoulder) }
-    static let soundRowHeight: CGFloat = 26
+    static let outputRowHeight: CGFloat = 26
     static let secondPlayerHeight: CGFloat = 34
     /// Room under the content inside the island, and above it under the notch band.
     static let contentTop: CGFloat = 8
@@ -48,8 +48,8 @@ enum NotchLayout {
         var tab: IslandTab = .agents
         var agents: Agents = .empty
         var hasMedia = false
-        /// The volume row, and the row of a second player.
-        var hasSound = false
+        /// The row of sound outputs to choose from, and the row of a second player.
+        var choosesOutput = false
         var hasSecondMedia = false
         /// The Music tab shows its three lyric lines.
         var hasLyrics = false
@@ -111,7 +111,7 @@ enum NotchLayout {
         case .music:
             width = content.hasMedia ? 520 : 440
             body = content.hasMedia ? 162 : 84
-            if content.hasMedia && content.hasSound { body += soundRowHeight + 12 }
+            if content.hasMedia && content.choosesOutput { body += outputRowHeight + 12 }
             if content.hasMedia && content.hasSecondMedia { body += secondPlayerHeight + 12 }
             if content.hasMedia && content.hasLyrics { body += content.lyricsNoteOnly ? 30 : 82 }
         case .home:
@@ -187,7 +187,7 @@ enum NotchLayout {
 extension NotchState {
     /// What the open island currently shows, reduced to what its size depends on.
     var openContent: NotchLayout.Content {
-        var content = NotchLayout.Content(tab: selectedTab, hasMedia: media != nil, hasSound: sound != nil, hasSecondMedia: secondMedia != nil,
+        var content = NotchLayout.Content(tab: selectedTab, hasMedia: media != nil, choosesOutput: choosingOutput && sound != nil, hasSecondMedia: secondMedia != nil,
                                           hasLyrics: appearance.lyrics && lyrics != nil,
                                           lyricsNoteOnly: lyrics?.status != .found && lyrics?.status != .plain,
                                           hasBanner: banner != nil, hasNote: note != nil,

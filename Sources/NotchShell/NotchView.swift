@@ -1338,41 +1338,47 @@ private struct MusicTab: View {
                         .padding(.trailing, 4)
                 }
                 progress(media)
+                // Play stays in the middle, whatever stands beside it.
                 HStack(spacing: 0) {
-                    control("list.bullet", .open, "Open the player", size: 15, dim: true)
-                    Spacer(minLength: 0)
-                    control("shuffle", .shuffle, media.shuffle == true ? "Shuffle on" : "Shuffle off", size: 15,
-                            dim: media.shuffle != true)
-                    Spacer(minLength: 0)
-                    control("backward.fill", .previous, "Previous", size: 19)
-                    Spacer(minLength: 0)
-                    Button { onAction(.playPause) } label: {
-                        Image(systemName: media.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.island(20, weight: .bold)).foregroundStyle(.white)
-                            .contentTransition(.symbolEffect(.replace))
-                            .frame(width: 46, height: 46)
-                            .background(Circle().fill(.white.opacity(0.12)))
-                            .contentShape(Circle())
+                    HStack(spacing: 14) {
+                        control("list.bullet", .open, "Open the player", size: 15, dim: true)
+                        control("shuffle", .shuffle, media.shuffle == true ? "Shuffle on" : "Shuffle off", size: 15,
+                                dim: media.shuffle != true)
                     }
-                    .buttonStyle(PressScaleStyle())
-                    .accessibilityLabel(media.isPlaying ? "Pause" : "Play")
-                    .accessibilityIdentifier("music-playPause")
-                    Spacer(minLength: 0)
-                    control("forward.fill", .next, "Next", size: 19)
-                    Spacer(minLength: 0)
-                    Button { onOutput(nil) } label: {
-                        Image(systemName: sound?.output?.symbol ?? "hifispeaker.fill").font(.island(15, weight: .semibold))
-                            .foregroundStyle(choosingOutput ? IslandStyle.current.accent.color : .white.opacity(0.75))
-                            .frame(width: 36, height: 36).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 26) {
+                        control("backward.fill", .previous, "Previous", size: 19)
+                        Button { onAction(.playPause) } label: {
+                            Image(systemName: media.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.island(20, weight: .bold)).foregroundStyle(.white)
+                                .contentTransition(.symbolEffect(.replace))
+                                .frame(width: 46, height: 46)
+                                .background(Circle().fill(.white.opacity(0.12)))
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(PressScaleStyle())
+                        .accessibilityLabel(media.isPlaying ? "Pause" : "Play")
+                        .accessibilityIdentifier("music-playPause")
+                        control("forward.fill", .next, "Next", size: 19)
                     }
-                    .buttonStyle(PressScaleStyle())
-                    .help(sound?.output.map { "Playing on \($0.name). Click to choose another output" } ?? "Sound output")
-                    .accessibilityLabel("Sound output")
-                    .accessibilityValue(sound?.output?.name ?? "")
-                    .accessibilityIdentifier("music-output")
+                    .fixedSize()
+                    HStack(spacing: 8) {
+                        if let volume = volumeDrag ?? sound?.volume { volumePill(volume) }
+                        Button { onOutput(nil) } label: {
+                            Image(systemName: sound?.output?.symbol ?? "hifispeaker.fill").font(.island(15, weight: .semibold))
+                                .foregroundStyle(choosingOutput ? IslandStyle.current.accent.color : .white.opacity(0.75))
+                                .frame(width: 36, height: 36).contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressScaleStyle())
+                        .help(sound?.output.map { "Playing on \($0.name)\(sound?.volume == nil ? ", which has its own volume control" : ""). Click to choose another output" } ?? "Sound output")
+                        .accessibilityLabel("Sound output")
+                        .accessibilityValue(sound?.output?.name ?? "")
+                        .accessibilityIdentifier("music-output")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .frame(height: 46)
-                if let sound { soundRow(sound).frame(height: NotchLayout.soundRowHeight) }
+                if let sound, choosingOutput { outputs(sound).frame(height: NotchLayout.outputRowHeight) }
                 if let second { secondRow(second).frame(height: NotchLayout.secondPlayerHeight) }
                 if let lyrics {
                     HStack(spacing: 6) {
@@ -1438,57 +1444,54 @@ private struct MusicTab: View {
         }
     }
 
-    /// The volume, or the outputs to choose from.
-    @ViewBuilder
-    private func soundRow(_ sound: IslandSound) -> some View {
-        if choosingOutput {
-            ScrollView(.horizontal) {
-                HStack(spacing: 6) {
-                    ForEach(sound.outputs) { output in
-                        let on = output.id == sound.current
-                        Button { onOutput(output.id) } label: {
-                            Label(output.name, systemImage: output.symbol).font(.island(12, weight: .medium)).lineLimit(1)
-                                .foregroundStyle(on ? IslandStyle.current.accent.color : .white.opacity(0.85))
-                                .padding(.horizontal, 11).frame(height: 26)
-                                .background(Capsule().fill(.white.opacity(on ? 0.16 : 0.08))).contentShape(Capsule())
-                        }
-                        .buttonStyle(PressScaleStyle())
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                        .accessibilityIdentifier("music-output-choice")
+    /// The outputs to choose from.
+    private func outputs(_ sound: IslandSound) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(sound.outputs) { output in
+                    let on = output.id == sound.current
+                    Button { onOutput(output.id) } label: {
+                        Label(output.name, systemImage: output.symbol).font(.island(12, weight: .medium)).lineLimit(1)
+                            .foregroundStyle(on ? IslandStyle.current.accent.color : .white.opacity(0.85))
+                            .padding(.horizontal, 11).frame(height: 26)
+                            .background(Capsule().fill(.white.opacity(on ? 0.16 : 0.08))).contentShape(Capsule())
                     }
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .accessibilityIdentifier("music-output-choice")
                 }
-                .frame(minWidth: 0)
             }
-            .scrollIndicators(.never)
-        } else if let volume = volumeDrag ?? sound.volume {
-            HStack(spacing: 10) {
-                Image(systemName: volume == 0 ? "speaker.slash.fill" : "speaker.fill").frame(width: 16)
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.16))
-                        Capsule().fill(.white.opacity(volumeDrag == nil ? 0.7 : 1)).frame(width: proxy.size.width * volume)
-                    }
-                    .frame(height: volumeDrag == nil ? 5 : 8).frame(maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { onVolume($0.location.x / max(proxy.size.width, 1)) }
-                        .onEnded { _ in onVolume(nil) })
-                }
-                Image(systemName: "speaker.wave.3.fill").frame(width: 20)
-            }
-            .font(.island(11, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
-            .onDisappear { onVolume(nil) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Volume")
-            .accessibilityValue("\(Int((volume * 100).rounded())) percent")
-            .accessibilityAdjustableAction { direction in
-                onVolume(volume + (direction == .increment ? 0.0625 : -0.0625))
-                onVolume(nil)
-            }
-            .accessibilityIdentifier("music-volume")
-        } else {
-            Text("\(sound.output?.name ?? "This output") has its own volume control.").font(.island(11)).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
+            .frame(minWidth: 0)
         }
+        .scrollIndicators(.never)
+    }
+
+    /// The volume: a short pill, so it is never taken for a second song bar. Click or drag anywhere in it.
+    private func volumePill(_ volume: Double) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(.white.opacity(0.1))
+                Rectangle().fill(.white.opacity(volumeDrag == nil ? 0.24 : 0.36)).frame(width: proxy.size.width * volume)
+                Image(systemName: volume == 0 ? "speaker.slash.fill" : volume < 0.34 ? "speaker.wave.1.fill" : volume < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.85)).padding(.leading, 9)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { onVolume($0.location.x / max(proxy.size.width, 1)) }
+                .onEnded { _ in onVolume(nil) })
+        }
+        .clipShape(Capsule())
+        .frame(width: 92, height: 26)
+        .onDisappear { onVolume(nil) }
+        .help("Volume \(Int((volume * 100).rounded()))%")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Volume")
+        .accessibilityValue("\(Int((volume * 100).rounded())) percent")
+        .accessibilityAdjustableAction { direction in
+            onVolume(volume + (direction == .increment ? 0.0625 : -0.0625))
+            onVolume(nil)
+        }
+        .accessibilityIdentifier("music-volume")
     }
 
     /// The other player: its song, play or pause, and next.

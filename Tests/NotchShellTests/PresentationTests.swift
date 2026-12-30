@@ -57,7 +57,7 @@ struct PresentationTests {
         small.textOffset = -3
         normal.textOffset = 0
         func height(_ look: IslandAppearance, _ tab: IslandTab) -> CGFloat {
-            NotchLayout.openSize(.init(tab: tab, hasMedia: true, hasSound: true), restingHeight: 32, appearance: look).height
+            NotchLayout.openSize(.init(tab: tab, hasMedia: true), restingHeight: 32, appearance: look).height
         }
         #expect(height(small, .music) == height(normal, .music))
         #expect(height(small, .chat) < height(normal, .chat))
