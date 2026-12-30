@@ -351,6 +351,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notch.setTabContent(.chat, AnyView(ChatView(store: chatStore, providers: providers, inIsland: true,
                                                      onVoice: { [weak self] in self?.toggleVoice() },
                                                      onChooseBrain: { [weak self] in self?.openSettingsWindow(.models) })))
+        // Asking a cloud model whether it is ready reads the Keychain, so not on every frame.
+        var ready = true, asked: (id: String, at: Date)?
+        notch.state.chatRoom = { [chatStore] in
+            let extra = chatStore.selection != nil || !chatStore.files.isEmpty
+            guard chatStore.messages.isEmpty, chatStore.errorText == nil else { return (.talking, extra) }
+            let provider = chatStore.provider
+            if asked?.id != provider.displayName || asked!.at.timeIntervalSinceNow < -2 {
+                ready = provider.status().isReady
+                asked = (provider.displayName, Date())
+            }
+            return (ready ? .empty : .setup, extra)
+        }
         notch.setTabContent(.settings, AnyView(IslandSettingsView(app: self)))
         notch.setTabContent(.calendar, AnyView(CalendarTab(store: calendar)))
         notch.setTabContent(.clipboard, AnyView(ClipsTab(

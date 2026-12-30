@@ -94,6 +94,9 @@ struct NotchView: View {
         .accessibilityIdentifier("notch-island")
     }
 
+    /// The meters and New session sit under the tab, because the menu has no room for them.
+    private var agentRow: Bool { state.showsAgentRow(width: state.islandSize.width) }
+
     private var island: some View {
         ZStack(alignment: .top) {
             if isExpanded {
@@ -112,8 +115,8 @@ struct NotchView: View {
             } else if isExpanded {
                 if state.showsMenu {
                     MenuStrip(tabs: state.visibleTabs, selected: state.selectedTab, waiting: !state.prompts.isEmpty, onSelect: onSelectTab,
-                              gauges: state.stripGauges, cutoutWidth: state.floating ? nil : state.geometry?.restingFrame.width ?? 200,
-                              canStartSession: state.selectedTab.showsAgentStrip && state.launcher.map { !$0.agents.isEmpty } ?? false,
+                              gauges: agentRow ? [] : state.stripGauges, cutoutWidth: state.floating ? nil : state.geometry?.restingFrame.width ?? 200,
+                              canStartSession: !agentRow && state.canStartSession,
                               onNewSession: onOpenLauncher)
                         .frame(height: restingHeight)
                         .padding(.horizontal, NotchLayout.menuEdge + NotchLayout.openShoulder)
@@ -136,6 +139,15 @@ struct NotchView: View {
                     }
                     tabBody
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    if state.showsMenu && agentRow {
+                        HStack(spacing: 14) {
+                            ForEach(state.stripGauges) { CompactGauge(gauge: $0) }
+                            Spacer(minLength: 0)
+                            if state.canStartSession { NewSessionButton(titled: true, action: onOpenLauncher) }
+                        }
+                        .padding(.horizontal, 4)
+                        .frame(height: NotchLayout.agentRowHeight)
+                    }
                 }
                 .padding(.top, restingHeight + NotchLayout.contentTop)
                 .padding(.horizontal, 22 + NotchLayout.openShoulder)
@@ -1481,7 +1493,7 @@ private struct MusicTab: View {
                 .onEnded { _ in onVolume(nil) })
         }
         .clipShape(Capsule())
-        .frame(width: 92, height: 26)
+        .frame(width: 74, height: 26)
         .onDisappear { onVolume(nil) }
         .help("Volume \(Int((volume * 100).rounded()))%")
         .accessibilityElement(children: .ignore)
@@ -1632,7 +1644,29 @@ struct EmptyState: View {
     }
 }
 
-/// The top strip of the open island: the tabs left of the notch; plan usage, New session and Settings right of it.
+/// Starts an agent: a "+" in the menu, with its name where there is room.
+private struct NewSessionButton: View {
+    var titled = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "plus").font(.system(size: 10, weight: .bold))
+                if titled { Text("New session").font(.island(11, weight: .semibold)).fixedSize() }
+            }
+            .foregroundStyle(.white.opacity(0.85))
+            .padding(.horizontal, titled ? 9 : 0)
+            .frame(minWidth: 20).frame(height: 20)
+            .background(Capsule().fill(.white.opacity(0.12))).contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle())
+        .help("New session").accessibilityLabel("New session").accessibilityIdentifier("new-session")
+    }
+}
+
+/// The top strip of the open island: half of the tabs on each side of the notch, then plan usage
+/// and New session where they fit.
 private struct MenuStrip: View {
     let tabs: [IslandTab]
     let selected: IslandTab
@@ -1646,32 +1680,29 @@ private struct MenuStrip: View {
     let onNewSession: () -> Void
 
     var body: some View {
+        let half = (tabs.count + 1) / 2
         HStack(spacing: 0) {
-            HStack(spacing: NotchLayout.menuSpacing) { ForEach(tabs.filter { $0 != .settings }) { icon($0) } }
-                .fixedSize()
-                .frame(minWidth: NotchLayout.menuSide, alignment: cutoutWidth == nil ? .leading : .trailing)
-            if let cutoutWidth { Color.clear.frame(width: cutoutWidth + 2 * NotchLayout.menuGap) } else { Spacer(minLength: 0) }
-            HStack(spacing: 0) {
-                if cutoutWidth == nil { Spacer(minLength: 0) }
-                HStack(spacing: 10) { ForEach(gauges) { CompactGauge(gauge: $0) } }.fixedSize()
-                if cutoutWidth == nil { Color.clear.frame(width: 10) } else { Spacer(minLength: 4) }
-                HStack(spacing: 6) {
-                    if canStartSession {
-                        Button(action: onNewSession) {
-                            Image(systemName: "plus").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.85))
-                                .frame(width: 20, height: 20).background(Circle().fill(.white.opacity(0.12))).contentShape(Circle())
-                        }
-                        .buttonStyle(PressScaleStyle())
-                        .help("New session").accessibilityLabel("New session").accessibilityIdentifier("new-session")
-                    }
-                    if tabs.contains(.settings) { icon(.settings) }
-                }
+            if let cutoutWidth {
+                row(tabs.prefix(half)).frame(maxWidth: .infinity, alignment: .trailing)
+                Color.clear.frame(width: cutoutWidth + 2 * NotchLayout.menuGap)
+                HStack(spacing: 10) { row(tabs.dropFirst(half)); Spacer(minLength: 0); extras }.frame(maxWidth: .infinity)
+            } else {
+                row(tabs[...])
+                Spacer(minLength: 10)
+                extras
             }
-            .padding(.leading, 4)
-            .frame(width: NotchLayout.menuSide)
         }
-        .frame(maxWidth: .infinity)
         .animation(.spring(duration: 0.32, bounce: 0.12), value: selected)
+    }
+
+    private func row(_ tabs: ArraySlice<IslandTab>) -> some View {
+        HStack(spacing: NotchLayout.menuSpacing) { ForEach(tabs) { icon($0) } }.fixedSize()
+    }
+
+    @ViewBuilder
+    private var extras: some View {
+        ForEach(gauges) { CompactGauge(gauge: $0).fixedSize().padding(.leading, cutoutWidth == nil ? 10 : 0) }
+        if canStartSession { NewSessionButton(action: onNewSession).padding(.leading, cutoutWidth == nil ? 10 : 0) }
     }
 
     private func icon(_ tab: IslandTab) -> some View {

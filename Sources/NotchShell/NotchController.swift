@@ -47,7 +47,9 @@ public final class NotchState {
     /// Picked options per prompt id: one index list per choice group. Lives here, not in view
     /// state, because the Command Line Tools cannot expand SwiftUI's `@State` macro.
     public internal(set) var selections: [String: [[Int]]] = [:]
-    /// Meters shown across the top of the open island (plan usage).
+    /// What the Chat tab has to show, and whether a selection or files wait above its field. Set by the app.
+    @ObservationIgnored public var chatRoom: @MainActor () -> (ChatRoom, Bool) = { (.talking, false) }
+    /// Meters of the open island (plan usage).
     public internal(set) var gauges: [IslandGauge] = []
     /// What is playing, if anything.
     public internal(set) var media: IslandMedia?
