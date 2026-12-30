@@ -13,9 +13,18 @@ enum NotchLayout {
     /// The floating card's distance from the top of a screen without a notch.
     static let floatGap: CGFloat = 6
 
-    /// The floating tab bar under the open island.
-    static let tabBarGap: CGFloat = 12
-    static let tabBarHeight: CGFloat = 34
+    /// The menu beside the notch: the tabs against the cutout's left side; plan usage, New session and
+    /// Settings on the right. Both sides have one fixed width, so nothing moves from tab to tab.
+    static let menuIcon: CGFloat = 26
+    static let menuSpacing: CGFloat = 1
+    /// Room for every tab but Settings; both meters, New session and Settings need as much.
+    static let menuSide: CGFloat = 8 * menuIcon + 7 * menuSpacing
+    /// From the island's edge to the menu, and from the menu to the cutout.
+    static let menuEdge: CGFloat = 14
+    static let menuGap: CGFloat = 6
+
+    /// The narrowest open island that holds the menu, shoulders included.
+    static func menuWidth(cutout: CGFloat) -> CGFloat { cutout + 2 * (menuSide + menuGap + menuEdge + openShoulder) }
     static let soundRowHeight: CGFloat = 26
     static let secondPlayerHeight: CGFloat = 34
     /// Room under the content inside the island, and above it under the notch band.
@@ -101,7 +110,7 @@ enum NotchLayout {
             }
         case .music:
             width = content.hasMedia ? 520 : 440
-            body = content.hasMedia ? 158 : 84
+            body = content.hasMedia ? 162 : 84
             if content.hasMedia && content.hasSound { body += soundRowHeight + 12 }
             if content.hasMedia && content.hasSecondMedia { body += secondPlayerHeight + 12 }
             if content.hasMedia && content.hasLyrics { body += content.lyricsNoteOnly ? 30 : 82 }
@@ -123,7 +132,9 @@ enum NotchLayout {
         if content.hasBanner { body += 60 }
         if content.hasNote { body += 22 }
         // Text size grows the rows a little; the width setting scales the panel.
-        body *= 1 + CGFloat(appearance.textOffset) * 0.04
+        // Music is mostly art and buttons, which keep their size, so smaller text does not make it shorter.
+        let scale = 1 + CGFloat(appearance.textOffset) * 0.04
+        body *= content.tab == .music && content.hasMedia ? max(scale, 1) : scale
         // Home's columns have fixed widths, so Compact would cut them.
         width *= content.tab == .home ? max(appearance.width.scale, 1) : appearance.width.scale
         return CGSize(width: min(width.rounded() + 2 * openShoulder, screenWidth - screenMargin),
@@ -256,8 +267,8 @@ extension NotchState {
         NotchLayout.fitting(widgets, screenWidth: screenWidth)
     }
 
-    /// True while the open island shows its floating tab bar.
-    var showsTabBar: Bool { mode == .expanded && presentation == .panel && visibleTabs.count > 1 }
+    /// True while the open island shows its menu beside the cutout.
+    var showsMenu: Bool { mode == .expanded && presentation == .panel && visibleTabs.count > 1 }
 
     /// The session the Agents tab centres on once it finished (the reference's "Done" view): the
     /// latest finish, while nothing else is working or waiting and no other view is open.
@@ -281,7 +292,11 @@ extension NotchState {
         switch mode {
         case .expanded:
             if presentation == .banner { return NotchLayout.bannerSize(restingHeight: resting.height) }
-            return NotchLayout.openSize(openContent, restingHeight: resting.height, screenWidth: screenWidth)
+            var size = NotchLayout.openSize(openContent, restingHeight: resting.height, screenWidth: screenWidth)
+            if showsMenu {
+                size.width = min(max(size.width, NotchLayout.menuWidth(cutout: resting.width)), screenWidth - NotchLayout.screenMargin)
+            }
+            return size
         case .resting:
             if fullscreen { return resting }
             if let activity {

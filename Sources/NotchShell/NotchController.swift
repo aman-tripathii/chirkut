@@ -136,9 +136,6 @@ public final class NotchState {
 public final class NotchController {
     /// Width of each compact slot beside the cutout.
     static let expandedWidth: CGFloat = 520
-    /// The open island below the notch strip: content plus the tab bar.
-    static let openSize = CGSize(width: 640, height: 340)
-    static let tabBarHeight: CGFloat = 34
     static let rowHeight: CGFloat = 40
     static let maxVisibleRows = 5
     static let maxRowsBesidePrompt = 2
@@ -1106,16 +1103,11 @@ public final class NotchController {
         return CGSize(width: expandedWidth, height: height)
     }
 
-    /// The window: the island's shape, plus the floating tab bar under it when open.
+    /// The window: the island's shape.
     private func currentFrame() -> CGRect? {
         guard let geometry = state.geometry else { return nil }
         let island = state.islandSize
-        let tabBar = state.showsTabBar
-        let size = CGSize(
-            width: max(island.width, tabBar ? 440 : 0),
-            height: island.height + (tabBar ? NotchLayout.tabBarGap + NotchLayout.tabBarHeight + 6 : 0)
-                + (state.floating ? NotchLayout.floatGap : 0)
-        )
+        let size = CGSize(width: island.width, height: island.height + (state.floating ? NotchLayout.floatGap : 0))
         return geometry.expandedFrame(size: size)
     }
 
@@ -1212,7 +1204,7 @@ public final class NotchController {
     private func observeSize() {
         withObservationTracking {
             _ = state.islandSize
-            _ = state.showsTabBar
+            _ = state.showsMenu
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 self?.applyFrame()

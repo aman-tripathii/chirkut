@@ -27,11 +27,40 @@ struct PresentationTests {
                                            until: Date().addingTimeInterval(30)))
         #expect(controller.state.mode == .expanded)
         #expect(controller.state.presentation == .banner)
-        #expect(!controller.state.showsTabBar)
+        #expect(!controller.state.showsMenu)
         controller.setHovering(true)
-        try? await Task.sleep(for: .milliseconds(80))
+        // Other tests keep the main thread busy, so wait for it instead of a fixed time.
+        for _ in 0..<100 where controller.state.presentation != .panel { try? await Task.sleep(for: .milliseconds(20)) }
         #expect(controller.state.presentation == .panel)
-        #expect(controller.state.showsTabBar)
+        #expect(controller.state.showsMenu)
+    }
+
+    @Test("Every tab but Settings fits left of the notch, and the menu never makes one tab wider than it was asked to be")
+    func menuFits() {
+        let controller = NotchController(), state = controller.state
+        state.geometry = NotchGeometry(kind: .hardwareNotch, restingFrame: CGRect(x: 663, y: 950, width: 185, height: 32))
+        state.screenWidth = 1512
+        state.mode = .expanded
+        #expect(state.showsMenu)
+        let icons = CGFloat(IslandTab.allCases.count - 1)
+        #expect(icons * NotchLayout.menuIcon + (icons - 1) * NotchLayout.menuSpacing <= NotchLayout.menuSide)
+        for tab in IslandTab.allCases {
+            state.selectedTab = tab
+            let own = NotchLayout.openSize(state.openContent, restingHeight: 32, screenWidth: 1512).width
+            #expect(state.islandSize.width == max(own, NotchLayout.menuWidth(cutout: 185)), "\(tab)")
+        }
+    }
+
+    @Test("Smaller text does not cut the Music tab: its art and buttons keep their size")
+    func musicHeight() {
+        var small = IslandAppearance(), normal = IslandAppearance()
+        small.textOffset = -3
+        normal.textOffset = 0
+        func height(_ look: IslandAppearance, _ tab: IslandTab) -> CGFloat {
+            NotchLayout.openSize(.init(tab: tab, hasMedia: true, hasSound: true), restingHeight: 32, appearance: look).height
+        }
+        #expect(height(small, .music) == height(normal, .music))
+        #expect(height(small, .chat) < height(normal, .chat))
     }
 
     @Test("A short command arriving peeks as a banner with its answers; the shortcut opens the panel")

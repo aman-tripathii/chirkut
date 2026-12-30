@@ -81,21 +81,10 @@ struct NotchView: View {
     }
 
     var body: some View {
-        VStack(spacing: NotchLayout.tabBarGap) {
-            island
-                .frame(width: state.islandSize.width, height: state.islandSize.height)
-                .onHover(perform: onHover)
-            if state.showsTabBar {
-                TabBar(tabs: state.visibleTabs, selected: state.selectedTab, waiting: !state.prompts.isEmpty,
-                       onSelect: onSelectTab)
-                    .frame(height: NotchLayout.tabBarHeight)
-                    .onHover(perform: onHover)
-                    .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .offset(y: -10))
-                            .animation(.spring(duration: 0.45, bounce: 0.15).delay(0.12)),
-                        removal: .opacity.animation(.easeOut(duration: 0.12))))
-            }
-        }
+        island
+            // Content taller than its room runs out at the bottom, never over the menu.
+            .frame(width: state.islandSize.width, height: state.islandSize.height, alignment: .top)
+            .onHover(perform: onHover)
         .padding(.top, state.floating ? NotchLayout.floatGap : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(islandAnimation, value: state.islandSize)
@@ -121,14 +110,16 @@ struct NotchView: View {
                     .padding(.bottom, NotchLayout.contentBottom)
                     .transition(contentTransition)
             } else if isExpanded {
-                // The band beside the cutout: status that would otherwise leave it empty.
-                NotchStrip(gauges: state.stripGauges, cutoutWidth: state.geometry?.restingFrame.width ?? 200,
-                           canStartSession: state.selectedTab.showsAgentStrip && state.launcher.map { !$0.agents.isEmpty } ?? false,
-                           onNewSession: onOpenLauncher)
-                    .frame(height: restingHeight)
-                    .padding(.horizontal, 22 + NotchLayout.openShoulder)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .transition(contentTransition)
+                if state.showsMenu {
+                    MenuStrip(tabs: state.visibleTabs, selected: state.selectedTab, waiting: !state.prompts.isEmpty, onSelect: onSelectTab,
+                              gauges: state.stripGauges, cutoutWidth: state.floating ? nil : state.geometry?.restingFrame.width ?? 200,
+                              canStartSession: state.selectedTab.showsAgentStrip && state.launcher.map { !$0.agents.isEmpty } ?? false,
+                              onNewSession: onOpenLauncher)
+                        .frame(height: restingHeight)
+                        .padding(.horizontal, NotchLayout.menuEdge + NotchLayout.openShoulder)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .transition(contentTransition)
+                }
                 VStack(spacing: 6) {
                     if let note = state.note {
                         Text(note)
@@ -1311,56 +1302,6 @@ private struct BannerRow: View {
     }
 }
 
-/// The tab bar floating under the open island (docs/NOTCH-V3.md, Shell): a glass capsule of icons,
-/// the selected one with its title in a lighter capsule.
-private struct TabBar: View {
-    let tabs: [IslandTab]
-    let selected: IslandTab
-    /// Something waits on the user: the Agents tab gets a dot.
-    let waiting: Bool
-    let onSelect: (IslandTab) -> Void
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(tabs) { tab in
-                Button { onSelect(tab) } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: tab.symbol)
-                            .font(.island(13, weight: .semibold))
-                        if tab == selected && IslandStyle.current.tabLabels {
-                            Text(tab.title).font(.island(13, weight: .semibold))
-                                .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
-                        }
-                    }
-                    .foregroundStyle(.white.opacity(tab == selected ? 1 : 0.72))
-                    .padding(.horizontal, tab == selected && IslandStyle.current.tabLabels ? 13 : 11)
-                    .frame(height: 26)
-                    .background(Capsule().fill(.white.opacity(tab == selected ? 0.13 : 0)))
-                    .overlay(alignment: .topTrailing) {
-                        if tab == .agents && waiting && tab != selected {
-                            Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -5, y: 3)
-                        }
-                    }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(PressScaleStyle())
-                .help(tab.title)
-                .accessibilityLabel(tab.title)
-                .accessibilityIdentifier("tab-\(tab.rawValue)")
-            }
-        }
-        .padding(4)
-        .background {
-            ZStack {
-                Color.clear.glassEffect(.regular.tint(.black.opacity(0.45)), in: Capsule())
-                Capsule().fill(.black.opacity(0.55))
-                Capsule().strokeBorder(.white.opacity(0.1), lineWidth: 1)
-            }
-        }
-        .animation(.spring(duration: 0.32, bounce: 0.12), value: selected)
-    }
-}
-
 /// The Music tab (docs/NOTCH-V3.md, the Music image): art with the app's badge, title and artist,
 /// a live level meter, the progress bar, then one centred row of controls.
 private struct MusicTab: View {
@@ -1688,45 +1629,77 @@ struct EmptyState: View {
     }
 }
 
-/// Plan meters side by side: label, bar, caption.
-/// The top strip of the open island: the 5-hour meter left of the notch, the 7-day meter right.
-/// Each keeps its side when the other is missing.
-private struct NotchStrip: View {
+/// The top strip of the open island: the tabs left of the notch; plan usage, New session and Settings right of it.
+private struct MenuStrip: View {
+    let tabs: [IslandTab]
+    let selected: IslandTab
+    /// Something waits on the user: the Agents tab gets a dot.
+    let waiting: Bool
+    let onSelect: (IslandTab) -> Void
     let gauges: [IslandGauge]
-    let cutoutWidth: CGFloat
-    var canStartSession = false
-    var onNewSession: () -> Void = {}
+    /// nil on a screen without a notch: the strip runs from edge to edge, with the open tab's name.
+    let cutoutWidth: CGFloat?
+    let canStartSession: Bool
+    let onNewSession: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            if canStartSession {
-                Button(action: onNewSession) {
-                    Image(systemName: "plus")
-                        .font(.island(10, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .frame(width: 20, height: 20)
-                        .background(Circle().fill(.white.opacity(0.12)))
+            HStack(spacing: NotchLayout.menuSpacing) { ForEach(tabs.filter { $0 != .settings }) { icon($0) } }
+                .fixedSize()
+                .frame(minWidth: NotchLayout.menuSide, alignment: cutoutWidth == nil ? .leading : .trailing)
+            if let cutoutWidth { Color.clear.frame(width: cutoutWidth + 2 * NotchLayout.menuGap) } else { Spacer(minLength: 0) }
+            HStack(spacing: 0) {
+                if cutoutWidth == nil { Spacer(minLength: 0) }
+                HStack(spacing: 10) { ForEach(gauges) { CompactGauge(gauge: $0) } }.fixedSize()
+                if cutoutWidth == nil { Color.clear.frame(width: 10) } else { Spacer(minLength: 4) }
+                HStack(spacing: 6) {
+                    if canStartSession {
+                        Button(action: onNewSession) {
+                            Image(systemName: "plus").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.85))
+                                .frame(width: 20, height: 20).background(Circle().fill(.white.opacity(0.12))).contentShape(Circle())
+                        }
+                        .buttonStyle(PressScaleStyle())
+                        .help("New session").accessibilityLabel("New session").accessibilityIdentifier("new-session")
+                    }
+                    if tabs.contains(.settings) { icon(.settings) }
                 }
-                .buttonStyle(PressScaleStyle())
-                .help("New session")
-                .accessibilityLabel("New session")
-                .accessibilityIdentifier("new-session")
-                .padding(.trailing, 8)
             }
-            side(gauges.first { $0.id == "five-hour" }, alignment: .leading)
-            Color.clear.frame(width: cutoutWidth + 16)
-            side(gauges.first { $0.id == "seven-day" }, alignment: .trailing)
+            .padding(.leading, 4)
+            .frame(width: NotchLayout.menuSide)
         }
+        .frame(maxWidth: .infinity)
+        .animation(.spring(duration: 0.32, bounce: 0.12), value: selected)
     }
 
-    private func side(_ gauge: IslandGauge?, alignment: Alignment) -> some View {
-        Group {
-            if let gauge { CompactGauge(gauge: gauge) }
+    private func icon(_ tab: IslandTab) -> some View {
+        let isOpen = tab == selected
+        return Button { onSelect(tab) } label: {
+            HStack(spacing: 2) {
+                Image(systemName: tab.symbol).font(.system(size: 12, weight: .semibold)).frame(width: NotchLayout.menuIcon)
+                if cutoutWidth == nil && isOpen && tab != .settings && IslandStyle.current.tabLabels {
+                    Text(tab.title).font(.system(size: 12, weight: .semibold)).fixedSize().padding(.trailing, 10)
+                }
+            }
+            // One flat tone: some symbols have layers that would stay bright.
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(.white)
+            .opacity(isOpen ? 1 : 0.6)
+            .frame(height: 24)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(isOpen ? 0.18 : 0)))
+            .overlay(alignment: .topTrailing) {
+                if tab == .agents && waiting && !isOpen { Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -2, y: 2) }
+            }
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, alignment: alignment)
+        .buttonStyle(PressScaleStyle())
+        .help(tab.title)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(isOpen ? .isSelected : [])
+        .accessibilityIdentifier("tab-\(tab.rawValue)")
     }
 }
 
+/// Label, bar and percentage; when it resets is in the tooltip.
 private struct CompactGauge: View {
     let gauge: IslandGauge
 
@@ -1743,8 +1716,8 @@ private struct CompactGauge: View {
                         .frame(width: proxy.size.width * min(max(gauge.fraction, 0), 1))
                 }
             }
-            .frame(width: 40, height: 4)
-            Text(gauge.caption)
+            .frame(width: 24, height: 4)
+            Text(gauge.caption.components(separatedBy: " · ")[0])
                 .font(.island(10, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.55))

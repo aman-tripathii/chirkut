@@ -14,7 +14,7 @@ references for structure and feel only: none of their assets, art or code is use
    spinner) > music plays (artwork, equalizer).
 2. **Peek:** an alert opens the island briefly on its subject (approval, question, finished) and
    folds back on its own.
-3. **Open:** hover. A tab bar sits under the content; the last tab used is remembered. The island
+3. **Open:** hover. The tabs sit beside the notch; the last tab used is remembered. The island
    stays open while the pointer is over it or while it holds the keyboard (typing).
 
 ## Tabs

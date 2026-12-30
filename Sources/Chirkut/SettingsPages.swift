@@ -94,7 +94,7 @@ struct NotchPage: View {
                 }
             }
             .padding(.vertical, 4)
-            SKLine(label: "Name of the selected tab") { SKSwitch(isOn: look.binding(\.tabLabels)) }
+            SKLine(label: "Name of the selected tab", sub: "On screens without a notch") { SKSwitch(isOn: look.binding(\.tabLabels)) }
         }
         SKCard(title: "Size") {
             SKLine(label: "Width") {

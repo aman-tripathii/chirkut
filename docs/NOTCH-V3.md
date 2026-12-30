@@ -16,9 +16,10 @@ a notched Mac's is 37 pt).
 - Open: dark glass. Solid black at the top so the cutout disappears, fading to translucent at the
   bottom where the wallpaper's colour shows through, with a thin light rim on the lower edge.
 - Size follows content. Each tab has its own size; nothing shows empty black.
-- The tab bar floats 12 pt below the panel as its own glass capsule (about 34 pt tall): icons, the
-  selected one with its title in a lighter capsule.
-- Content starts on the camera line's row: the band beside the cutout holds status (gauges, +).
+- The menu sits on the camera line's row (since 2026-12-30; before, a capsule floated under the
+  panel): the tabs left of the cutout, icons only; plan usage, + and Settings right of it. Both sides
+  have one fixed width, so no icon moves from tab to tab. On a screen without a notch the strip
+  runs from edge to edge and the open tab shows its name.
 - Motion (Stageshow's island rules): grow 0.5 s with a slight overshoot; shrink 0.38 s, starting
   0.12 s late so content clears first; content fades in after the shape has grown; the shape's box
   and radii animate together and never stretch the content.
