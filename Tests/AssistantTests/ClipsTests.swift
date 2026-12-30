@@ -101,4 +101,77 @@ struct ClipsTests {
         await #expect(throws: ToolFailure.self) { try await ClipHistoryTool(history: { nil }, appName: { _ in nil }).run([:]) }
         #expect(ToolPicker.pick(for: "what was that link I copied this morning?", from: ["weather", "clipboard_history", "spotlight_search"]).first == "clipboard_history")
     }
+
+    private func picture(_ width: Int, _ height: Int, as type: NSBitmapImageRep.FileType) -> Data {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                   isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        return rep.representation(using: type, properties: [:])!
+    }
+
+    private func images(_ body: (ClipImages, URL) async throws -> Void) async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("clips-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try await body(ClipImages(folder: folder), folder)
+    }
+
+    @Test("A picture is read only when nothing better is on the clipboard")
+    func readsPictures() {
+        let png = picture(4, 4, as: .png)
+        #expect(ClipReader.readImage(board { $0.setData(png, forType: .png) }, app: nil) == png)
+        #expect(ClipReader.readImage(board { $0.setData(picture(4, 4, as: .tiff), forType: .tiff) }, app: nil) != nil)
+        #expect(ClipReader.readImage(board { $0.setData(png, forType: .png); $0.setString("A1", forType: .string) }, app: nil) == nil)
+        #expect(ClipReader.readImage(board { $0.setData(png, forType: .png); $0.setData(Data(), forType: ClipReader.transient) }, app: nil) == nil)
+        #expect(ClipReader.readImage(board { $0.setData(png, forType: .png) }, app: "com.apple.Passwords") == nil)
+    }
+
+    @Test("Pictures become PNG files only the user can read, one per content, swept when unused")
+    func keepsPictures() async throws {
+        try await images { images, folder in
+            let ready = try #require(ClipImages.prepare(picture(300, 200, as: .tiff)))
+            #expect(ready.width == 300 && ready.height == 200)
+            #expect(ClipImages.prepare(Data("no picture".utf8)) == nil && ClipImages.prepare(picture(1, 1, as: .png)) == nil)
+            try images.keep(ready); try images.keep(ready)
+            let other = try #require(ClipImages.prepare(picture(30, 20, as: .png)))
+            try images.keep(other)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2)
+            let mode = try FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(ready.name).path)[.posixPermissions] as? Int
+            #expect(mode == 0o600)
+            #expect(images.thumbnail(ready.name, pixels: 60)?.width == 60)
+
+            let clip = Clip(picture: ready, app: nil)
+            let board = board { #expect(ClipReader.write(clip, to: $0, images: images)) }
+            #expect(ClipReader.readImage(board, app: nil) == ready.png)
+            // Apps that only take TIFF still get the picture.
+            #expect(NSImage(pasteboard: board)?.size.width == 300)
+
+            images.sweep(keeping: [other.name])
+            #expect(images.data(ready.name) == nil && images.data(other.name) != nil)
+            // A lost picture must not empty the clipboard.
+            let kept = self.board { $0.setString("still here", forType: .string) }
+            #expect(!ClipReader.write(clip, to: kept, images: images) && kept.string(forType: .string) == "still here")
+        }
+    }
+
+    @Test("Pictures are found by their words, limited in number, and dropped when they show a key")
+    func pictureHistory() {
+        func clip(_ index: Int) -> Clip { Clip(kind: .image, text: "Image 10 × 10", date: Date(timeIntervalSince1970: Double(index)), image: "\(index).png") }
+        var history = ClipHistory()
+        history.add(Clip(kind: .text, text: "older text", date: Date(timeIntervalSince1970: 0)))
+        for index in 1...(ClipHistory.imageLimit + 3) { history.add(clip(index)) }
+        #expect(history.imageNames.count == ClipHistory.imageLimit && !history.imageNames.contains("3.png") && history.search("older").count == 1)
+        history.setWords("Boarding pass\nGate 12", for: "9.png")
+        #expect(history.search("gate boarding").map(\.image) == ["9.png"] && history.search("gate").first?.line == "Boarding pass")
+        history.setWords("", for: "11.png")
+        #expect(history.clips.first { $0.image == "11.png" }?.line == "Image 10 × 10")
+        history.add(clip(9))
+        #expect(history.clips[0].words == "Boarding pass\nGate 12")
+        history.setWords("key sk-" + String(repeating: "a1B2", count: 10), for: "10.png")
+        #expect(!history.imageNames.contains("10.png"))
+    }
+
+    @Test("A history saved before pictures still opens")
+    func olderFile() throws {
+        let old = #"[{"id":"7B0C3C5E-52F6-4B7C-9B0E-0C2B7B0C3C5E","kind":"text","text":"a","paths":[],"date":0,"pinned":true}]"#
+        #expect(try JSONDecoder().decode([Clip].self, from: Data(old.utf8)).first?.text == "a")
+    }
 }

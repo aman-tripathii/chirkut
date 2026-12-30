@@ -323,7 +323,7 @@ What people expect from any notch app, in this order (compared with Veylit 2.6, 
 
 - [x] Quiet by itself while the screen is shared
 - [x] Clipboard history: text, links and files; search, pin, paste; the assistant can look things up in it
-- [ ] Clipboard history: images, with previews
+- [x] Clipboard history: pictures, found by the words in them, and a preview beside the list
 - [ ] Music controls: volume, output picker, two-finger swipe to skip, two players at once
 - [ ] Focus timer: +5 minutes, and keep the Mac awake while it runs
 - [ ] Headphones: left, right and case battery, all paired devices, connect with one click

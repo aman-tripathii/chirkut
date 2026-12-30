@@ -9,6 +9,8 @@ struct ClipsTab: View {
     let store: ClipStore
     let onPaste: (Clip) -> Void
     let onTyping: (Bool) -> Void
+    /// The row the pointer was on last: the preview shows it, or the first one.
+    @State private var pointed: UUID?
 
     var body: some View {
         switch store.access {
@@ -31,15 +33,20 @@ struct ClipsTab: View {
                     .font(.island(12)).foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(shown) { clip in
-                            ClipRow(clip: clip, isCopied: store.copied == clip.id, onCopy: { store.copy(clip) }, onPaste: { onPaste(clip) },
-                                    onPin: { store.togglePin(clip.id) }, onDelete: { store.remove(clip.id) })
+                HStack(alignment: .top, spacing: 12) {
+                    ScrollView {
+                        LazyVStack(spacing: 2) {
+                            ForEach(shown) { clip in
+                                ClipRow(clip: clip, images: store.images, isCopied: store.copied == clip.id, onCopy: { store.copy(clip) }, onPaste: { onPaste(clip) },
+                                        onPin: { store.togglePin(clip.id) }, onDelete: { store.remove(clip.id) }, onHover: { pointed = clip.id })
+                            }
                         }
                     }
+                    .scrollIndicators(.never)
+                    if let clip = shown.first(where: { $0.id == pointed }) ?? shown.first {
+                        ClipPreview(clip: clip, images: store.images).frame(width: 200)
+                    }
                 }
-                .scrollIndicators(.never)
             }
         }
         .padding(.horizontal, 4)
@@ -83,13 +90,60 @@ struct ClipsTab: View {
     }
 }
 
+/// The whole copy beside the list: a picture, or the first lines of the text.
+private struct ClipPreview: View {
+    let clip: Clip
+    let images: ClipImages
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let name = clip.image {
+                ClipPicture(name: name, images: images, pixels: 600).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(clip.text).font(.island(11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+            } else {
+                Text(String((clip.paths.isEmpty ? clip.text : clip.paths.joined(separator: "\n")).prefix(1_000)))
+                    .font(.island(12)).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).clipped()
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.05)))
+        .accessibilityIdentifier("clips-preview")
+    }
+}
+
+/// A kept picture at the size it is shown, read beside the main thread.
+private struct ClipPicture: View {
+    let name: String
+    let images: ClipImages
+    let pixels: Int
+    @State private var image: CGImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            } else {
+                Color.clear
+            }
+        }
+        .task(id: name) {
+            let (name, images, pixels) = (name, images, pixels)
+            image = await Task.detached(priority: .userInitiated) { images.thumbnail(name, pixels: pixels) }.value
+        }
+    }
+}
+
 private struct ClipRow: View {
     let clip: Clip
+    let images: ClipImages
     let isCopied: Bool
     let onCopy: () -> Void
     let onPaste: () -> Void
     let onPin: () -> Void
     let onDelete: () -> Void
+    let onHover: () -> Void
     @State private var hovered = false
 
     var body: some View {
@@ -97,24 +151,24 @@ private struct ClipRow: View {
             Button(action: onCopy) {
                 HStack(spacing: 10) {
                     icon.frame(width: 18, height: 18)
-                    Text(clip.line).font(.island(13)).foregroundStyle(.white.opacity(0.92)).lineLimit(1).truncationMode(.middle)
+                    if let name = clip.image { ClipPicture(name: name, images: images, pixels: 120).frame(width: 40, height: 26) }
+                    Text(clip.line).font(.island(13)).foregroundStyle(.white.opacity(0.92)).lineLimit(1).truncationMode(clip.kind == .link ? .middle : .tail)
                     Spacer(minLength: 8)
                     if !hovered || isCopied {
-                        Text(isCopied ? "Copied" : clip.date.formatted(.relative(presentation: .numeric, unitsStyle: .narrow)))
+                        Text(isCopied ? "Copied" : age)
                             .font(.island(11)).foregroundStyle(isCopied ? Color.agentAccent : .white.opacity(0.4)).lineLimit(1).fixedSize()
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(String(clip.text.prefix(600)))
             .accessibilityLabel("Copy \(clip.line)")
             if hovered && !isCopied { small("arrow.turn.down.left", "Paste", onPaste) }
             if hovered && !isCopied || clip.pinned { small(clip.pinned ? "pin.fill" : "pin", clip.pinned ? "Unpin" : "Pin", onPin) }
         }
         .padding(.horizontal, 10).frame(height: 34)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(hovered ? 0.08 : 0)))
-        .onHover { hovered = $0 }
+        .onHover { hovered = $0; if $0 { onHover() } }
         .contextMenu {
             Button("Paste", action: onPaste)
             Button(clip.pinned ? "Unpin" : "Pin", action: onPin)
@@ -122,11 +176,15 @@ private struct ClipRow: View {
         }
     }
 
+    private var age: String {
+        clip.date.timeIntervalSinceNow > -60 ? "Now" : clip.date.formatted(.relative(presentation: .numeric, unitsStyle: .narrow))
+    }
+
     @ViewBuilder private var icon: some View {
         if let app = clip.app, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable()
         } else {
-            Image(systemName: clip.kind == .link ? "link" : clip.kind == .file ? "doc" : "text.alignleft")
+            Image(systemName: clip.kind == .link ? "link" : clip.kind == .file ? "doc" : clip.kind == .image ? "photo" : "text.alignleft")
                 .font(.island(12, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
         }
     }
@@ -149,13 +207,13 @@ struct ClipSettings: View {
     var body: some View {
         SKCard(title: "Clipboard history") {
             SKLine(label: "Keep what I copy", sub: store.access == .blocked ? "macOS keeps the clipboard from Chirkut." : nil,
-                   info: "Text, links and files you copy, kept in one file on this Mac. Never kept: copies a password manager marks as secret, and keys Chirkut recognises. A password copied from a web page looks like any other word, so it is kept. If you ask Chirkut about something you copied while a cloud model is answering, the matching copies go to that model.") {
+                   info: "Text, links, files and pictures you copy, kept on this Mac. The words in a picture are read here too, so a search finds it. Never kept: copies a password manager marks as secret, and keys Chirkut recognises. A password copied from a web page looks like any other word, so it is kept. If you ask Chirkut about something you copied while a cloud model is answering, the matching copies go to that model.") {
                 if store.access == .blocked {
                     Button("Allow") { GeneralPage.openPrivacy("Privacy_Pasteboard") }.buttonStyle(.skDark).accessibilityIdentifier("clips-allow")
                 }
                 SKSwitch(isOn: Binding(get: { store.isOn }, set: { store.setOn($0) }), id: "clips-on")
             }
-            SKLine(label: "Keep copies for", info: "Pinned copies stay until you delete them. At most \(ClipHistory.limit) others are kept.") {
+            SKLine(label: "Keep copies for", info: "Pinned copies stay until you delete them. At most \(ClipHistory.limit) others are kept, \(ClipHistory.imageLimit) of them pictures.") {
                 SKSegmented(selection: Binding(get: { store.days }, set: { store.days = $0 }),
                             options: ClipStore.keepChoices.map { ($0, $0 == 1 ? "1 day" : "\($0) days") })
                     .accessibilityIdentifier("clips-days")

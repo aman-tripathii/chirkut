@@ -135,9 +135,9 @@ what comes next.
   the music; "Hey Chirkut, standup" can open your notes or run a shortcut.
 
 **Clipboard history** (off by default: the notch's Clipboard tab)
-- Text, links and files you copied, to search, pin, copy again or paste (⌃⌥H). Or ask: "what was that link I
-  copied this morning?"
-- Kept in one file on your Mac, for 1, 7 or 30 days. Copies a password manager marks as secret, and keys
+- Text, links, files and pictures you copied, to search, pin, copy again or paste (⌃⌥H). A picture is found by
+  the words in it. Or ask: "what was that link I copied this morning?"
+- Kept on your Mac only, for 1, 7 or 30 days. Copies a password manager marks as secret, and keys
   Chirkut recognises, are never kept. macOS asks you to allow it: Privacy & Security, Paste from Other Apps.
 
 **Notifications**
