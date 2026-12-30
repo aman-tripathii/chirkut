@@ -3,7 +3,7 @@ import Assistant
 import NotchShell
 import Observation
 
-/// Clipboard history: looks at the clipboard twice a second while it is on, and keeps the copies in one file on
+/// Clipboard history: looks at the clipboard twice a second while it is on, and keeps the copies in files on
 /// this Mac that only this user can read. Off until the user turns it on.
 @MainActor
 @Observable
@@ -27,7 +27,9 @@ final class ClipStore {
     @ObservationIgnored private var copiedTask: Task<Void, Never>?
     @ObservationIgnored private var tidiedAt = Date.distantPast
 
-    private static let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Chirkut/Clips.json")
+    private static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Chirkut")
+    private static let file = folder.appendingPathComponent("Clips.json")
+    let images = ClipImages(folder: ClipStore.folder.appendingPathComponent("ClipImages"))
 
     init() {
         isOn = UserDefaults.standard.bool(forKey: Self.onKey)
@@ -54,7 +56,8 @@ final class ClipStore {
 
     /// Puts a copy back on the clipboard and on top of the list.
     func copy(_ clip: Clip) {
-        ClipReader.write(clip, to: .general)
+        // A picture whose file is gone cannot come back.
+        guard ClipReader.write(clip, to: .general, images: images) else { return remove(clip.id) }
         seen = NSPasteboard.general.changeCount
         var again = clip
         again.date = Date()
@@ -97,9 +100,28 @@ final class ClipStore {
         let board = NSPasteboard.general
         guard board.changeCount != seen else { return }
         seen = board.changeCount
-        guard !isBlocked, let clip = ClipReader.read(board, app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) else { return }
-        history.add(clip)
-        save()
+        guard !isBlocked else { return }
+        let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        if let clip = ClipReader.read(board, app: app) {
+            history.add(clip)
+            save()
+        } else if let picture = ClipReader.readImage(board, app: app) {
+            keep(picture, app: app, date: Date())
+        }
+    }
+
+    /// Making the PNG and reading its words take a while, so both happen beside the main thread.
+    private func keep(_ picture: Data, app: String?, date: Date) {
+        Task { [weak self, images] in
+            guard let ready = await Task.detached(priority: .utility, operation: { ClipImages.prepare(picture) }).value,
+                  let self, self.isOn, (try? images.keep(ready)) != nil else { return }
+            self.history.add(Clip(picture: ready, app: app, date: date))
+            self.save()
+            guard self.history.clips.contains(where: { $0.image == ready.name && $0.words == nil }) else { return }
+            let words = await Task.detached(priority: .utility) { await images.words(in: ready.name) }.value
+            self.history.setWords(words, for: ready.name)
+            self.save()
+        }
     }
 
     private func tidy() {
@@ -111,9 +133,9 @@ final class ClipStore {
 
     private func save() {
         guard !Demo.isOn else { return }
+        images.sweep(keeping: history.imageNames)
         guard !history.clips.isEmpty else { try? FileManager.default.removeItem(at: Self.file); return }
-        let folder = Self.file.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         guard let data = try? JSONEncoder().encode(history.clips), (try? data.write(to: Self.file, options: .atomic)) != nil else { return }
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.file.path)
         // Copies are short-lived; a backup would keep them for months.
