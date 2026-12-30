@@ -122,6 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let systemStats = SystemStats()
     private let focusTimer = FocusTimer()
     private let todos = TodoStore()
+    let clips = ClipStore()
     let weather = WeatherStore()
     private let homeEditor = HomeEditor()
     private let lyricsClient = LyricsClient(cacheFolder: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
@@ -344,6 +345,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                      onChooseBrain: { [weak self] in self?.openSettingsWindow(.models) })))
         notch.setTabContent(.settings, AnyView(IslandSettingsView(app: self)))
         notch.setTabContent(.calendar, AnyView(CalendarTab(store: calendar)))
+        notch.setTabContent(.clipboard, AnyView(ClipsTab(
+            store: clips,
+            onPaste: { [weak self] clip in self?.paste(clip) },
+            onTyping: { [notch] typing in if !typing { notch.releaseKeyboard() } }
+        )))
         notch.setTabContent(.home, AnyView(HomeTab(
             notch: notch, stats: systemStats, timer: focusTimer, todos: todos, weather: weather,
             appearance: appearance, editor: homeEditor,
@@ -489,7 +495,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         providers.tools = webTools() + ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog) + JobTools.all() + [JobMemoryTool(memory: jobMemory), PastJobsTool(index: .standard)]
             + UITools.all(log: undoLog, vision: true) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
             + [OwnStatusTool(status: { [weak self] in self?.ownStatus() ?? "" }), OwnSettingTool(set: { [weak self] name, value in try self?.setOwn(name, to: value) ?? "" }),
-               MusicTool(control: { [weak self] order, player, song in self?.controlMusic(order, player: player, song: song) ?? "" }), BatteryTool(), FeedbackTool(notes: feedback)] + MemoryTools.all(memory)
+               MusicTool(control: { [weak self] order, player, song in self?.controlMusic(order, player: player, song: song) ?? "" }), ClipHistoryTool(history: { [clips] in clips.isOn ? clips.history : nil }, appName: ClipStore.appName), BatteryTool(), FeedbackTool(notes: feedback)] + MemoryTools.all(memory)
             + BrowserTools.all(call: { [browserLink] method, params in try await browserLink.request(method, params: params) },
                                log: undoLog)
         // The user's MCP servers (mcp.json), if any: started now, their approved tools added when they answer.
@@ -1237,6 +1243,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .toggleNotch: run = { [notch] in notch.toggleOpen() }
         case .pressMain: run = { [notch] in notch.pressPrimary() }
         case .quietHour: run = { [weak self] in self?.toggleQuiet() }
+        case .clipboard:
+            run = { [notch, clips] in
+                if clips.access == .on { clips.query = ""; notch.toggleTyping(tab: .clipboard) } else { notch.open(tab: .clipboard) }
+            }
         case .typeInChat: run = { [notch] in notch.toggleTyping(tab: .chat) }
         case .askSelection: run = { [weak self] in self?.askAboutSelection() }
         case .talkWhileHeld:
@@ -1447,6 +1457,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 battery = await BluetoothBattery.level(named: name)
             }
             if let battery { notch.updateBanner(.connected(name: name, symbol: symbol, battery: battery, until: until)) }
+        }
+    }
+
+    /// Puts a copy back and pastes it into the app in front, once that app has the keyboard again.
+    func paste(_ clip: Clip) {
+        clips.copy(clip)
+        clips.query = nil
+        notch.handBack()
+        Task { [notch] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+                  Typing.pressPaste(in: front.processIdentifier) else { return notch.flash("Copied. Press ⌘V to paste.") }
         }
     }
 

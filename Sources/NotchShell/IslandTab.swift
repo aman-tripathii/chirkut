@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The tabs of the open island (docs/ISLAND-V2.md).
 public enum IslandTab: String, CaseIterable, Identifiable, Sendable {
-    case home, agents, chat, music, calendar, prompter, settings
+    case home, agents, chat, music, calendar, clipboard, prompter, settings
 
     public var id: String { rawValue }
 
@@ -13,6 +13,7 @@ public enum IslandTab: String, CaseIterable, Identifiable, Sendable {
         case .chat: "Chat"
         case .music: "Music"
         case .calendar: "Calendar"
+        case .clipboard: "Clipboard"
         case .prompter: "Prompter"
         case .settings: "Settings"
         }
@@ -25,6 +26,7 @@ public enum IslandTab: String, CaseIterable, Identifiable, Sendable {
         case .chat: "bubble.left.and.text.bubble.right"
         case .music: "play.fill"
         case .calendar: "calendar"
+        case .clipboard: "list.clipboard"
         case .prompter: "text.line.first.and.arrowtriangle.forward"
         case .settings: "gearshape"
         }

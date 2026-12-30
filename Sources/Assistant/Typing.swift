@@ -44,6 +44,8 @@ public enum Typing {
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+        // Here for less than a second: clipboard histories, Chirkut's own included, should not keep it.
+        NSPasteboard.general.setData(Data(), forType: ClipReader.transient)
         let ours = NSPasteboard.general.changeCount
         defer {
             // Only if nothing else was copied meanwhile.
@@ -54,11 +56,23 @@ public enum Typing {
                     for (type, data) in entry { item.setData(data, forType: type) }
                     return item
                 }
+                // It is not a new copy either.
+                items.first?.setData(Data(), forType: ClipReader.transient)
                 if !items.isEmpty { NSPasteboard.general.writeObjects(items) }
             }
         }
         try poster.post(.key(CGKeyCode(kVK_ANSI_V), flags: .maskCommand), to: .process(pid))
         try await Task.sleep(for: .milliseconds(400))
+    }
+}
+
+extension Typing {
+    /// Presses ⌘V in an app, for something the user picked to paste. False when a password field has the keyboard
+    /// or Chirkut may not press keys. Not through the arbiter: that stops the agent when the user touches the Mac, and
+    /// this is the user.
+    public static func pressPaste(in pid: pid_t) -> Bool {
+        guard !secureInputOn, AXIsProcessTrusted() else { return false }
+        return (try? TaggedEventPoster().post(.key(CGKeyCode(kVK_ANSI_V), flags: .maskCommand), to: .process(pid))) != nil
     }
 }
 

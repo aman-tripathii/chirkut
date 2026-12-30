@@ -528,6 +528,12 @@ public final class NotchController {
         }
     }
 
+    /// Something was picked for the app in front: close, and give it the keyboard.
+    public func handBack() {
+        openedForTyping = true
+        escape()
+    }
+
     static let tabKey = "island.selectedTab"
     static let hiddenTabsKey = "island.hiddenTabs"
 

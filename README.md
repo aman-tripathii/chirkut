@@ -134,6 +134,12 @@ what comes next.
 - Quick phrases: your own commands. "Hey Chirkut, focus" can turn on Quiet for an hour and pause
   the music; "Hey Chirkut, standup" can open your notes or run a shortcut.
 
+**Clipboard history** (off by default: the notch's Clipboard tab)
+- Text, links and files you copied, to search, pin, copy again or paste (⌃⌥H). Or ask: "what was that link I
+  copied this morning?"
+- Kept in one file on your Mac, for 1, 7 or 30 days. Copies a password manager marks as secret, and keys
+  Chirkut recognises, are never kept. macOS asks you to allow it: Privacy & Security, Paste from Other Apps.
+
 **Notifications**
 - Message banners (off by default): WhatsApp, Messages and other notifications shown in the
   notch with Open, and Reply where the app offers it.

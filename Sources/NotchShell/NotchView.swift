@@ -377,7 +377,7 @@ struct NotchView: View {
         case .music:
             MusicTab(media: state.media, lyrics: IslandStyle.current.lyrics ? state.lyrics : nil, onAction: onMediaAction,
                      beat: state.beatActive, scrub: state.scrub, onScrub: onScrub, onScrubEnd: onScrubEnd, onToggle: onToggleSetting)
-        case .home, .chat, .calendar, .prompter, .settings:
+        case .home, .chat, .calendar, .clipboard, .prompter, .settings:
             if let view = tabContent(state.selectedTab) {
                 view.environment(\.colorScheme, .dark)
             } else {
