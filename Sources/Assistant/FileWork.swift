@@ -72,7 +72,12 @@ enum FileWork {
     }
 
     private static func words(in image: CGImage) async throws -> String {
-        try await ScreenText.recognize(image, in: CGRect(x: 0, y: 0, width: 1, height: 1), accurate: true).map(\.text).joined(separator: "\n")
+        do {
+            return try await ScreenText.recognize(image, in: CGRect(x: 0, y: 0, width: 1, height: 1), accurate: true).map(\.text).joined(separator: "\n")
+        } catch {
+            // macOS can refuse without a reason (seen on a virtual Mac, 2026-12-30).
+            throw ToolFailure("macOS could not read the words in this picture.")
+        }
     }
 
     /// Turned the right way up, and no longer than `longest` on its long side.
