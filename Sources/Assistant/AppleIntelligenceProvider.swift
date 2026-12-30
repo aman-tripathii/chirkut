@@ -162,7 +162,7 @@ public final class AppleIntelligenceProvider: ChatProvider {
     }
 
     /// Tools that only look and change nothing, so running them twice is harmless.
-    static let pureReads: Set<String> = ["front_app", "read_front_window", "read_screen_text", "read_clipboard", "current_time",
+    static let pureReads: Set<String> = ["front_app", "read_front_window", "read_screen_text", "read_clipboard", "clipboard_history", "current_time",
         "calendar_events", "battery", "weather", "spotlight_search", "recent_files", "calculate", "list_shortcuts",
         "chirkut_status", "web_search", "read_web_page", "wikipedia", "browser_tabs", "browser_read_page", "browser_snapshot", "ui_snapshot"]
 

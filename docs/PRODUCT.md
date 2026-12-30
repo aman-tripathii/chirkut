@@ -64,8 +64,9 @@ approvals. That combination is Chirkut.
 
 ## Out of scope for now
 
-File shelf, calendar, clipboard history, volume and brightness HUD replacement. They are table
-stakes elsewhere, depend on fragile private APIs, and pull focus from what makes Chirkut different.
+Sending files to other devices, a desktops grid, a lock screen card. They are table stakes elsewhere,
+depend on fragile private APIs, and pull focus from what makes Chirkut different. The everyday notch
+features Chirkut does take on are listed in ROADMAP.md, "Everyday notch".
 
 ## Distribution
 

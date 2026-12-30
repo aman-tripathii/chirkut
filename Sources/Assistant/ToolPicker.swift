@@ -34,6 +34,7 @@ public enum ToolPicker {
         "spotlight_search": ["find", "search for", "look for", "where is", "where's", "file", "files", "folder", "document*", "pdf", "resume", "dhundo", "dhoondo", "ढूंढ", "फ़ाइल"],
         "recent_files": ["recent*", "worked on", "last opened", "file", "files"],
         "read_clipboard": ["clipboard", "copied", "did i copy", "paste"],
+        "clipboard_history": ["clipboard", "copied", "i copy", "copy kiya*", "कॉपी"],
         "copy_to_clipboard": ["clipboard", "copy"],
         "current_time": ["time", "date", "what day", "baje", "samay", "tareekh", "समय", "तारीख", "बजे"],
         "front_app": ["which app", "what app", "app am i", "front app", "this app"],

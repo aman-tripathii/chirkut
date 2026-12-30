@@ -686,6 +686,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         case "read_front_window": "Reading the front window"
         case "read_screen_text": "Reading the screen"
         case "read_clipboard": "Reading the clipboard"
+        case "clipboard_history": "Looking at what you copied"
         case "spotlight_search": "Searching files"
         case "recent_files": "Looking at recent files"
         case "current_time": "Checking the time"

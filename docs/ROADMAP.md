@@ -317,6 +317,21 @@ Engines (checked 2026-12-02 on this Mac, Command Line Tools only):
 - [x] 2.6 ⌃⌥C opens Chat ready to type; again or Escape closes it and returns the keyboard
 - [ ] Later, if asked for: a model per job; Ollama's models (less needed now the engine is bundled)
 
+## Everyday notch
+
+What people expect from any notch app, in this order (compared with Veylit 2.6, MIT, on 2026-12-29):
+
+- [x] Quiet by itself while the screen is shared
+- [x] Clipboard history: text, links and files; search, pin, paste; the assistant can look things up in it
+- [ ] Clipboard history: images, with previews
+- [ ] Music controls: volume, output picker, two-finger swipe to skip, two players at once
+- [ ] Focus timer: +5 minutes, and keep the Mac awake while it runs
+- [ ] Headphones: left, right and case battery, all paired devices, connect with one click
+- [ ] File shelf: drop files on the notch, then tell Chirkut what to do with them
+- [ ] Undo for a closed app or a moved file
+- [ ] Volume and brightness shown in the notch
+- [ ] The notch holds still while swiping between desktops
+
 ## Phase 3: voice
 
 From OpenNotch (MIT, reusable with attribution): one AVAudioEngine with voice processing so
