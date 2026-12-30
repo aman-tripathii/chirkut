@@ -714,6 +714,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         case "list_shortcuts": "Listing your shortcuts"
         case "run_shortcut": "Running the shortcut"
         case "undo_last_action": "Undoing"
+        case "bring_back": "Bringing it back"
         case "battery": "Checking the battery"
         case "write_feedback": "Writing that down"
         case "weather": "Checking the weather"

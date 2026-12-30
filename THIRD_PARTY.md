@@ -8,6 +8,7 @@ Every file that copies or adapts code from another project gets a row here and a
 | File in Chirkut | Source repo @ commit | Source path | Licence | What was taken |
 |---|---|---|---|---|
 | Sources/CEar/vendor/transcribe.h | github.com/handy-computer/transcribe.cpp @ fcdf11c (v0.6.0) | include/transcribe.h | MIT, (c) 2026 The transcribe.cpp authors | The whole header, unmodified, to call the library through its own types |
+| Sources/Assistant/TakeBack.swift (MoveSpotter, PutBack) | github.com/code-savan/veylit 2.6.0 | src/Recents.swift | MIT, (c) 2026 Veylit contributors | Pairing a moved file's old and new place by its file ID, the folders to leave out, and asking Finder to move a file out of the Trash; rewritten |
 | Sources/CEar/ear.c (the speaker-embedding declarations) | github.com/k2-fsa/sherpa-onnx @ v2.0.3 | sherpa-onnx/c-api/c-api.h | Apache-2.0 | The config struct and eleven function signatures |
 
 ## Vendored projects (unmodified, built and bundled)

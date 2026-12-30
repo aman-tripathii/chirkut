@@ -124,6 +124,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let focusBanner = "focus-", focusMoreAction = "focus-more"
     private let todos = TodoStore()
     let clips = ClipStore()
+    /// Apps the user closed and files they moved, to bring back.
+    let takeBack = TakeBack()
     private let shelf = ShelfDesk(shelf: Shelf(in: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Chirkut")))
     let weather = WeatherStore()
     private let homeEditor = HomeEditor()
@@ -369,6 +371,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         notch.setTabContent(.home, AnyView(HomeTab(
             notch: notch, stats: systemStats, timer: focusTimer, todos: todos, weather: weather, headphones: headphones,
+            takeBack: takeBack, onTakeBack: { [weak self] id in self?.bringBack(id) },
             appearance: appearance, editor: homeEditor,
             onMedia: { [weak self] action in self?.handleMedia(action) },
             onTyping: { [notch] typing in if !typing { notch.releaseKeyboard() } }
@@ -448,6 +451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard self.appearance.value.deviceBanners else { return }
             self.showConnected(name, for: 6, peek: .seconds(4))
         }
+        if !Demo.isOn { takeBack.start() }
         audioDevices.start()
         soundOutputs.onChange = { [weak self] in self?.publishSound() }
         soundOutputs.start()
@@ -531,7 +535,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         providers.tools = webTools() + ReadTools.all() + [CalendarTool(store: calendar)] + ActionTools.all(log: undoLog) + ShelfTools.all(shelf: shelf.shelf, log: undoLog) + JobTools.all() + [JobMemoryTool(memory: jobMemory), PastJobsTool(index: .standard)]
             + UITools.all(log: undoLog, vision: true) + [WeatherTool(store: weather), ScrollTool(), CharacterTool(notch: notch)]
             + [OwnStatusTool(status: { [weak self] in self?.ownStatus() ?? "" }), OwnSettingTool(set: { [weak self] name, value in try self?.setOwn(name, to: value) ?? "" }),
-               MusicTool(control: { [weak self] order, player, song in self?.controlMusic(order, player: player, song: song) ?? "" }), ClipHistoryTool(history: { [clips] in clips.isOn ? clips.history : nil }, appName: ClipStore.appName), BatteryTool(), FeedbackTool(notes: feedback)] + MemoryTools.all(memory)
+               MusicTool(control: { [weak self] order, player, song in self?.controlMusic(order, player: player, song: song) ?? "" }), ClipHistoryTool(history: { [clips] in clips.isOn ? clips.history : nil }, appName: ClipStore.appName), TakeBackTool(store: takeBack), BatteryTool(), FeedbackTool(notes: feedback)] + MemoryTools.all(memory)
             + BrowserTools.all(call: { [browserLink] method, params in try await browserLink.request(method, params: params) },
                                log: undoLog)
         // The user's MCP servers (mcp.json), if any: started now, their approved tools added when they answer.
@@ -1273,6 +1277,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !typingInChat { notch.toggleTyping(tab: .chat) }
     }
 
+    /// Brings back a closed app or a moved file, the newest unless one is named, and says so.
+    func bringBack(_ id: UUID?) {
+        Task { [notch, takeBack] in
+            do { notch.flash(try await takeBack.run(id)) } catch { notch.flash((error as? ToolFailure)?.message ?? error.localizedDescription) }
+        }
+    }
+
     /// Stops every shortcut while Settings records a new one, so the keys reach the recorder.
     func pauseShortcuts() { hotKeys.unregister() }
 
@@ -1293,6 +1304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             run = { [notch, clips] in
                 if clips.access == .on { clips.query = ""; notch.toggleTyping(tab: .clipboard) } else { notch.open(tab: .clipboard) }
             }
+        case .bringBack: run = { [weak self] in self?.bringBack(nil) }
         case .typeInChat: run = { [notch] in notch.toggleTyping(tab: .chat) }
         case .askSelection: run = { [weak self] in self?.askAboutSelection() }
         case .talkWhileHeld:
