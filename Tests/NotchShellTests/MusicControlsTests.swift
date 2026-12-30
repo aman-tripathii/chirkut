@@ -44,13 +44,13 @@ struct MusicControlsTests {
         #expect(!controller.state.choosingOutput)
     }
 
-    @Test("The island grows for the volume row and the second player, only with something on")
+    @Test("The island grows for the row of outputs and the second player, only with something on")
     func size() {
         func height(_ content: NotchLayout.Content) -> CGFloat { NotchLayout.openSize(content, restingHeight: 37, appearance: IslandAppearance()).height }
         let plain = height(.init(tab: .music, hasMedia: true))
-        #expect(height(.init(tab: .music, hasMedia: true, hasSound: true)) >= plain + NotchLayout.soundRowHeight)
-        #expect(height(.init(tab: .music, hasMedia: true, hasSound: true, hasSecondMedia: true)) 
-            >= plain + NotchLayout.soundRowHeight + NotchLayout.secondPlayerHeight)
-        #expect(height(.init(tab: .music, hasSound: true)) == height(.init(tab: .music)))
+        #expect(height(.init(tab: .music, hasMedia: true, choosesOutput: true)) >= plain + NotchLayout.outputRowHeight)
+        #expect(height(.init(tab: .music, hasMedia: true, choosesOutput: true, hasSecondMedia: true)) 
+            >= plain + NotchLayout.outputRowHeight + NotchLayout.secondPlayerHeight)
+        #expect(height(.init(tab: .music, choosesOutput: true)) == height(.init(tab: .music)))
     }
 }

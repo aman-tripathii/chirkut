@@ -81,21 +81,10 @@ struct NotchView: View {
     }
 
     var body: some View {
-        VStack(spacing: NotchLayout.tabBarGap) {
-            island
-                .frame(width: state.islandSize.width, height: state.islandSize.height)
-                .onHover(perform: onHover)
-            if state.showsTabBar {
-                TabBar(tabs: state.visibleTabs, selected: state.selectedTab, waiting: !state.prompts.isEmpty,
-                       onSelect: onSelectTab)
-                    .frame(height: NotchLayout.tabBarHeight)
-                    .onHover(perform: onHover)
-                    .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .offset(y: -10))
-                            .animation(.spring(duration: 0.45, bounce: 0.15).delay(0.12)),
-                        removal: .opacity.animation(.easeOut(duration: 0.12))))
-            }
-        }
+        island
+            // Content taller than its room runs out at the bottom, never over the menu.
+            .frame(width: state.islandSize.width, height: state.islandSize.height, alignment: .top)
+            .onHover(perform: onHover)
         .padding(.top, state.floating ? NotchLayout.floatGap : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .animation(islandAnimation, value: state.islandSize)
@@ -121,14 +110,16 @@ struct NotchView: View {
                     .padding(.bottom, NotchLayout.contentBottom)
                     .transition(contentTransition)
             } else if isExpanded {
-                // The band beside the cutout: status that would otherwise leave it empty.
-                NotchStrip(gauges: state.stripGauges, cutoutWidth: state.geometry?.restingFrame.width ?? 200,
-                           canStartSession: state.selectedTab.showsAgentStrip && state.launcher.map { !$0.agents.isEmpty } ?? false,
-                           onNewSession: onOpenLauncher)
-                    .frame(height: restingHeight)
-                    .padding(.horizontal, 22 + NotchLayout.openShoulder)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .transition(contentTransition)
+                if state.showsMenu {
+                    MenuStrip(tabs: state.visibleTabs, selected: state.selectedTab, waiting: !state.prompts.isEmpty, onSelect: onSelectTab,
+                              gauges: state.stripGauges, cutoutWidth: state.floating ? nil : state.geometry?.restingFrame.width ?? 200,
+                              canStartSession: state.selectedTab.showsAgentStrip && state.launcher.map { !$0.agents.isEmpty } ?? false,
+                              onNewSession: onOpenLauncher)
+                        .frame(height: restingHeight)
+                        .padding(.horizontal, NotchLayout.menuEdge + NotchLayout.openShoulder)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .transition(contentTransition)
+                }
                 VStack(spacing: 6) {
                     if let note = state.note {
                         Text(note)
@@ -1311,56 +1302,6 @@ private struct BannerRow: View {
     }
 }
 
-/// The tab bar floating under the open island (docs/NOTCH-V3.md, Shell): a glass capsule of icons,
-/// the selected one with its title in a lighter capsule.
-private struct TabBar: View {
-    let tabs: [IslandTab]
-    let selected: IslandTab
-    /// Something waits on the user: the Agents tab gets a dot.
-    let waiting: Bool
-    let onSelect: (IslandTab) -> Void
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(tabs) { tab in
-                Button { onSelect(tab) } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: tab.symbol)
-                            .font(.island(13, weight: .semibold))
-                        if tab == selected && IslandStyle.current.tabLabels {
-                            Text(tab.title).font(.island(13, weight: .semibold))
-                                .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))
-                        }
-                    }
-                    .foregroundStyle(.white.opacity(tab == selected ? 1 : 0.72))
-                    .padding(.horizontal, tab == selected && IslandStyle.current.tabLabels ? 13 : 11)
-                    .frame(height: 26)
-                    .background(Capsule().fill(.white.opacity(tab == selected ? 0.13 : 0)))
-                    .overlay(alignment: .topTrailing) {
-                        if tab == .agents && waiting && tab != selected {
-                            Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -5, y: 3)
-                        }
-                    }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(PressScaleStyle())
-                .help(tab.title)
-                .accessibilityLabel(tab.title)
-                .accessibilityIdentifier("tab-\(tab.rawValue)")
-            }
-        }
-        .padding(4)
-        .background {
-            ZStack {
-                Color.clear.glassEffect(.regular.tint(.black.opacity(0.45)), in: Capsule())
-                Capsule().fill(.black.opacity(0.55))
-                Capsule().strokeBorder(.white.opacity(0.1), lineWidth: 1)
-            }
-        }
-        .animation(.spring(duration: 0.32, bounce: 0.12), value: selected)
-    }
-}
-
 /// The Music tab (docs/NOTCH-V3.md, the Music image): art with the app's badge, title and artist,
 /// a live level meter, the progress bar, then one centred row of controls.
 private struct MusicTab: View {
@@ -1397,41 +1338,47 @@ private struct MusicTab: View {
                         .padding(.trailing, 4)
                 }
                 progress(media)
+                // Play stays in the middle, whatever stands beside it.
                 HStack(spacing: 0) {
-                    control("list.bullet", .open, "Open the player", size: 15, dim: true)
-                    Spacer(minLength: 0)
-                    control("shuffle", .shuffle, media.shuffle == true ? "Shuffle on" : "Shuffle off", size: 15,
-                            dim: media.shuffle != true)
-                    Spacer(minLength: 0)
-                    control("backward.fill", .previous, "Previous", size: 19)
-                    Spacer(minLength: 0)
-                    Button { onAction(.playPause) } label: {
-                        Image(systemName: media.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.island(20, weight: .bold)).foregroundStyle(.white)
-                            .contentTransition(.symbolEffect(.replace))
-                            .frame(width: 46, height: 46)
-                            .background(Circle().fill(.white.opacity(0.12)))
-                            .contentShape(Circle())
+                    HStack(spacing: 14) {
+                        control("list.bullet", .open, "Open the player", size: 15, dim: true)
+                        control("shuffle", .shuffle, media.shuffle == true ? "Shuffle on" : "Shuffle off", size: 15,
+                                dim: media.shuffle != true)
                     }
-                    .buttonStyle(PressScaleStyle())
-                    .accessibilityLabel(media.isPlaying ? "Pause" : "Play")
-                    .accessibilityIdentifier("music-playPause")
-                    Spacer(minLength: 0)
-                    control("forward.fill", .next, "Next", size: 19)
-                    Spacer(minLength: 0)
-                    Button { onOutput(nil) } label: {
-                        Image(systemName: sound?.output?.symbol ?? "hifispeaker.fill").font(.island(15, weight: .semibold))
-                            .foregroundStyle(choosingOutput ? IslandStyle.current.accent.color : .white.opacity(0.75))
-                            .frame(width: 36, height: 36).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 26) {
+                        control("backward.fill", .previous, "Previous", size: 19)
+                        Button { onAction(.playPause) } label: {
+                            Image(systemName: media.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.island(20, weight: .bold)).foregroundStyle(.white)
+                                .contentTransition(.symbolEffect(.replace))
+                                .frame(width: 46, height: 46)
+                                .background(Circle().fill(.white.opacity(0.12)))
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(PressScaleStyle())
+                        .accessibilityLabel(media.isPlaying ? "Pause" : "Play")
+                        .accessibilityIdentifier("music-playPause")
+                        control("forward.fill", .next, "Next", size: 19)
                     }
-                    .buttonStyle(PressScaleStyle())
-                    .help(sound?.output.map { "Playing on \($0.name). Click to choose another output" } ?? "Sound output")
-                    .accessibilityLabel("Sound output")
-                    .accessibilityValue(sound?.output?.name ?? "")
-                    .accessibilityIdentifier("music-output")
+                    .fixedSize()
+                    HStack(spacing: 8) {
+                        if let volume = volumeDrag ?? sound?.volume { volumePill(volume) }
+                        Button { onOutput(nil) } label: {
+                            Image(systemName: sound?.output?.symbol ?? "hifispeaker.fill").font(.island(15, weight: .semibold))
+                                .foregroundStyle(choosingOutput ? IslandStyle.current.accent.color : .white.opacity(0.75))
+                                .frame(width: 36, height: 36).contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressScaleStyle())
+                        .help(sound?.output.map { "Playing on \($0.name)\(sound?.volume == nil ? ", which has its own volume control" : ""). Click to choose another output" } ?? "Sound output")
+                        .accessibilityLabel("Sound output")
+                        .accessibilityValue(sound?.output?.name ?? "")
+                        .accessibilityIdentifier("music-output")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .frame(height: 46)
-                if let sound { soundRow(sound).frame(height: NotchLayout.soundRowHeight) }
+                if let sound, choosingOutput { outputs(sound).frame(height: NotchLayout.outputRowHeight) }
                 if let second { secondRow(second).frame(height: NotchLayout.secondPlayerHeight) }
                 if let lyrics {
                     HStack(spacing: 6) {
@@ -1497,57 +1444,54 @@ private struct MusicTab: View {
         }
     }
 
-    /// The volume, or the outputs to choose from.
-    @ViewBuilder
-    private func soundRow(_ sound: IslandSound) -> some View {
-        if choosingOutput {
-            ScrollView(.horizontal) {
-                HStack(spacing: 6) {
-                    ForEach(sound.outputs) { output in
-                        let on = output.id == sound.current
-                        Button { onOutput(output.id) } label: {
-                            Label(output.name, systemImage: output.symbol).font(.island(12, weight: .medium)).lineLimit(1)
-                                .foregroundStyle(on ? IslandStyle.current.accent.color : .white.opacity(0.85))
-                                .padding(.horizontal, 11).frame(height: 26)
-                                .background(Capsule().fill(.white.opacity(on ? 0.16 : 0.08))).contentShape(Capsule())
-                        }
-                        .buttonStyle(PressScaleStyle())
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                        .accessibilityIdentifier("music-output-choice")
+    /// The outputs to choose from.
+    private func outputs(_ sound: IslandSound) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(sound.outputs) { output in
+                    let on = output.id == sound.current
+                    Button { onOutput(output.id) } label: {
+                        Label(output.name, systemImage: output.symbol).font(.island(12, weight: .medium)).lineLimit(1)
+                            .foregroundStyle(on ? IslandStyle.current.accent.color : .white.opacity(0.85))
+                            .padding(.horizontal, 11).frame(height: 26)
+                            .background(Capsule().fill(.white.opacity(on ? 0.16 : 0.08))).contentShape(Capsule())
                     }
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                    .accessibilityIdentifier("music-output-choice")
                 }
-                .frame(minWidth: 0)
             }
-            .scrollIndicators(.never)
-        } else if let volume = volumeDrag ?? sound.volume {
-            HStack(spacing: 10) {
-                Image(systemName: volume == 0 ? "speaker.slash.fill" : "speaker.fill").frame(width: 16)
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.16))
-                        Capsule().fill(.white.opacity(volumeDrag == nil ? 0.7 : 1)).frame(width: proxy.size.width * volume)
-                    }
-                    .frame(height: volumeDrag == nil ? 5 : 8).frame(maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { onVolume($0.location.x / max(proxy.size.width, 1)) }
-                        .onEnded { _ in onVolume(nil) })
-                }
-                Image(systemName: "speaker.wave.3.fill").frame(width: 20)
-            }
-            .font(.island(11, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
-            .onDisappear { onVolume(nil) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Volume")
-            .accessibilityValue("\(Int((volume * 100).rounded())) percent")
-            .accessibilityAdjustableAction { direction in
-                onVolume(volume + (direction == .increment ? 0.0625 : -0.0625))
-                onVolume(nil)
-            }
-            .accessibilityIdentifier("music-volume")
-        } else {
-            Text("\(sound.output?.name ?? "This output") has its own volume control.").font(.island(11)).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
+            .frame(minWidth: 0)
         }
+        .scrollIndicators(.never)
+    }
+
+    /// The volume: a short pill, so it is never taken for a second song bar. Click or drag anywhere in it.
+    private func volumePill(_ volume: Double) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(.white.opacity(0.1))
+                Rectangle().fill(.white.opacity(volumeDrag == nil ? 0.24 : 0.36)).frame(width: proxy.size.width * volume)
+                Image(systemName: volume == 0 ? "speaker.slash.fill" : volume < 0.34 ? "speaker.wave.1.fill" : volume < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill")
+                    .font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.85)).padding(.leading, 9)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { onVolume($0.location.x / max(proxy.size.width, 1)) }
+                .onEnded { _ in onVolume(nil) })
+        }
+        .clipShape(Capsule())
+        .frame(width: 92, height: 26)
+        .onDisappear { onVolume(nil) }
+        .help("Volume \(Int((volume * 100).rounded()))%")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Volume")
+        .accessibilityValue("\(Int((volume * 100).rounded())) percent")
+        .accessibilityAdjustableAction { direction in
+            onVolume(volume + (direction == .increment ? 0.0625 : -0.0625))
+            onVolume(nil)
+        }
+        .accessibilityIdentifier("music-volume")
     }
 
     /// The other player: its song, play or pause, and next.
@@ -1688,45 +1632,77 @@ struct EmptyState: View {
     }
 }
 
-/// Plan meters side by side: label, bar, caption.
-/// The top strip of the open island: the 5-hour meter left of the notch, the 7-day meter right.
-/// Each keeps its side when the other is missing.
-private struct NotchStrip: View {
+/// The top strip of the open island: the tabs left of the notch; plan usage, New session and Settings right of it.
+private struct MenuStrip: View {
+    let tabs: [IslandTab]
+    let selected: IslandTab
+    /// Something waits on the user: the Agents tab gets a dot.
+    let waiting: Bool
+    let onSelect: (IslandTab) -> Void
     let gauges: [IslandGauge]
-    let cutoutWidth: CGFloat
-    var canStartSession = false
-    var onNewSession: () -> Void = {}
+    /// nil on a screen without a notch: the strip runs from edge to edge, with the open tab's name.
+    let cutoutWidth: CGFloat?
+    let canStartSession: Bool
+    let onNewSession: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            if canStartSession {
-                Button(action: onNewSession) {
-                    Image(systemName: "plus")
-                        .font(.island(10, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .frame(width: 20, height: 20)
-                        .background(Circle().fill(.white.opacity(0.12)))
+            HStack(spacing: NotchLayout.menuSpacing) { ForEach(tabs.filter { $0 != .settings }) { icon($0) } }
+                .fixedSize()
+                .frame(minWidth: NotchLayout.menuSide, alignment: cutoutWidth == nil ? .leading : .trailing)
+            if let cutoutWidth { Color.clear.frame(width: cutoutWidth + 2 * NotchLayout.menuGap) } else { Spacer(minLength: 0) }
+            HStack(spacing: 0) {
+                if cutoutWidth == nil { Spacer(minLength: 0) }
+                HStack(spacing: 10) { ForEach(gauges) { CompactGauge(gauge: $0) } }.fixedSize()
+                if cutoutWidth == nil { Color.clear.frame(width: 10) } else { Spacer(minLength: 4) }
+                HStack(spacing: 6) {
+                    if canStartSession {
+                        Button(action: onNewSession) {
+                            Image(systemName: "plus").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.85))
+                                .frame(width: 20, height: 20).background(Circle().fill(.white.opacity(0.12))).contentShape(Circle())
+                        }
+                        .buttonStyle(PressScaleStyle())
+                        .help("New session").accessibilityLabel("New session").accessibilityIdentifier("new-session")
+                    }
+                    if tabs.contains(.settings) { icon(.settings) }
                 }
-                .buttonStyle(PressScaleStyle())
-                .help("New session")
-                .accessibilityLabel("New session")
-                .accessibilityIdentifier("new-session")
-                .padding(.trailing, 8)
             }
-            side(gauges.first { $0.id == "five-hour" }, alignment: .leading)
-            Color.clear.frame(width: cutoutWidth + 16)
-            side(gauges.first { $0.id == "seven-day" }, alignment: .trailing)
+            .padding(.leading, 4)
+            .frame(width: NotchLayout.menuSide)
         }
+        .frame(maxWidth: .infinity)
+        .animation(.spring(duration: 0.32, bounce: 0.12), value: selected)
     }
 
-    private func side(_ gauge: IslandGauge?, alignment: Alignment) -> some View {
-        Group {
-            if let gauge { CompactGauge(gauge: gauge) }
+    private func icon(_ tab: IslandTab) -> some View {
+        let isOpen = tab == selected
+        return Button { onSelect(tab) } label: {
+            HStack(spacing: 2) {
+                Image(systemName: tab.symbol).font(.system(size: 12, weight: .semibold)).frame(width: NotchLayout.menuIcon)
+                if cutoutWidth == nil && isOpen && tab != .settings && IslandStyle.current.tabLabels {
+                    Text(tab.title).font(.system(size: 12, weight: .semibold)).fixedSize().padding(.trailing, 10)
+                }
+            }
+            // One flat tone: some symbols have layers that would stay bright.
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(.white)
+            .opacity(isOpen ? 1 : 0.6)
+            .frame(height: 24)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(isOpen ? 0.18 : 0)))
+            .overlay(alignment: .topTrailing) {
+                if tab == .agents && waiting && !isOpen { Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -2, y: 2) }
+            }
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, alignment: alignment)
+        .buttonStyle(PressScaleStyle())
+        .help(tab.title)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(isOpen ? .isSelected : [])
+        .accessibilityIdentifier("tab-\(tab.rawValue)")
     }
 }
 
+/// Label, bar and percentage; when it resets is in the tooltip.
 private struct CompactGauge: View {
     let gauge: IslandGauge
 
@@ -1743,8 +1719,8 @@ private struct CompactGauge: View {
                         .frame(width: proxy.size.width * min(max(gauge.fraction, 0), 1))
                 }
             }
-            .frame(width: 40, height: 4)
-            Text(gauge.caption)
+            .frame(width: 24, height: 4)
+            Text(gauge.caption.components(separatedBy: " · ")[0])
                 .font(.island(10, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white.opacity(0.55))

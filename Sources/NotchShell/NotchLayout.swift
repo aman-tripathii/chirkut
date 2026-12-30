@@ -13,10 +13,19 @@ enum NotchLayout {
     /// The floating card's distance from the top of a screen without a notch.
     static let floatGap: CGFloat = 6
 
-    /// The floating tab bar under the open island.
-    static let tabBarGap: CGFloat = 12
-    static let tabBarHeight: CGFloat = 34
-    static let soundRowHeight: CGFloat = 26
+    /// The menu beside the notch: the tabs against the cutout's left side; plan usage, New session and
+    /// Settings on the right. Both sides have one fixed width, so nothing moves from tab to tab.
+    static let menuIcon: CGFloat = 26
+    static let menuSpacing: CGFloat = 1
+    /// Room for every tab but Settings; both meters, New session and Settings need as much.
+    static let menuSide: CGFloat = 8 * menuIcon + 7 * menuSpacing
+    /// From the island's edge to the menu, and from the menu to the cutout.
+    static let menuEdge: CGFloat = 14
+    static let menuGap: CGFloat = 6
+
+    /// The narrowest open island that holds the menu, shoulders included.
+    static func menuWidth(cutout: CGFloat) -> CGFloat { cutout + 2 * (menuSide + menuGap + menuEdge + openShoulder) }
+    static let outputRowHeight: CGFloat = 26
     static let secondPlayerHeight: CGFloat = 34
     /// Room under the content inside the island, and above it under the notch band.
     static let contentTop: CGFloat = 8
@@ -33,14 +42,14 @@ enum NotchLayout {
             case diff(rows: Int)
             case empty
             /// The session list: rows, the working session's step lines, and extras.
-            case list(rows: Int, stepLines: Int, doneLines: Int, replying: Bool)
+            case list(rows: Int, stepLines: Int, doneLines: Int, doneReply: Bool = false, replying: Bool)
         }
 
         var tab: IslandTab = .agents
         var agents: Agents = .empty
         var hasMedia = false
-        /// The volume row, and the row of a second player.
-        var hasSound = false
+        /// The row of sound outputs to choose from, and the row of a second player.
+        var choosesOutput = false
         var hasSecondMedia = false
         /// The Music tab shows its three lyric lines.
         var hasLyrics = false
@@ -92,17 +101,18 @@ enum NotchLayout {
                 width = 640; body = 230 + CGFloat(min(rows, 2)) * 44 + 6
             case .empty:
                 width = 440; body = 84
-            case .list(let rows, let stepLines, let doneLines, let replying):
+            case .list(let rows, let stepLines, let doneLines, let doneReply, let replying):
                 width = 600
                 body = CGFloat(min(max(rows, 1), 5)) * 44
-                if stepLines > 0 { body += CGFloat(stepLines) * 19 + 8 }
-                if doneLines > 0 { body += CGFloat(doneLines) * 19 + 34 }
+                if stepLines > 0 { body += CGFloat(stepLines) * 17 + 8 }
+                if doneLines > 0 { body += CGFloat(doneLines) * 17 + 10 }
+                if doneReply { body += 24 }
                 if replying { body += 52 }
             }
         case .music:
             width = content.hasMedia ? 520 : 440
-            body = content.hasMedia ? 158 : 84
-            if content.hasMedia && content.hasSound { body += soundRowHeight + 12 }
+            body = content.hasMedia ? 162 : 84
+            if content.hasMedia && content.choosesOutput { body += outputRowHeight + 12 }
             if content.hasMedia && content.hasSecondMedia { body += secondPlayerHeight + 12 }
             if content.hasMedia && content.hasLyrics { body += content.lyricsNoteOnly ? 30 : 82 }
         case .home:
@@ -123,7 +133,9 @@ enum NotchLayout {
         if content.hasBanner { body += 60 }
         if content.hasNote { body += 22 }
         // Text size grows the rows a little; the width setting scales the panel.
-        body *= 1 + CGFloat(appearance.textOffset) * 0.04
+        // Music is mostly art and buttons, which keep their size, so smaller text does not make it shorter.
+        let scale = 1 + CGFloat(appearance.textOffset) * 0.04
+        body *= content.tab == .music && content.hasMedia ? max(scale, 1) : scale
         // Home's columns have fixed widths, so Compact would cut them.
         width *= content.tab == .home ? max(appearance.width.scale, 1) : appearance.width.scale
         return CGSize(width: min(width.rounded() + 2 * openShoulder, screenWidth - screenMargin),
@@ -176,7 +188,7 @@ enum NotchLayout {
 extension NotchState {
     /// What the open island currently shows, reduced to what its size depends on.
     var openContent: NotchLayout.Content {
-        var content = NotchLayout.Content(tab: selectedTab, hasMedia: media != nil, hasSound: sound != nil, hasSecondMedia: secondMedia != nil,
+        var content = NotchLayout.Content(tab: selectedTab, hasMedia: media != nil, choosesOutput: choosingOutput && sound != nil, hasSecondMedia: secondMedia != nil,
                                           hasLyrics: appearance.lyrics && lyrics != nil,
                                           lyricsNoteOnly: lyrics?.status != .found && lyrics?.status != .plain,
                                           hasBanner: banner != nil, hasNote: note != nil,
@@ -209,11 +221,12 @@ extension NotchState {
             let visible = items.prefix(NotchController.maxVisibleRows)
             let working = visible.first { $0.status == .working }
             let stepLines = (working.map { min($0.steps.count, 4) } ?? 0) + visible.reduce(0) { $0 + $1.helperLines.count }
-            var doneLines = 0
+            var doneLines = 0, doneReply = false
             if let done = latestDone, visible.contains(where: { $0.id == done.id }) {
-                doneLines = min(done.steps.count, 3) + 1
+                doneLines = done.steps.isEmpty ? 0 : min(done.steps.count, 3) + 1
+                doneReply = done.canReply
             }
-            content.agents = .list(rows: visible.count, stepLines: stepLines, doneLines: doneLines,
+            content.agents = .list(rows: visible.count, stepLines: stepLines, doneLines: doneLines, doneReply: doneReply,
                                    replying: replyingItemID != nil)
         }
         return content
@@ -256,8 +269,8 @@ extension NotchState {
         NotchLayout.fitting(widgets, screenWidth: screenWidth)
     }
 
-    /// True while the open island shows its floating tab bar.
-    var showsTabBar: Bool { mode == .expanded && presentation == .panel && visibleTabs.count > 1 }
+    /// True while the open island shows its menu beside the cutout.
+    var showsMenu: Bool { mode == .expanded && presentation == .panel && visibleTabs.count > 1 }
 
     /// The session the Agents tab centres on once it finished (the reference's "Done" view): the
     /// latest finish, while nothing else is working or waiting and no other view is open.
@@ -281,7 +294,11 @@ extension NotchState {
         switch mode {
         case .expanded:
             if presentation == .banner { return NotchLayout.bannerSize(restingHeight: resting.height) }
-            return NotchLayout.openSize(openContent, restingHeight: resting.height, screenWidth: screenWidth)
+            var size = NotchLayout.openSize(openContent, restingHeight: resting.height, screenWidth: screenWidth)
+            if showsMenu {
+                size.width = min(max(size.width, NotchLayout.menuWidth(cutout: resting.width)), screenWidth - NotchLayout.screenMargin)
+            }
+            return size
         case .resting:
             if fullscreen { return resting }
             if let activity {
