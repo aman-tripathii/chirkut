@@ -121,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var appearance = AppearanceSettings(notch: notch)
     private let systemStats = SystemStats()
     private let focusTimer = FocusTimer()
+    private static let focusBanner = "focus-", focusMoreAction = "focus-more"
     private let todos = TodoStore()
     let clips = ClipStore()
     let weather = WeatherStore()
@@ -366,15 +367,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )))
         focusTimer.onFinish = { [notch] finished in
             notch.showBanner(IslandBanner(
-                id: "focus-\(UUID().uuidString)", symbol: "timer",
+                id: Self.focusBanner + finished.rawValue, symbol: "timer",
                 title: finished == .focus ? "Focus done" : "Break over",
                 subtitle: finished == .focus ? "Time for a break." : "Back to it.",
-                tint: .done, until: Date().addingTimeInterval(12)
+                tint: .done, actions: [.init(id: Self.focusMoreAction, label: "\(FocusTimer.extra) more min")], until: Date().addingTimeInterval(12)
             ), peek: .seconds(6))
         }
         notch.onBannerAction = { [weak self] bannerID, actionID in
             guard let self, !self.meetings.handle(bannerID: bannerID, actionID: actionID),
                   !self.bannerMirror.handle(bannerID: bannerID, actionID: actionID) else { return }
+            if bannerID.hasPrefix(Self.focusBanner) {
+                if actionID == Self.focusMoreAction, let mode = FocusTimer.Mode(rawValue: String(bannerID.dropFirst(Self.focusBanner.count))) { self.focusTimer.goOn(with: mode) }
+                return
+            }
             if bannerID == RecapStore.banner {
                 if actionID == RecapStore.showAction { self.recap.showsLastWeek = true; self.openSettingsWindow(.recap) }
                 return

@@ -297,6 +297,20 @@ private struct HomeTimer: View {
             HStack(spacing: 8) {
                 modeButton("Focus", .focus)
                 modeButton("Break", .rest)
+                Spacer(minLength: 0)
+                if timer.isRunning || timer.isPaused {
+                    Button { timer.extend() } label: {
+                        Text("+\(FocusTimer.extra)").font(.island(13, weight: .semibold, design: .rounded)).foregroundStyle(Color.agentAccent)
+                            .frame(width: 36, height: 28).background(Capsule().fill(Color.agentAccent.opacity(0.18))).contentShape(Capsule())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .help("\(FocusTimer.extra) more minutes").accessibilityLabel("\(FocusTimer.extra) more minutes")
+                    .accessibilityIdentifier("home-timer-extend")
+                    .transition(.opacity)
+                }
+                circle(timer.keepsAwake ? "cup.and.saucer.fill" : "cup.and.saucer", tint: timer.keepsAwake ? Color.agentAccent : .white.opacity(0.5),
+                       label: timer.keepsAwake ? "The Mac stays awake while the timer runs" : "Keep the Mac awake while the timer runs", size: 28) { timer.keepsAwake.toggle() }
+                    .accessibilityIdentifier("home-timer-awake")
             }
             MinuteRuler(value: timer.selectedMinutes, enabled: !timer.isRunning, onChange: timer.setMinutes,
                         onDrag: { ticks in
@@ -345,10 +359,10 @@ private struct HomeTimer: View {
         .accessibilityIdentifier("home-timer-\(mode.rawValue)")
     }
 
-    private func circle(_ symbol: String, tint: Color, label: String, action: @escaping () -> Void) -> some View {
+    private func circle(_ symbol: String, tint: Color, label: String, size: CGFloat = 32, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.island(12, weight: .semibold)).foregroundStyle(tint)
-                .frame(width: 32, height: 32)
+                .frame(width: size, height: size)
                 .background(Circle().fill(.white.opacity(0.08)))
                 .contentShape(Circle())
         }
