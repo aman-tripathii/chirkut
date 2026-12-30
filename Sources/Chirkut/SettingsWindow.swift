@@ -216,7 +216,7 @@ private struct SettingsWindowView: View {
         case .agents: AgentsPage(app: app)
         case .calendar: CalendarPage(store: app.calendar)
         // The recap lives on Tools: the menu's "Weekly recap" and the Monday notification open it there.
-        case .tools, .recap: ToolsPage(navigation: navigation, recap: app.recap, clips: app.clips)
+        case .tools, .recap: ToolsPage(navigation: navigation, recap: app.recap, clips: app.clips, takeBack: app.takeBack)
         case .prompter:
             SKPage(title: "Prompter", subtitle: "Your scripts, scrolled under the notch while you talk.") {
                 SKBack(to: .tools, navigation: navigation)
@@ -658,15 +658,22 @@ private struct ToolsPage: View {
     let navigation: SettingsWindowController.Navigation
     let recap: RecapStore
     let clips: ClipStore
+    let takeBack: TakeBack
 
     var body: some View {
-        SKPage(title: "Tools", subtitle: "Clipboard history, the prompter and your weekly recap.", pill: SKPill(text: "Local & private", kind: .lock),
+        SKPage(title: "Tools", subtitle: "Clipboard history, undo, the prompter and your weekly recap.", pill: SKPill(text: "Local & private", kind: .lock),
                tip: "The recap counts only numbers, never prompts or files.") {
             SKItem(tile: .symbol("text.line.first.and.arrowtriangle.forward"), name: "Prompter",
                    description: "Scrolls your script under the notch while you talk.") {
                 Button("Open scripts") { navigation.pane = .prompter }.buttonStyle(.skOutline).accessibilityIdentifier("tools-prompter")
             }
             ClipSettings(store: clips)
+            SKCard(title: "Undo") {
+                SKLine(label: "Bring back closed apps and moved files",
+                       info: "\(ShortcutMap.load().combo(for: .bringBack)?.display ?? "The Undo widget") reopens the app you closed, or puts back a file you moved, renamed or put in the Trash in Finder. Again for the one before. Only names and places are kept, in memory, for 24 hours. For a file in the Trash, macOS may ask once to let Chirkut control Finder. The Undo widget on Home lists them all.") {
+                    SKSwitch(isOn: Binding(get: { takeBack.isOn }, set: { takeBack.setOn($0) }), id: "take-back-on")
+                }
+            }
             SKCard(title: "Weekly recap") {
                 HStack(spacing: 9) {
                     SKInfo(text: "Counted on this Mac from your connected agents, and never sent anywhere. Only numbers are kept: no prompts, commands, files or project names. Time is when at least one agent was working. Approved and denied are answers you gave in the notch.")

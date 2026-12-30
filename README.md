@@ -150,6 +150,11 @@ what comes next.
 - Kept on your Mac only, for 1, 7 or 30 days. Copies a password manager marks as secret, and keys
   Chirkut recognises, are never kept. macOS asks you to allow it: Privacy & Security, Paste from Other Apps.
 
+**Undo**
+- Closed an app, or moved, renamed or trashed a file in Finder by mistake? ⌃⌥Z brings it back; press again for the one
+  before. Or add the Undo widget to Home, or say "reopen the app I closed". It never replaces a file.
+- Only names and places are kept, in memory, for 24 hours. Turn it off in Settings › Tools.
+
 **Notifications**
 - Message banners (off by default): WhatsApp, Messages and other notifications shown in the
   notch with Open, and Reply where the app offers it.

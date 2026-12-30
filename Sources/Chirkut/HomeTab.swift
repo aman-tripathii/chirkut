@@ -1,4 +1,5 @@
 import AppKit
+import Assistant
 import MediaKit
 import NotchShell
 import Observation
@@ -13,6 +14,8 @@ struct HomeTab: View {
     let todos: TodoStore
     let weather: WeatherStore
     let headphones: Headphones
+    let takeBack: TakeBack
+    let onTakeBack: (UUID) -> Void
     let appearance: AppearanceSettings
     let editor: HomeEditor
     let onMedia: (IslandMedia.Action) -> Void
@@ -99,6 +102,8 @@ struct HomeTab: View {
             HomeAgent(items: notch.state.items).frame(width: widget.width)
         case .headphones:
             HomeHeadphones(store: headphones).frame(width: widget.width)
+        case .undo:
+            HomeUndo(store: takeBack, onTakeBack: onTakeBack).frame(width: widget.width)
         case .todos:
             HomeTodos(store: todos, onTyping: onTyping).frame(minWidth: 190, maxWidth: .infinity)
         }

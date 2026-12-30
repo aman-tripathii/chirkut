@@ -56,6 +56,7 @@ public enum ToolPicker {
         "forget": ["forget"],
         "music_control": ["music", "song*", "track", "playback", "pause", "resume", "skip", "next song", "gaana", "gana", "gaane", "गाना", "गाने"],
         "undo_last_action": ["undo", "revert", "take that back", "wapas karo", "वापस"],
+        "bring_back": ["reopen", "bring back", "bring it back", "bring that back", "put it back", "put that back", "put back", "by mistake", "accidentally", "by accident", "i closed", "i quit", "i moved", "i deleted", "i trashed", "galti se", "wapas lao", "wapas kholo", "ग़लती से", "गलती से", "वापस"],
         "chirkut_status": ["agent", "agents", "claude", "codex", "status", "progress", "approval*", "waiting for me", "is it done", "done yet", "finished yet", "एजेंट"],
         "chirkut_setting": ["yourself", "your size", "your colo*", "make it bigger", "make it smaller", "get bigger", "get smaller", "be bigger", "be smaller", "text size", "the text", "lyrics", "quiet", "theme", "accent", "colo*r", "setting*", "read aloud", "reading aloud", "aloud", "out loud", "sounds", "tab labels", "meters", "stop listening"],
     ]
