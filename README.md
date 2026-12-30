@@ -85,8 +85,8 @@ what comes next.
 - A banner when headphones or a speaker connect, with the battery.
 
 **Home**
-- Widgets you pick, up to four: Now Playing, CPU, temperature and RAM, a Focus timer, weather
-  for your city, the coding agent that needs you, and to-dos.
+- Widgets you pick, up to four: Now Playing, CPU, temperature and RAM, a Focus timer (five more minutes
+  with one click, and it can keep the Mac awake), weather for your city, the coding agent that needs you, and to-dos.
 
 **More tabs**
 - Calendar (read only): today, the week ahead, Join for video calls, and a heads-up banner
