@@ -1,7 +1,8 @@
 import Foundation
 
 /// Short, human labels for what an agent just did, from a tool call: "Edited Auth.swift +12 −3",
-/// "Ran npm test", "Read package.json". Shown on the session row while it works.
+/// "Ran npm test", "Read package.json". Shown on the session row while it works. Never what an
+/// approval shows: that card has the command itself.
 public enum StepDescriber {
     static let maxLength = 60
 
@@ -24,7 +25,7 @@ public enum StepDescriber {
         case "NotebookEdit":
             label = (input?["notebook_path"]?.stringValue).map { "Edited \(URL(fileURLWithPath: $0).lastPathComponent)" }
         case "Bash":
-            label = (input?["command"]?.stringValue).map { "Ran \(firstLine($0))" }
+            label = said(input) ?? (input?["command"]?.stringValue).map { "Ran \(command($0))" }
         case "Grep":
             label = (input?["pattern"]?.stringValue).map { "Searched \u{201C}\($0)\u{201D}" }
         case "Glob":
@@ -63,6 +64,29 @@ public enum StepDescriber {
     static func lineCount(_ text: String?) -> Int {
         guard let text, !text.isEmpty else { return 0 }
         return text.split(separator: "\n", omittingEmptySubsequences: false).count
+    }
+
+    /// The agent's own words for the command ("Check the pull request state"), when it sent any.
+    private static func said(_ input: JSONValue?) -> String? {
+        let text = input?["description"]?.stringValue.map(firstLine) ?? ""
+        return text.isEmpty ? nil : text
+    }
+
+    /// The first part of a command that does something: moving to a folder, setting variables and
+    /// comments come before the point, and variables can hold what should not be on screen.
+    static func command(_ text: String) -> String {
+        let value = #"(?:"[^"]*"|'[^']*'|\$\([^)]*\)|[^\s;&"'$]|\$(?!\())*"#
+        let setup = #"^(?:cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)|set\s+[-+]\w+(?:\s+pipefail)?|(?:export\s+)?[A-Za-z_]\w*="# + value + #")\s*(?:&&|;|$)\s*"#
+        let variable = #"^[A-Za-z_]\w*="# + value + #"\s+(?=\S)"#
+        for line in text.split(separator: "\n") {
+            var rest = line.trimmingCharacters(in: .whitespaces)
+            while let range = rest.range(of: setup, options: .regularExpression)
+                ?? rest.range(of: variable, options: .regularExpression), !range.isEmpty {
+                rest.removeSubrange(range)
+            }
+            if !rest.isEmpty, !rest.hasPrefix("#") { return rest }
+        }
+        return firstLine(text)
     }
 
     private static func firstLine(_ text: String) -> String {

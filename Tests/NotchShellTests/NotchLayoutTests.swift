@@ -46,6 +46,18 @@ struct NotchLayoutTests {
         #expect(controller.state.openContent.agents == .prompt(cardHeight: 113, wide: false, columnHeight: 103))
     }
 
+    @Test("A finished session keeps room for Reply only when it can take one, and none without steps")
+    func doneRoom() {
+        let controller = NotchController()
+        func height(steps: [String], canReply: Bool) -> CGFloat {
+            controller.setItems([IslandItem(id: "w", title: "w", detail: nil, status: .working, since: Date()),
+                                 IslandItem(id: "a", title: "a", detail: nil, status: .done, since: Date(), canReply: canReply, steps: steps)])
+            return NotchLayout.openSize(controller.state.openContent, restingHeight: band).height
+        }
+        #expect(height(steps: ["x"], canReply: true) > height(steps: ["x"], canReply: false) + 15)
+        #expect(height(steps: ["x"], canReply: false) > height(steps: [], canReply: false) + 30)
+    }
+
     @Test("A request's height follows the taller of its card and its step list")
     func promptHeight() {
         #expect(NotchLayout.bodyLines("npm test") == 1)

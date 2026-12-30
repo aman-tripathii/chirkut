@@ -42,7 +42,7 @@ enum NotchLayout {
             case diff(rows: Int)
             case empty
             /// The session list: rows, the working session's step lines, and extras.
-            case list(rows: Int, stepLines: Int, doneLines: Int, replying: Bool)
+            case list(rows: Int, stepLines: Int, doneLines: Int, doneReply: Bool = false, replying: Bool)
         }
 
         var tab: IslandTab = .agents
@@ -101,11 +101,12 @@ enum NotchLayout {
                 width = 640; body = 230 + CGFloat(min(rows, 2)) * 44 + 6
             case .empty:
                 width = 440; body = 84
-            case .list(let rows, let stepLines, let doneLines, let replying):
+            case .list(let rows, let stepLines, let doneLines, let doneReply, let replying):
                 width = 600
                 body = CGFloat(min(max(rows, 1), 5)) * 44
-                if stepLines > 0 { body += CGFloat(stepLines) * 19 + 8 }
-                if doneLines > 0 { body += CGFloat(doneLines) * 19 + 34 }
+                if stepLines > 0 { body += CGFloat(stepLines) * 17 + 8 }
+                if doneLines > 0 { body += CGFloat(doneLines) * 17 + 10 }
+                if doneReply { body += 24 }
                 if replying { body += 52 }
             }
         case .music:
@@ -220,11 +221,12 @@ extension NotchState {
             let visible = items.prefix(NotchController.maxVisibleRows)
             let working = visible.first { $0.status == .working }
             let stepLines = (working.map { min($0.steps.count, 4) } ?? 0) + visible.reduce(0) { $0 + $1.helperLines.count }
-            var doneLines = 0
+            var doneLines = 0, doneReply = false
             if let done = latestDone, visible.contains(where: { $0.id == done.id }) {
-                doneLines = min(done.steps.count, 3) + 1
+                doneLines = done.steps.isEmpty ? 0 : min(done.steps.count, 3) + 1
+                doneReply = done.canReply
             }
-            content.agents = .list(rows: visible.count, stepLines: stepLines, doneLines: doneLines,
+            content.agents = .list(rows: visible.count, stepLines: stepLines, doneLines: doneLines, doneReply: doneReply,
                                    replying: replyingItemID != nil)
         }
         return content

@@ -593,7 +593,7 @@ private struct HomeWeather: View {
 }
 
 /// The coding agent most in need of attention (the dense home image): its app icon, name and state,
-/// and what it is doing now.
+/// and its last three steps, the one it is on now in colour.
 private struct HomeAgent: View {
     let items: [IslandItem]
 
@@ -620,15 +620,23 @@ private struct HomeAgent: View {
                     Circle().fill(color(item.status)).frame(width: 6, height: 6)
                     Text(label(item.status)).font(.island(12, weight: .medium)).foregroundStyle(color(item.status))
                 }
-                Spacer(minLength: 0)
-                if let step = (item.status == .failed ? nil : item.steps.last) ?? item.detail {
-                    HStack(spacing: 6) {
-                        Image(systemName: item.status == .done ? "checkmark" : "square.and.pencil").font(.island(11, weight: .semibold))
-                            .foregroundStyle(Color.agentAccent)
-                        Text(step).font(.island(12)).foregroundStyle(.white.opacity(0.85)).lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: 196, alignment: .leading)
+                let steps = item.status == .failed ? [] : Array(item.steps.suffix(3))
+                if !steps.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                            let current = item.status == .working && index == steps.count - 1
+                            HStack(spacing: 6) {
+                                Image(systemName: current ? "circle.dotted" : "checkmark").font(.island(9, weight: .bold))
+                                    .foregroundStyle(current ? Color.agentAccent : .green.opacity(0.8)).frame(width: 12)
+                                Text(step).font(.island(11, weight: current ? .medium : .regular))
+                                    .foregroundStyle(.white.opacity(current ? 0.92 : 0.5))
+                                    .lineLimit(steps.count == 1 ? 2 : 1)
+                            }
+                        }
                     }
+                    .accessibilityIdentifier("home-agent-steps")
+                } else if let detail = item.detail {
+                    Text(detail).font(.island(12)).foregroundStyle(.white.opacity(0.85)).lineLimit(3)
                 }
             } else {
                 Image(systemName: "sparkles").font(.island(18, weight: .semibold)).foregroundStyle(.white.opacity(0.4))
