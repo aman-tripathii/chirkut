@@ -114,6 +114,8 @@ enum NotchLayout {
             width = 740; body = 238
         case .chat, .calendar, .clipboard:
             width = 640; body = 300
+        case .shelf:
+            width = 640; body = 206
         case .settings:
             // Two agent rows, five quick settings, the Accessibility line and the button.
             width = 640; body = 344

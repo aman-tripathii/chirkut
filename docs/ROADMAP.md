@@ -327,7 +327,7 @@ What people expect from any notch app, in this order (compared with Veylit 2.6, 
 - [x] Music controls: volume, output picker, two-finger swipe to skip, two players at once
 - [x] Focus timer: +5 minutes, and keep the Mac awake while it runs
 - [x] Headphones: left, right and case battery, all paired devices, connect with one click
-- [ ] File shelf: drop files on the notch, then tell Chirkut what to do with them
+- [x] File shelf: drop files on the notch, then tell Chirkut what to do with them
 - [ ] Undo for a closed app or a moved file
 - [ ] Volume and brightness shown in the notch
 - [ ] The notch holds still while swiping between desktops

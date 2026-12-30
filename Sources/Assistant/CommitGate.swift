@@ -12,7 +12,7 @@ public enum CommitGate {
         "ui_click", "ui_type", "ui_press_keys", "ui_menu_choose", "click_text", "ui_drag", "ui_hover", "scroll", "click_at",
         "browser_click", "browser_type", "create_note", "create_reminder", "copy_to_clipboard", "open_app", "open_url",
         "open_file", "compose_email", "undo_last_action", "music_control", "move_character", "chirkut_setting",
-        "http_request",
+        "http_request", "shelf_move", "shelf_rename", "shelf_zip", "shelf_convert",
     ]
 
     /// Words on a control that commit something (English and the Hindi a Hindi interface shows).
@@ -41,7 +41,8 @@ public enum CommitGate {
         }
         switch tool {
         case "ui_type", "browser_type", "scroll", "ui_hover", "create_note", "create_reminder", "copy_to_clipboard", "open_app",
-             "open_file", "compose_email", "undo_last_action", "music_control", "move_character", "chirkut_setting":
+             "open_file", "compose_email", "undo_last_action", "music_control", "move_character", "chirkut_setting",
+             "shelf_move", "shelf_rename", "shelf_zip", "shelf_convert":
             // Typing and these are undoable or harmless; a draft email is not sent.
             return false
         case "ui_press_keys":

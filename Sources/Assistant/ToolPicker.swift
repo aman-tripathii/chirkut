@@ -36,6 +36,7 @@ public enum ToolPicker {
         "read_clipboard": ["clipboard", "copied", "did i copy", "paste"],
         "clipboard_history": ["clipboard", "copied", "i copy", "copy kiya*", "कॉपी"],
         "copy_to_clipboard": ["clipboard", "copy"],
+        "shelf_read": ["shelf"], "shelf_move": ["shelf"], "shelf_rename": ["shelf"], "shelf_zip": ["shelf"], "shelf_convert": ["shelf"], "shelf_trash": ["shelf"],
         "current_time": ["time", "date", "what day", "baje", "samay", "tareekh", "समय", "तारीख", "बजे"],
         "front_app": ["which app", "what app", "app am i", "front app", "this app"],
         "read_front_window": ["screen", "window", "this page", "this article", "this email", "this document", "summari*", "what does it say", "what does this say", "read this", "explain this", "स्क्रीन"],

@@ -30,6 +30,7 @@ struct ChatView: View {
             }
             Divider()
             if let selection = store.selection { chip(selection) }
+            if !store.files.isEmpty { filesChip }
             composer
         }
         .frame(minWidth: inIsland ? nil : 360, minHeight: inIsland ? nil : 360)
@@ -133,6 +134,10 @@ struct ChatView: View {
                     Text("\u{201C}\(selection.excerpt)\u{201D}").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
                         .multilineTextAlignment(.trailing)
                 }
+                if let files = message.files {
+                    Label(files.count == 1 ? files[0].name : "\(files.count) files", systemImage: "doc").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                        .help(files.map(\.name).joined(separator: "\n"))
+                }
             Text(message.text.isEmpty ? "…" : hinglish ? Hinglish.write(Acting.hidden(message.text)) : Acting.hidden(message.text))
                 .font(.system(size: 13))
                 .textSelection(.enabled)
@@ -167,6 +172,22 @@ struct ChatView: View {
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.12)))
         .padding(.horizontal, 12).padding(.top, 10)
         .accessibilityIdentifier("chat-selection")
+    }
+
+    /// The files from the shelf the next question is about.
+    private var filesChip: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "doc").font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(store.files.count == 1 ? store.files[0].name : "\(store.files.count) files from the shelf").font(.system(size: 12)).lineLimit(1)
+            Spacer(minLength: 0)
+            Button { store.files = [] } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)) }
+                .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Ask without the files")
+                .accessibilityIdentifier("chat-files-remove")
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.12)))
+        .padding(.horizontal, 12).padding(.top, 10)
+        .accessibilityIdentifier("chat-files")
     }
 
     private var composer: some View {

@@ -394,7 +394,7 @@ struct NotchView: View {
                      beat: state.beatActive, scrub: state.scrub, onScrub: onScrub, onScrubEnd: onScrubEnd, onToggle: onToggleSetting,
                      second: state.secondMedia, sound: state.sound, choosingOutput: state.choosingOutput, volumeDrag: state.volumeDrag,
                      onSecond: onSecondMediaAction, onVolume: onVolume, onOutput: onOutput)
-        case .home, .chat, .calendar, .clipboard, .prompter, .settings:
+        case .home, .chat, .calendar, .clipboard, .shelf, .prompter, .settings:
             if let view = tabContent(state.selectedTab) {
                 view.environment(\.colorScheme, .dark)
             } else {

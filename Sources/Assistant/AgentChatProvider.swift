@@ -220,8 +220,13 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     let actions = Set(self.tools.filter { $0.spec.effect == .action }.map(\.spec.name))
                     var system = AssistantInstructions.agent, about = AssistantInstructions.aboutUser, note = "", examples: [(String, String)] = []
                     AssistantInstructions.isSerious = false
-                    let known = self.judged?.heard == prompt ? self.judged?.decision : nil
-                    let made = known == nil ? await self.judge(prompt, wasCalled: true) : nil
+                    // The shelf's files came along, or it goes on about them: their tools, whatever else it needs.
+                    let shelf = ShelfTools.isWanted(for: prompt, offeredBefore: self.offered.contains("shelf_read"))
+                        ? ShelfTools.names.filter { name in self.tools.contains { $0.spec.name == name } } : []
+                    // What was asked, without the list of files before it.
+                    let asked = prompt.hasPrefix(ShelfFile.opening) ? prompt.range(of: "\n\n").map { String(prompt[$0.upperBound...]) } ?? prompt : prompt
+                    let known = self.judged?.heard == asked ? self.judged?.decision : nil
+                    let made = known == nil ? await self.judge(asked, wasCalled: true) : nil
                     if let decision = known ?? made {
                         need = decision.need
                         let hidden = self.hidden()
@@ -233,17 +238,18 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         // email" files, 2026-12-15), and "send it" right after one means it.
                         // Not for work inside an app: "In Suite Desk, write a mail draft" went to the mail app instead
                         // of Suite Desk's own form (2026-12-16).
-                        if decision.need != .control, Self.wantsEmail(prompt, offeredBefore: self.offered.contains("compose_email")), !names.contains("compose_email"),
+                        if decision.need != .control, Self.wantsEmail(asked, offeredBefore: self.offered.contains("compose_email")), !names.contains("compose_email"),
                            !hidden.contains("compose_email"), self.tools.contains(where: { $0.spec.name == "compose_email" }) {
                             names.append("compose_email")
                         }
+                        if !shelf.isEmpty { names = shelf + names.filter { decision.need != .control && decision.need != .files && !shelf.contains($0) } + ["undo_last_action"].filter { name in self.tools.contains { $0.spec.name == name } } }
                         self.offered = names
                         only = names
                         // Kept only while the talk is still about it.
                         if !ToolPicker.pointsBack(prompt) { runner.forgetReadings() }
                         // The wrapper (retries, fallback) hid this from the model since 2026-12-11 (#20); the
                         // task suite caught Gemma answering "what did I copy" without looking.
-                        backend.mustCall = decision.need.mustCall && !names.isEmpty
+                        backend.mustCall = (decision.need.mustCall || prompt.hasPrefix(ShelfFile.opening) && !shelf.isEmpty) && !names.isEmpty
                         // "I did not sleep all night" after a breakup is judged light; it is not.
                         let isSerious = decision.isSerious || decision.need == .chat && self.gentle > 0
                         self.gentle = decision.isSerious ? 2 : max(0, self.gentle - 1)
@@ -260,10 +266,12 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         about = AssistantInstructions.facts + (Personality.current.isHinglish ? "" : AssistantInstructions.spoken)
                     } else if self.isOnDevice {
                         let hidden = self.hidden()
-                        let names = ToolPicker.pick(for: prompt, from: self.tools.map(\.spec.name).filter { !hidden.contains($0) }, earlier: self.offered)
+                        let names = !shelf.isEmpty ? shelf + ["undo_last_action"].filter { name in self.tools.contains { $0.spec.name == name } }
+                            : ToolPicker.pick(for: prompt, from: self.tools.map(\.spec.name).filter { !hidden.contains($0) }, earlier: self.offered)
                         self.offered = names
                         only = names
                         if names.isEmpty { system = AssistantInstructions.base }
+                        if prompt.hasPrefix(ShelfFile.opening), !shelf.isEmpty { backend.mustCall = true }
                     }
                     if !self.context.isEmpty {
                         note = [note, "(Not said by the user: " + self.context + ")"].filter { !$0.isEmpty }.joined(separator: "\n")
@@ -687,6 +695,12 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
         case "read_screen_text": "Reading the screen"
         case "read_clipboard": "Reading the clipboard"
         case "clipboard_history": "Looking at what you copied"
+        case "shelf_read": "Reading the files"
+        case "shelf_move": "Moving the files"
+        case "shelf_rename": "Renaming the file"
+        case "shelf_zip": "Making the zip"
+        case "shelf_convert": "Converting the pictures"
+        case "shelf_trash": "Moving to the Trash"
         case "spotlight_search": "Searching files"
         case "recent_files": "Looking at recent files"
         case "current_time": "Checking the time"
