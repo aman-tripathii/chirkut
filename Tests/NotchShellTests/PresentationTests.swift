@@ -27,37 +27,12 @@ struct PresentationTests {
                                            until: Date().addingTimeInterval(30)))
         #expect(controller.state.mode == .expanded)
         #expect(controller.state.presentation == .banner)
-        #expect(!controller.state.showsMenu)
+        #expect(!controller.state.showsTabBar)
         controller.setHovering(true)
         // Other tests keep the main thread busy, so wait for it instead of a fixed time.
         for _ in 0..<100 where controller.state.presentation != .panel { try? await Task.sleep(for: .milliseconds(20)) }
         #expect(controller.state.presentation == .panel)
-        #expect(controller.state.showsMenu)
-    }
-
-    @Test("The menu sits half on each side of the notch and hardly widens any tab; meters it cannot hold get a line")
-    func menuFits() {
-        let controller = NotchController(), state = controller.state
-        state.geometry = NotchGeometry(kind: .hardwareNotch, restingFrame: CGRect(x: 663, y: 950, width: 185, height: 32))
-        state.screenWidth = 1512
-        state.mode = .expanded
-        #expect(state.showsMenu)
-        let count = IslandTab.allCases.count
-        #expect(NotchLayout.menuWidth(cutout: 185, tabs: count) <= 520)
-        #expect(NotchLayout.menuWidth(cutout: 185, tabs: 8) <= 460)
-        for tab in IslandTab.allCases {
-            state.selectedTab = tab
-            let own = NotchLayout.openSize(state.openContent, restingHeight: 32, screenWidth: 1512).width
-            #expect(state.islandSize.width == max(own, NotchLayout.menuWidth(cutout: 185, tabs: count)), "\(tab)")
-        }
-        state.selectedTab = .agents
-        let without = state.islandSize
-        state.gauges = [IslandGauge(id: "five-hour", label: "5h", fraction: 0.2, caption: "20%")]
-        #expect(state.showsAgentRow(width: without.width))
-        #expect(state.islandSize.height == without.height + NotchLayout.agentRowHeight + 6)
-        #expect(!state.showsAgentRow(width: 1000), "a wide Home keeps them in the menu")
-        state.selectedTab = .music
-        #expect(!state.showsAgentRow(width: 500))
+        #expect(controller.state.showsTabBar)
     }
 
     @Test("An empty chat is short, and grows with the first message")

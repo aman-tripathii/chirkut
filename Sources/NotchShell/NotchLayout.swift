@@ -22,28 +22,9 @@ enum NotchLayout {
     /// The floating card's distance from the top of a screen without a notch.
     static let floatGap: CGFloat = 6
 
-    /// The menu around the notch: half of the tabs against each side of the cutout, so the open
-    /// island stays narrow and no icon moves from tab to tab.
-    static let menuIcon: CGFloat = 26
-    static let menuSpacing: CGFloat = 1
-    /// From the island's edge to the menu, and from the menu to the cutout.
-    static let menuEdge: CGFloat = 14
-    static let menuGap: CGFloat = 6
-    /// Both usage meters and New session, where the strip has this much left over.
-    static let menuExtras: CGFloat = 190
-    /// The same in a line under the tab, where it does not.
-    static let agentRowHeight: CGFloat = 20
-
-    /// One side of the menu: the bigger half of `tabs` icons.
-    static func menuSide(tabs: Int) -> CGFloat {
-        let icons = CGFloat((tabs + 1) / 2)
-        return icons * menuIcon + max(icons - 1, 0) * menuSpacing
-    }
-
-    /// The narrowest open island that holds the menu, shoulders included.
-    static func menuWidth(cutout: CGFloat, tabs: Int) -> CGFloat {
-        cutout + 2 * (menuSide(tabs: tabs) + menuGap + menuEdge + openShoulder)
-    }
+    /// The floating tab bar under the open island.
+    static let tabBarGap: CGFloat = 12
+    static let tabBarHeight: CGFloat = 34
     static let outputRowHeight: CGFloat = 26
     static let secondPlayerHeight: CGFloat = 34
     /// Room under the content inside the island, and above it under the notch band.
@@ -124,7 +105,7 @@ enum NotchLayout {
             case .empty:
                 width = 440; body = 84
             case .list(let rows, let stepLines, let doneLines, let doneReply, let replying):
-                width = 540
+                width = 600
                 body = CGFloat(min(max(rows, 1), 5)) * 44
                 if stepLines > 0 { body += CGFloat(stepLines) * 17 + 8 }
                 if doneLines > 0 { body += CGFloat(doneLines) * 17 + 10 }
@@ -132,7 +113,7 @@ enum NotchLayout {
                 if replying { body += 52 }
             }
         case .music:
-            width = content.hasMedia ? 480 : 440
+            width = content.hasMedia ? 520 : 440
             body = content.hasMedia ? 162 : 84
             if content.hasMedia && content.choosesOutput { body += outputRowHeight + 12 }
             if content.hasMedia && content.hasSecondMedia { body += secondPlayerHeight + 12 }
@@ -297,31 +278,13 @@ extension NotchState {
     /// The plan usage meters beside the notch on the selected tab.
     var stripGauges: [IslandGauge] { appearance.showMeters && selectedTab.showsAgentStrip ? gauges : [] }
 
-    /// New session shows on the tabs about agents, when there is one to start.
-    var canStartSession: Bool { selectedTab.showsAgentStrip && launcher.map { !$0.agents.isEmpty } ?? false }
-
-    /// The menu has room for the meters and New session on an island this wide.
-    func menuHoldsExtras(width: CGFloat) -> Bool {
-        let inner = width - 2 * (NotchLayout.menuEdge + NotchLayout.openShoulder)
-        let side = NotchLayout.menuSide(tabs: visibleTabs.count)
-        // Without a notch the strip is one line, with the open tab's name in it.
-        if floating { return inner - 2 * side - 80 >= NotchLayout.menuExtras }
-        let cutout = (geometry?.restingFrame.width ?? 200) + 2 * NotchLayout.menuGap
-        return (inner - cutout) / 2 - side >= NotchLayout.menuExtras
-    }
-
-    /// The meters and New session get their own line under the tab.
-    func showsAgentRow(width: CGFloat) -> Bool {
-        (!stripGauges.isEmpty || canStartSession) && !menuHoldsExtras(width: width)
-    }
-
     /// Home's widgets that fit this screen.
     public func fittingWidgets(_ widgets: [IslandAppearance.HomeWidget]) -> [IslandAppearance.HomeWidget] {
         NotchLayout.fitting(widgets, screenWidth: screenWidth)
     }
 
-    /// True while the open island shows its menu beside the cutout.
-    var showsMenu: Bool { mode == .expanded && presentation == .panel && visibleTabs.count > 1 }
+    /// True while the open island shows its floating tab bar.
+    var showsTabBar: Bool { mode == .expanded && presentation == .panel && visibleTabs.count > 1 }
 
     /// The session the Agents tab centres on once it finished (the reference's "Done" view): the
     /// latest finish, while nothing else is working or waiting and no other view is open.
@@ -345,12 +308,7 @@ extension NotchState {
         switch mode {
         case .expanded:
             if presentation == .banner { return NotchLayout.bannerSize(restingHeight: resting.height) }
-            var size = NotchLayout.openSize(openContent, restingHeight: resting.height, screenWidth: screenWidth)
-            if showsMenu {
-                size.width = min(max(size.width, NotchLayout.menuWidth(cutout: resting.width, tabs: visibleTabs.count)), screenWidth - NotchLayout.screenMargin)
-                if showsAgentRow(width: size.width) { size.height += NotchLayout.agentRowHeight + 6 }
-            }
-            return size
+            return NotchLayout.openSize(openContent, restingHeight: resting.height, screenWidth: screenWidth)
         case .resting:
             if fullscreen { return resting }
             if let activity {
