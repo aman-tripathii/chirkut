@@ -41,22 +41,29 @@ public struct IslandBanner: Identifiable, Equatable, Sendable {
     public let iconBundleID: String?
     /// A level shown as a ring with its percentage (a device's battery), 0…1.
     public let ring: Double?
+    /// Several levels instead of one ring (left, right and case), 0…1, each with its short name.
+    public let rings: [Ring]
+    public struct Ring: Equatable, Sendable {
+        public let label: String, value: Double
+        public init(label: String, value: Double) { self.label = label; self.value = value }
+    }
     /// A small line above the title ("Connected").
     public let eyebrow: String?
 
     public init(id: String, symbol: String, title: String, subtitle: String, tint: Tint = .neutral,
                 actions: [Action] = [], until: Date, iconBundleID: String? = nil, ring: Double? = nil,
-                eyebrow: String? = nil) {
+                rings: [Ring] = [], eyebrow: String? = nil) {
         self.id = id; self.symbol = symbol; self.title = title; self.subtitle = subtitle
         self.tint = tint; self.actions = actions; self.until = until; self.iconBundleID = iconBundleID
-        self.ring = ring; self.eyebrow = eyebrow
+        self.ring = ring; self.rings = rings; self.eyebrow = eyebrow
     }
 
     /// A headset or speaker connected (the AirPods image): its name, and its battery as a ring
-    /// when it reports one.
-    public static func connected(name: String, symbol: String, battery: Int?, until: Date) -> IslandBanner {
-        IslandBanner(id: "connected-\(name)", symbol: symbol, title: name, subtitle: "",
-                     tint: .now, until: until, ring: battery.map { Double(min(max($0, 0), 100)) / 100 },
+    /// when it reports one, or a ring each for `parts` (left, right and case).
+    public static func connected(name: String, symbol: String, battery: Int?, parts: [(label: String, percent: Int)] = [], until: Date) -> IslandBanner {
+        func share(_ percent: Int) -> Double { Double(min(max(percent, 0), 100)) / 100 }
+        return IslandBanner(id: "connected-\(name)", symbol: symbol, title: name, subtitle: "",
+                     tint: .now, until: until, ring: battery.map(share), rings: parts.map { Ring(label: $0.label, value: share($0.percent)) },
                      eyebrow: "Connected")
     }
 }

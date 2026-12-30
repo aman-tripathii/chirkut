@@ -39,6 +39,8 @@
     <!-- Shown when macOS asks to let Chirkut control Music or Spotify (now playing). -->
     <key>NSMicrophoneUsageDescription</key>
     <string>Chirkut listens while you hold the talk shortcut or press the mic in Chat, and, when you turn on Hey Chirkut, all the time for its name until you turn it off. Speech is turned into text on this Mac; the audio is never saved or sent anywhere.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Chirkut connects the paired headphones you click. It asks only when you press Connect.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Chirkut moves its level meter with your music. It listens only to the app playing the song, only while it plays; the sound is never saved or sent anywhere.</string>
     <key>NSSpeechRecognitionUsageDescription</key>

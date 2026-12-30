@@ -38,5 +38,7 @@ struct HomeWidgetsTests {
         #expect(banner.title == "Maya's AirPods Pro")
         #expect(banner.ring == 0.82)
         #expect(IslandBanner.connected(name: "x", symbol: "headphones", battery: nil, until: Date()).ring == nil)
+        let parts = IslandBanner.connected(name: "x", symbol: "airpods", battery: 79, parts: [("L", 82), ("R", 79), ("Case", 140)], until: Date())
+        #expect(parts.rings == [.init(label: "L", value: 0.82), .init(label: "R", value: 0.79), .init(label: "Case", value: 1)])
     }
 }
