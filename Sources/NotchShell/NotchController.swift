@@ -49,7 +49,7 @@ public final class NotchState {
     public internal(set) var selections: [String: [[Int]]] = [:]
     /// What the Chat tab has to show, and whether a selection or files wait above its field. Set by the app.
     @ObservationIgnored public var chatRoom: @MainActor () -> (ChatRoom, Bool) = { (.talking, false) }
-    /// Meters of the open island (plan usage).
+    /// Meters shown across the top of the open island (plan usage).
     public internal(set) var gauges: [IslandGauge] = []
     /// What is playing, if anything.
     public internal(set) var media: IslandMedia?
@@ -1105,11 +1105,16 @@ public final class NotchController {
         return CGSize(width: expandedWidth, height: height)
     }
 
-    /// The window: the island's shape.
+    /// The window: the island's shape, plus the floating tab bar under it when open.
     private func currentFrame() -> CGRect? {
         guard let geometry = state.geometry else { return nil }
         let island = state.islandSize
-        let size = CGSize(width: island.width, height: island.height + (state.floating ? NotchLayout.floatGap : 0))
+        let tabBar = state.showsTabBar
+        let size = CGSize(
+            width: max(island.width, tabBar ? 440 : 0),
+            height: island.height + (tabBar ? NotchLayout.tabBarGap + NotchLayout.tabBarHeight + 6 : 0)
+                + (state.floating ? NotchLayout.floatGap : 0)
+        )
         return geometry.expandedFrame(size: size)
     }
 
@@ -1206,7 +1211,7 @@ public final class NotchController {
     private func observeSize() {
         withObservationTracking {
             _ = state.islandSize
-            _ = state.showsMenu
+            _ = state.showsTabBar
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 self?.applyFrame()

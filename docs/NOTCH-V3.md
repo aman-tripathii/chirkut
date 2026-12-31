@@ -16,12 +16,11 @@ a notched Mac's is 37 pt).
 - Open: dark glass. Solid black at the top so the cutout disappears, fading to translucent at the
   bottom where the wallpaper's colour shows through, with a thin light rim on the lower edge.
 - Size follows content. Each tab has its own size; nothing shows empty black.
-- The menu sits on the camera line's row (since 2026-12-30; before, a capsule floated under the
-  notch): half of the tabs against each side of the cutout, Settings last, icons only, so the open
-  notch stays narrow and no icon moves from tab to tab. Plan usage and New session go to the right
-  end where the island is wide enough (Home), and get a line under the Agents tab where it is not.
-  Each tab is as wide as its content needs; an empty chat is short and grows with the first message.
-  On a screen without a notch the strip runs from edge to edge and the open tab shows its name.
+- The tab bar floats 12 pt below the panel as its own glass capsule (about 34 pt tall): icons, the
+  selected one with its title in a lighter capsule.
+- Content starts on the camera line's row: the band beside the cutout holds status (gauges, +).
+- Beside the notch was tried on 2026-12-30, on one side and on both, and taken back: the capsule looks better.
+- An empty chat is short and grows with the first message.
 - Motion (Stageshow's island rules): grow 0.5 s with a slight overshoot; shrink 0.38 s, starting
   0.12 s late so content clears first; content fades in after the shape has grown; the shape's box
   and radii animate together and never stretch the content.
