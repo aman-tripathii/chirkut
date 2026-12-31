@@ -28,6 +28,16 @@ struct InputPosterTests {
         #expect(save.count == 2 && save.allSatisfy { $0.flags.contains(.maskCommand) && TaggedEventPoster.isChirkut($0) })
     }
 
+    @Test("Text and pointer events carry no modifiers of their own, so a ⌘A before them cannot turn them into shortcuts")
+    func noInheritedModifiers() throws {
+        let poster = TaggedEventPoster()
+        _ = try poster.events(for: .key(0, flags: .maskCommand))
+        let actions: [InputAction] = [.text("hello desk"), .click(.zero, count: 1), .rightClick(.zero), .press(.zero), .dragTo(.zero), .release(.zero)]
+        for action in actions {
+            for event in try poster.events(for: action) { #expect(event.flags.rawValue == 0, "\(action.name)") }
+        }
+    }
+
     @Test("The recording poster posts nothing and remembers everything")
     func recording() throws {
         let poster = RecordingPoster()

@@ -79,6 +79,7 @@ public final class TaggedEventPoster: InputPoster {
                 throw ToolFailure("Could not make the pointer event.")
             }
             event.setIntegerValueField(.mouseEventClickState, value: Int64(clicks))
+            event.flags = []   // as for text below: a click that inherits ⌘ or ⌥ is a different click
             return event
         }
         switch action {
@@ -112,6 +113,10 @@ public final class TaggedEventPoster: InputPoster {
                 let units = Array(chunk.utf16)
                 down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
                 up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+                // Said outright: a new event takes the modifiers its source last sent, so text typed after a ⌘A
+                // arrived as ⌘ + text, and the app took it for a shortcut and dropped it (2026-12-31).
+                down.flags = []
+                up.flags = []
                 return [down, up]
             }
         }

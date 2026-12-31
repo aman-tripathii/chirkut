@@ -221,7 +221,14 @@ final class Desk: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTabl
         // is before it was posted (the first rehearsal measured 0.1 ms "delivery" from it).
         var entry: [String: Any] = ["kind": kind, "t": ProcessInfo.processInfo.systemUptime, "made": event.timestamp,
                                     "x": cg.location.x, "y": cg.location.y, "tag": tag]
-        if event.type == .keyDown { entry["key"] = Int(event.keyCode) }
+        if event.type == .keyDown {
+            entry["key"] = Int(event.keyCode)
+            // Who would get this key: a key sent to an app that is not active, or has no key window, is dropped.
+            entry["flags"] = event.modifierFlags.intersection(.deviceIndependentFlagsMask).rawValue
+            entry["active"] = NSApp.isActive
+            entry["keyWindow"] = NSApp.keyWindow === window
+            entry["first"] = window.firstResponder.map { String(describing: type(of: $0)) } ?? "none"
+        }
         events.append(entry)
         if events.count > 100 { events.removeFirst(events.count - 100) }
     }
