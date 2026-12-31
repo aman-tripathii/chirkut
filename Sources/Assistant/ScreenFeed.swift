@@ -54,6 +54,13 @@ public enum ScreenFeed {
         return Capture(image: try await screencapture(id), frame: frame, path: .screencapture)
     }
 
+    /// Whether two pictures of a window are the same to the last pixel. False when either cannot be read.
+    static func isSame(_ first: CGImage, _ second: CGImage) -> Bool {
+        guard first.width == second.width, first.height == second.height, first.bytesPerRow == second.bytesPerRow,
+              first.bitsPerPixel == second.bitsPerPixel, let a = first.dataProvider?.data, let b = second.dataProvider?.data else { return false }
+        return CFEqual(a, b)
+    }
+
     static func screenCaptureKit(_ id: CGWindowID) async throws -> CGImage {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let window = content.windows.first(where: { $0.windowID == id }) else { throw ToolFailure("That window is not on screen.") }

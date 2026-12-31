@@ -45,7 +45,7 @@ enum JobView {
                 let outcome: String
                 if let result = results[call.id] {
                     let first = result.content.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-                    outcome = result.isError || result.content.hasPrefix("The user declined") ? "failed: " + String(first.prefix(100)) : "worked"
+                    outcome = result.isError || result.content.hasPrefix("The user declined") ? "failed: " + String(first.prefix(100)) : didNothing(result.content) ? "nothing changed" : "worked"
                 } else {
                     outcome = "no result"
                 }
@@ -53,6 +53,11 @@ enum JobView {
             }
         }
         return lines
+    }
+
+    /// A click whose own result says it did nothing. Listed as "worked", it read as a message opened or a tab reached.
+    static func didNothing(_ content: String) -> Bool {
+        [ClickTextTool.nothingChanged, UIClickTool.nothingChanged, UIClickTool.alreadyOpen].contains { content.contains($0) }
     }
 
     /// The model's own "Note:" lines, newest last, each kept short.
@@ -104,8 +109,14 @@ enum JobView {
         return parts.isEmpty ? "" : "[Job progress, from Chirkut, not from the tool]\n" + parts.joined(separator: "\n\n")
     }
 
-    /// The recap goes at the end of the newest result, the last thing the model reads.
+    /// The recap goes at the end of the newest result, the last thing the model reads; after a nudge, at the end of
+    /// that. Without it there, a job that was sent on lost its notes and went back to read the same facts again.
     static func withRecap(_ view: [AgentMessage], lines: [String], notes: [String], checklist: [ChecklistItem], plan: [String] = []) -> [AgentMessage] {
+        if view.count > 1, case .user(let nudge)? = view.last {
+            // The nudge already says what is open, with the new plan if there is one.
+            let known = recap(lines: lines, notes: notes, checklist: [])
+            return known.isEmpty ? view : view.dropLast() + [.user(nudge + "\n\n" + known)]
+        }
         let text = recap(lines: lines, notes: notes, checklist: checklist, plan: plan)
         guard !text.isEmpty, case .results(var results)? = view.last, let last = results.last else { return view }
         var updated = ToolResult(callID: last.callID, name: last.name, content: last.content + "\n\n" + text, isError: last.isError)

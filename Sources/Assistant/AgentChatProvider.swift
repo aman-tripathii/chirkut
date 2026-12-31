@@ -113,6 +113,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
 
     /// Rounds of "could not see these as true yet" a job is sent back with before it is reported unfinished.
     static let verifyRounds = 2
+    /// How often a job that named its next step and stopped is told to take it, besides those rounds.
+    static let sendOns = 6
 
     /// The next `reply` resumes this job from its log.
     public func resumeJob(_ id: UUID) { resuming = id }
@@ -212,6 +214,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                     var lastTool: String?
                     // Whether an action tool ran and worked this request: a claim of doing needs one behind it.
                     var acted = false
+                    // How many action tools worked: whether a job that was sent on got anywhere.
+                    var actionsDone = 0
                     // Actions that failed and were not done again since: "Say which app…" was read and the task
                     // finished in Suite Desk with Calculator never used, 8 runs in 8 (2026-12-16).
                     var failed: [String: String] = [:]
@@ -334,7 +338,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                             steps.append("› " + Self.label(name) + "…")
                         case .toolFinished(let name, let ok):
                             if !steps.isEmpty { steps[steps.count - 1] = (ok ? "✓ " : "✗ ") + Self.label(name) }
-                            if ok, actions.contains(name) { acted = true }
+                            if ok, actions.contains(name) { acted = true; actionsDone += 1 }
                             if actions.contains(name) { failed[name] = ok ? nil : done.last }
                             // A job's actions, for the voice that says its progress (slice 8.1).
                             if journal != nil, actions.contains(name), let summary = done.last { JobActivity.onAction?(summary, ok) }
@@ -389,6 +393,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         if let retry { nudge = Self.doItAgain(retry) }
                         else if unfinished { nudge = Self.finishTheRest }
                         else if claimedOnly { nudge = Self.notDoneYet(browser: browser) }
+                        else if journal != nil, let step = Self.announcedStep(answer) { nudge = Self.goOn(step) }
                         else if lastTool == "look_at_window" { nudge = Self.openItYourself }
                         else { nudge = Self.actYourself(browser: browser) }
                         answer = try await runner.send(nudge, system: system + about,
@@ -400,7 +405,8 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                         let verifier = Verifier(observe: { [weak self] app in await self?.screen(of: app) }, judge: self.judgeForScreen())
                         var outcomes: [CheckOutcome] = []
                         var verdict = Verdict.needsUser
-                        for round in 0...Self.verifyRounds {
+                        var round = 0, sentOn = 0, idle = 0
+                        while true {
                             let checklist = journal.state.checklist
                             let checks = checklist.isEmpty ? [journal.state.goal?.outcome ?? prompt] : checklist.map(\.check)
                             steps.append("› Checking the screen…")
@@ -413,7 +419,20 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                                 }
                             }
                             verdict = Verifier.verdict(outcomes, handedBack: Self.asksUserAQuestion(answer) || runner.stoppedBy == .failures)
+                            // It named its next step and stopped: that step is what it is sent, and it costs none of the
+                            // rounds below. Still bounded: `sendOns` in all, and never after two that did nothing.
+                            if verdict == .continue || verdict == .needsUser, sentOn < Self.sendOns, idle < 2, let step = Self.announcedStep(answer) {
+                                sentOn += 1
+                                steps.append("› Going on…")
+                                backend.mustCall = true
+                                let before = actionsDone
+                                answer = try await runner.send(Self.goOn(step), system: system + about,
+                                                               only: only, window: self.isOnDevice ? 14_000 : nil, note: note, examples: [], onEvent: handle)
+                                idle = actionsDone == before ? idle + 1 : 0
+                                continue
+                            }
                             guard Verifier.sendsBack(verdict, outcomes), round < Self.verifyRounds else { break }
+                            round += 1
                             steps.append("› Not true on screen yet, doing it…")
                             backend.mustCall = true
                             // Stopped early: it said what it would do next, or never did anything.
@@ -576,6 +595,25 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     /// announcement and were never sent back (iMac, 2026-12-18).
     nonisolated static func asksUserAQuestion(_ text: String) -> Bool {
         text.contains("?") && asksUserToAct(text)
+    }
+
+    /// The step an answer ends on announcing ("Now I need to switch to the Mail tab."), or nil when it ends any other way,
+    /// a question included. Of 960 failed runs with an answer in the iMac's benches, 427 ended like this (2026-12-31);
+    /// most had used up their rounds on one look and one more announcement each.
+    nonisolated static func announcedStep(_ text: String) -> String? {
+        let plain = text.replacingOccurrences(of: "\u{2019}", with: "'").trimmingCharacters(in: .whitespacesAndNewlines)
+        var last = ""
+        plain.enumerateSubstrings(in: plain.startIndex..., options: .bySentences) { sentence, _, _, _ in
+            if let sentence = sentence?.trimmingCharacters(in: .whitespacesAndNewlines), !sentence.isEmpty { last = sentence }
+        }
+        let pattern = #"\b(?:i will|i'll|i am going to|i'm going to|i am now (?:proceeding|going|looking)|let me(?! know)|let's|i (?:still |just |now )?(?:need|have) to|now i (?:need|have) to|(?:i am|i'm) (?:now )?ready to)\b"#
+        guard !last.contains("?"), last.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil else { return nil }
+        return String(last.prefix(200))
+    }
+
+    nonisolated static func goOn(_ step: String) -> String {
+        "(Not said by the user: you said what you would do next and then stopped: \u{201C}\(step)\u{201D} Do it now with a tool call, not in words. "
+            + "The refs in the newest snapshot still work. Go on, one tool call after another, until every part of the request is done. Then say in one sentence what you did.)"
     }
 
     /// Saves a job written with schedule lines and says when it runs; nil for a job without them.

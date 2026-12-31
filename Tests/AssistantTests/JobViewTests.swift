@@ -123,6 +123,23 @@ struct JobViewTests {
         #expect(lines == ["Type “hi”: failed: No text field is focused."])
     }
 
+    @Test("A click that did nothing is not listed as worked, and a job that is sent on keeps its notes")
+    func nothingChangedAndNudged() {
+        let click = ToolCall(id: "a", name: "click_text", arguments: "{}"), save = ToolCall(id: "b", name: "ui_click", arguments: "{}")
+        var job: [AgentMessage] = [.user("Reply to Ravi"),
+                                   .assistant(text: "Note: Ravi asks for 2 pm", calls: [click], rawAnthropic: nil),
+                                   .results([ToolResult(callID: "a", name: "click_text", content: "Clicked it. " + ClickTextTool.nothingChanged + ": plain text.", isError: false)]),
+                                   .assistant(text: "", calls: [save], rawAnthropic: nil),
+                                   .results([ToolResult(callID: "b", name: "ui_click", content: "Clicked Save. " + UIClickTool.pressedNoChange, isError: false)])]
+        #expect(JobView.lines(job, upTo: job.endIndex) { $0.name } == ["click_text: nothing changed", "ui_click: worked"])
+        job.append(.user("(Not said by the user: go on.)"))
+        guard case .user(let last)? = JobView.build(job, goal: "Reply to Ravi", checklist: [], describe: { $0.name }).last else { Issue.record("no nudge"); return }
+        #expect(last.hasPrefix("(Not said by the user: go on.)\n\n[Job progress") && last.contains("- Ravi asks for 2 pm"))
+        // The goal itself, before any step, is sent as it is.
+        guard case .user(let first)? = JobView.build([job[0]], goal: "Reply to Ravi", checklist: [ChecklistItem(check: "sent", passes: false)], describe: { $0.name }).last else { Issue.record("no goal"); return }
+        #expect(first == "Reply to Ravi")
+    }
+
     @Test("A nudge older than the last two steps stays in view, after the goal")
     func nudgeKept() {
         func step(_ id: String) -> [AgentMessage] {
