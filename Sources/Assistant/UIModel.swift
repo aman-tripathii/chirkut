@@ -241,6 +241,12 @@ struct KeyCombo: Equatable {
 enum UIDiff {
     struct Seen: Equatable { let kind: String; let label: String; let value: String? }
 
+    /// A value for the model to read, cut with a word about it. Cut at 40 characters in silence, "…call the plumber buy "
+    /// read as a line half typed, and Gemma typed "buy bread" into the note again (iMac, 2027-01-01).
+    static func shown(_ value: String, limit: Int = 200) -> String {
+        value.count <= limit ? value : "\(value.prefix(limit))\u{2026} (cut here, \(value.count) characters in all)"
+    }
+
     static func describe(before: [Seen], after: [Seen], limit: Int = 8) -> String? {
         func key(_ seen: Seen) -> String { seen.kind + "|" + seen.label }
         let old = Dictionary(before.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
@@ -259,7 +265,7 @@ enum UIDiff {
         }
         let appeared = after.filter { old[key($0)] == nil }
         if !appeared.isEmpty {
-            parts.append("Now showing: " + appeared.prefix(limit).map { seen in name(seen) + (seen.value.map { " = \($0.prefix(40))" } ?? "") }.joined(separator: ", ")
+            parts.append("Now showing: " + appeared.prefix(limit).map { seen in name(seen) + (seen.value.map { " = \(shown($0))" } ?? "") }.joined(separator: ", ")
                          + (appeared.count > limit ? ", and \(appeared.count - limit) more" : "") + ".")
         }
         let gone = before.filter { new[key($0)] == nil }.count

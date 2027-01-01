@@ -216,6 +216,28 @@ struct VerifierTests {
         #expect(text.contains("I could not confirm this is done"))
     }
 
+    @Test("A job that got past a failed step is not sent back to that step")
+    func pastAFailedStep() async throws {
+        final class Box: AgentTool {
+            let spec = ToolSpec(name: "ui_type", description: "Type", parameters: [], effect: .action)
+            func run(_ arguments: [String: Any]) async throws -> String { throw ToolFailure("That is a checkbox, not a text field.") }
+            func summary(_ arguments: [String: Any]) -> String { "Type into the checkbox" }
+        }
+        func call(_ name: String) -> AgentTurn { AgentTurn(text: "", calls: [ToolCall(id: UUID().uuidString, name: name, arguments: #"{"label":"Auto Sync"}"#)], rawAnthropic: nil, stopReason: "tool_calls") }
+        func nudges(_ turns: [AgentTurn]) async throws -> Bool {
+            let backend = ScriptedBackend(turns)
+            let provider = AgentChatProvider(id: "t", displayName: "t", isOnDevice: false, tools: [Box(), SaveTool(), ScreenTool("Suite Desk")], status: { .ready }) { backend }
+            provider.approve = { _, _ in true }
+            provider.jobs = JobStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("chirkut-jobs-\(UUID().uuidString)", isDirectory: true))
+            provider.screenJudge = { _, _ in true }
+            provider.judged = ("Turn off Auto Sync in Suite Desk.", Mind.Decision(isForMe: true, need: .control, isHindi: false))
+            _ = try await run(provider, "job: Turn off Auto Sync in Suite Desk.")
+            return backend.seen.contains { $0.contains { if case .user(let text) = $0 { text.contains("this step failed and was not done again") } else { false } } }
+        }
+        #expect(try await nudges([call("ui_type"), call("ui_click"), said("It is off.")]) == false)
+        #expect(try await nudges([call("ui_type"), said("It is off.")]), "nothing worked after it: still sent back")
+    }
+
     @Test("A job the screen shows as done is never sent on, whatever its last words")
     func doneIsDone() async throws {
         let backend = ScriptedBackend([said("The draft is saved. I'll check it once more.")])

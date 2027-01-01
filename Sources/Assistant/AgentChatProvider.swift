@@ -48,7 +48,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
     private var jokes: [String] = []
     /// The mood the jokes above were dealt for: a new mood gets its own deck.
     private var jokesFor: Personality?
-    private var judged: (heard: String, decision: Mind.Decision)?
+    var judged: (heard: String, decision: Mind.Decision)?
     /// Tools not to offer now (the browser's, while no browser is connected).
     public var hidden: () -> Set<String> = { [] }
     /// A model on this Mac to answer with when this (cloud) model keeps failing, and its name.
@@ -340,6 +340,10 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
                             if !steps.isEmpty { steps[steps.count - 1] = (ok ? "✓ " : "✗ ") + Self.label(name) }
                             if ok, actions.contains(name) { acted = true; actionsDone += 1 }
                             if actions.contains(name) { failed[name] = ok ? nil : done.last }
+                            // A job that went on past a failed step got there another way, or the screen check will say so.
+                            // Sent back to it, Gemma undid and repeated finished parts: told to do "Click the close
+                            // button" again, it typed its line into the note a second time (iMac, 2027-01-01).
+                            if journal != nil, ok, actions.contains(name) { failed = [:] }
                             // A job's actions, for the voice that says its progress (slice 8.1).
                             if journal != nil, actions.contains(name), let summary = done.last { JobActivity.onAction?(summary, ok) }
                             if !done.isEmpty { done[done.count - 1] += ok ? " (worked)" : " (failed)" }
@@ -613,7 +617,7 @@ public final class AgentChatProvider: ChatProvider, JudgingProvider {
 
     nonisolated static func goOn(_ step: String) -> String {
         "(Not said by the user: you said what you would do next and then stopped: \u{201C}\(step)\u{201D} Do it now with a tool call, not in words. "
-            + "The refs in the newest snapshot still work. Go on, one tool call after another, until every part of the request is done. Then say in one sentence what you did.)"
+            + "The refs in the newest snapshot still work. Do not repeat a step that worked. Go on, one tool call after another, until every part of the request is done. Then say in one sentence what you did.)"
     }
 
     /// Saves a job written with schedule lines and says when it runs; nil for a job without them.

@@ -1,3 +1,4 @@
+import ApplicationServices
 import Foundation
 import Testing
 @testable import Assistant
@@ -56,5 +57,28 @@ struct UIDiffTests {
         #expect(said.contains("No row is selected") && said.contains("\u{201C}report-old.txt\u{201D}") && !said.contains("Rename"))
         #expect(UIClickTool.noneSelected([Seen(kind: "row", label: "report-old.txt", value: "selected")] + rows.dropFirst()) == "")
         #expect(UIClickTool.noneSelected([Seen(kind: "button", label: "Rename", value: nil)]) == "")
+    }
+
+    @Test("A long value says it was cut, so a cut line is not taken for one half typed")
+    func cut() {
+        #expect(UIDiff.shown("Groceries\nbuy milk\ncall the plumber\nbuy bread") == "Groceries\nbuy milk\ncall the plumber\nbuy bread")
+        #expect(UIDiff.shown(String(repeating: "a", count: 300)).hasSuffix("a\u{2026} (cut here, 300 characters in all)"))
+    }
+
+    @Test("A line break written as a backslash and an n is one, in a text area only, and never in a path or code")
+    func lineBreaks() {
+        let area = kAXTextAreaRole as String
+        #expect(UITypeTool.lines(#"\nbuy bread"#, role: area) == "\nbuy bread")
+        #expect(UITypeTool.lines(#"\nbuy bread"#, role: kAXTextFieldRole as String) == #"\nbuy bread"#)
+        for kept in [#"C:\new"#, #"\d+\n"#, "plain"] { #expect(UITypeTool.lines(kept, role: area) == kept) }
+    }
+
+    @Test("After typing it is told what the field holds, and when its words ran into the ones before")
+    func holds() {
+        let joined = UITypeTool.holds("call the plumberbuy bread", typed: "buy bread", inserted: true, isArea: true)
+        #expect(joined.contains("now holds: \u{201C}call the plumberbuy bread\u{201D}") && joined.contains("joined the words before it"))
+        #expect(!UITypeTool.holds("call the plumber\nbuy bread", typed: "buy bread", inserted: true, isArea: true).contains("joined"))
+        #expect(!UITypeTool.holds("buy bread", typed: "buy bread", inserted: false, isArea: true).contains("joined"))
+        #expect(UITypeTool.holds(nil, typed: "x", inserted: true, isArea: true) == "")
     }
 }
