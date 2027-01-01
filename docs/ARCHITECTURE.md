@@ -30,6 +30,10 @@ Pure logic has no AppKit import.
 
 - `NotchPanel`: borderless, non-activating `NSPanel`, level `mainMenu + 3`, on all Spaces and over
   full-screen apps, never key or main.
+- `StillSpace`: once the panel is on screen it is moved into a SkyLight space of its own, so a swipe
+  between desktops leaves it under the camera (macOS 27.2 and later carry `.stationary` windows along).
+  Private calls, looked up while running; when one is missing the panel stays on the desktops.
+  `defaults write app.chirkut.Chirkut notch.still -bool NO` turns it off.
 - `NotchGeometry.resolve`: a screen has a notch only when `safeAreaInsets.top > 0` and both
   `auxiliaryTopLeftArea` and `auxiliaryTopRightArea` exist. The cutout is the gap between them.
   Otherwise a 190 x 32 pt pill is centred at the top edge.
