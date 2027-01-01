@@ -15,8 +15,11 @@ public struct IslandActivity: Identifiable, Equatable, Sendable {
     /// A battery drawn on the left, filled to this fraction (0...1), instead of a symbol and text.
     /// Such an activity is compact: short wings that hug the cutout.
     public var level: Double? = nil
+    /// A thin bar on the right, filled to this fraction (0...1): the volume and the brightness.
+    /// Compact too.
+    public var bar: Double? = nil
 
-    public var isCompact: Bool { level != nil }
+    public var isCompact: Bool { level != nil || bar != nil }
 
     public init(id: String, leadingSymbol: String? = nil, leadingText: String? = nil,
                 trailingText: String? = nil, trailingSymbol: String? = nil, tint: Tint = .neutral) {
@@ -35,5 +38,39 @@ public struct IslandActivity: Identifiable, Equatable, Sendable {
         var activity = IslandActivity(id: "charging", trailingText: "\(clamped)%", tint: .green)
         activity.level = Double(clamped) / 100
         return activity
+    }
+
+    /// The Mac's volume after it changed: a speaker on the left, a bar on the right. Zero reads as muted.
+    public static func volume(_ level: Double) -> IslandActivity {
+        let level = min(max(level, 0), 1)
+        let symbol = level == 0 ? "speaker.slash.fill" : level < 0.34 ? "speaker.wave.1.fill" : level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+        var activity = IslandActivity(id: "volume", leadingSymbol: symbol)
+        activity.bar = level
+        return activity
+    }
+
+    /// The display's brightness after a brightness key.
+    public static func brightness(_ level: Double) -> IslandActivity {
+        let level = min(max(level, 0), 1)
+        var activity = IslandActivity(id: "brightness", leadingSymbol: level < 0.5 ? "sun.min.fill" : "sun.max.fill")
+        activity.bar = level
+        return activity
+    }
+}
+
+/// Decides when a reading of the Mac's volume is worth showing on the closed island: only a change
+/// on the same device. The first reading and a switch to other speakers show nothing.
+public struct VolumeWatch: Sendable {
+    private var device: UInt32?
+    private var level: Double?
+    private var seen = false
+
+    public init() {}
+
+    /// Takes a reading; returns the level to show, or nil.
+    public mutating func take(device: UInt32?, level: Double?) -> Double? {
+        defer { self.device = device; self.level = level; seen = true }
+        guard seen, device == self.device, let level, let before = self.level, abs(level - before) > 0.0005 else { return nil }
+        return level
     }
 }

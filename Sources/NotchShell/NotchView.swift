@@ -2146,7 +2146,7 @@ private struct CompactGlyph: View {
 }
 
 /// A sideways live activity: its label left of the cutout, its value right of it.
-private struct ActivityRow: View {
+struct ActivityRow: View {
     let activity: IslandActivity
     let cutoutWidth: CGFloat
 
@@ -2167,6 +2167,7 @@ private struct ActivityRow: View {
                 }
                 if let symbol = activity.leadingSymbol {
                     Image(systemName: symbol).font(.island(12, weight: .bold)).foregroundStyle(color)
+                        .contentTransition(.symbolEffect(.replace))
                 }
                 if let text = activity.leadingText {
                     Text(text).font(.island(13, weight: .semibold)).foregroundStyle(.white)
@@ -2175,6 +2176,9 @@ private struct ActivityRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Color.clear.frame(width: cutoutWidth)
             HStack(spacing: 6) {
+                if let bar = activity.bar {
+                    LevelBar(fraction: bar)
+                }
                 if let text = activity.trailingText {
                     Text(text).font(.island(activity.isCompact ? 14 : 13, weight: .semibold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(color)
@@ -2189,6 +2193,22 @@ private struct ActivityRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("notch-activity-\(activity.id)")
+    }
+}
+
+/// The volume or the brightness as a thin bar that follows each key press.
+private struct LevelBar: View {
+    let fraction: Double
+    static let width: CGFloat = 40
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Capsule().fill(.white.opacity(0.25))
+            Capsule().fill(.white).frame(width: Self.width * min(max(fraction, 0), 1))
+        }
+        .frame(width: Self.width, height: 5)
+        .animation(.easeOut(duration: 0.12), value: fraction)
+        .accessibilityLabel("\(Int((fraction * 100).rounded())) percent")
     }
 }
 

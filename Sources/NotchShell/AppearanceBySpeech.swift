@@ -27,6 +27,7 @@ extension IslandAppearance {
         ("tab_labels", "on or off"),
         ("meters", "on or off: the level meters by the notch"),
         ("device_banners", "on or off: a banner when headphones connect"),
+        ("volume_and_brightness", "on or off: the volume and the brightness beside the notch when they change"),
     ]
 
     /// Changes one setting; returns what it is now, in words.
@@ -87,6 +88,7 @@ extension IslandAppearance {
         case "tab_labels": return try flag(\.tabLabels, "Tab labels")
         case "meters": return try flag(\.showMeters, "The meters")
         case "device_banners": return try flag(\.deviceBanners, "Device banners")
+        case "volume_and_brightness", "level_keys": return try flag(\.levelKeys, "Volume and brightness beside the notch")
         default: throw SettingProblem(text: "There is no setting called \(key). Settings: \(Self.spokenSettings.map(\.name).joined(separator: ", ")), quiet, read_aloud, sounds, hey_chirkut.")
         }
     }

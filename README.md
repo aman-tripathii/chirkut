@@ -160,6 +160,8 @@ what comes next.
   notch with Open, and Reply where the app offers it.
 - Quiet for an hour (⌃⌥Q), every night, or by itself while your screen is shared: no sounds, no message banners, nothing opens by itself.
 - Charging, downloads and other short live activities beside the notch.
+- The volume and the display's brightness beside the notch for a moment when you change them. macOS still
+  shows its own; turn Chirkut's off in Settings › Notch.
 
 **Make it yours**
 - Settings › Notch: glass, black or tinted theme, glass clarity, accent colour, text size, open and

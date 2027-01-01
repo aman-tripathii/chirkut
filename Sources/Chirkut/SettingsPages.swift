@@ -78,6 +78,7 @@ struct NotchPage: View {
                     .accessibilityIdentifier("quick-banners")
             }
             SKLine(label: "Headphones and speakers", info: "When one connects, with its battery.") { SKSwitch(isOn: look.binding(\.deviceBanners)) }
+            SKLine(label: "Volume and brightness", info: "The level beside the notch when you change it. macOS still shows its own.") { SKSwitch(isOn: look.binding(\.levelKeys)) }
             SKLine(label: "Browser downloads", info: "Watches your Downloads folder for files a browser is still saving. macOS asks you to allow it the first time.") {
                 SKSwitch(isOn: look.binding(\.downloads))
             }
