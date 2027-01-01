@@ -331,7 +331,8 @@ What people expect from any notch app, in this order (compared with Veylit 2.6, 
 - [x] Undo for a closed app or a moved file: ⌃⌥Z, a Home widget, or ask
 - [x] Volume and brightness shown in the notch: a speaker or a sun left of the cutout, a bar right of it
   (watched, never swallowed: macOS still shows its own; live check with the real keys open)
-- [ ] The notch holds still while swiping between desktops
+- [x] The notch holds still while swiping between desktops: its window sits in a space of its own
+  (Veylit's way, MIT; live check with a real swipe open)
 
 ## Phase 3: voice
 

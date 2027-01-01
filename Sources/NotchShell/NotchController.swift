@@ -582,6 +582,7 @@ public final class NotchController {
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(for: .milliseconds(700))
                     self?.refreshFullscreen()
+                    self?.keepStill()
                 }
             })
         }
@@ -636,6 +637,26 @@ public final class NotchController {
         swipeMonitor = nil
         panel?.orderOut(nil)
         panel = nil
+        still = nil
+        triedStill = false
+    }
+
+    /// nil: macOS did not allow it, so the island rides on the desktops as before.
+    private var still: StillSpace?
+    private var triedStill = false
+    /// Whether the island is in a space of its own, so a swipe between desktops leaves it in place.
+    public private(set) var holdsStill = false
+    /// `defaults write app.chirkut.Chirkut notch.still -bool NO` turns it off, should a macOS update break it.
+    static let stillKey = "notch.still"
+
+    /// Puts the island in its still space, once it is on screen, and again whenever macOS took it out.
+    private func keepStill() {
+        guard let panel, UserDefaults.standard.object(forKey: Self.stillKey) as? Bool ?? true else { return }
+        if !triedStill, panel.isVisible {
+            triedStill = true
+            still = StillSpace()
+        }
+        holdsStill = still?.hold(panel) ?? false
     }
 
     /// Replaces what the island shows. The resting island grows its side slots when there is
@@ -808,6 +829,7 @@ public final class NotchController {
             guard let panel = self?.panel else { return }
             panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
             panel.orderFrontRegardless()
+            self?.keepStill()
         }
     }
 
@@ -1072,6 +1094,7 @@ public final class NotchController {
             panel.contentView = NSHostingView(rootView: root)
             panel.orderFrontRegardless()
             self.panel = panel
+            keepStill()
             creature.setOn(IslandStyle.current.creature)
             observeSize()
             watchPosition()
@@ -1180,7 +1203,7 @@ public final class NotchController {
         if attempt > 1 { panel.orderOut(nil) }
         panel.setFrame(target.offsetBy(dx: 0, dy: -1), display: false)
         panel.setFrame(target, display: true)
-        if attempt > 1 { panel.orderFrontRegardless() }
+        if attempt > 1 { panel.orderFrontRegardless(); keepStill() }
     }
 
     /// Development (CHIRKUT_MISPLACE=1): drops the window by the menu bar's height, to see it return.

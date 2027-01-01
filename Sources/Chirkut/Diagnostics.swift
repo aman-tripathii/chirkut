@@ -50,7 +50,7 @@ struct DiagnosticsReport {
             Screen(size: screen.frame.size, scale: screen.backingScaleFactor, menuBar: screen.frame.maxY - screen.visibleFrame.maxY,
                    notch: screen.hasHardwareNotch ? screen.notchGeometry.restingFrame.size : nil)
         }
-        report.island = "\(app.notch.state.floating ? "floating" : "on the notch"), put back \(app.notch.timesPutBack) times since launch"
+        report.island = "\(app.notch.state.floating ? "floating" : "on the notch"), put back \(app.notch.timesPutBack) times since launch, \(app.notch.holdsStill ? "still while desktops slide" : "rides on the desktops")"
         report.models = app.providers.installedModels.map(\.name)
         report.agents = [app.claudeCode, app.codex, app.kiro, app.cursor, app.copilot].map(\.statusText)
         let hey = app.heyChirkut, mic = AVCaptureDevice.authorizationStatus(for: .audio)
