@@ -199,6 +199,8 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
     public var display: Display = .automatic
     /// A banner when headphones or a speaker connect, with the battery.
     public var deviceBanners = true
+    /// The volume and the brightness beside the notch when they change.
+    public var levelKeys = true
     /// Browser downloads on the resting island (asks for Downloads folder access).
     public var downloads = false
     public var homeWidgets: [HomeWidget] = HomeWidget.defaults
@@ -247,6 +249,7 @@ public struct IslandAppearance: Codable, Hashable, Sendable {
         creaturePoints = try c.decodeIfPresent(Bool.self, forKey: .creaturePoints) ?? d.creaturePoints
         display = (try? c.decodeIfPresent(Display.self, forKey: .display)) ?? d.display
         deviceBanners = try c.decodeIfPresent(Bool.self, forKey: .deviceBanners) ?? d.deviceBanners
+        levelKeys = try c.decodeIfPresent(Bool.self, forKey: .levelKeys) ?? d.levelKeys
         downloads = try c.decodeIfPresent(Bool.self, forKey: .downloads) ?? d.downloads
         let widgets = (try? c.decodeIfPresent([String].self, forKey: .homeWidgets))?.compactMap(HomeWidget.init(rawValue:))
         homeWidgets = widgets.map { $0.isEmpty ? d.homeWidgets : Array($0.prefix(HomeWidget.maxShown)) } ?? d.homeWidgets

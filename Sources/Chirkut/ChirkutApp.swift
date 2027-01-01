@@ -133,6 +133,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         .appendingPathComponent("app.chirkut.Chirkut/lyrics"))
     private let audioDevices = AudioDeviceMonitor()
     private let soundOutputs = SoundOutputs()
+    private let mediaKeys = MediaKeyWatch()
+    private var volumeWatch = VolumeWatch()
+    private var brightnessTask: Task<Void, Never>?
     private let headphones = Headphones()
     private(set) lazy var downloads = DownloadsWatcher(notch: notch)
     let prompterStore = PrompterStore()
@@ -465,8 +468,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if !Demo.isOn { takeBack.start() }
         audioDevices.start()
-        soundOutputs.onChange = { [weak self] in self?.publishSound() }
+        soundOutputs.onChange = { [weak self] in
+            guard let self else { return }
+            self.publishSound()
+            if let level = self.volumeWatch.take(device: self.soundOutputs.current, level: self.soundOutputs.volume) { self.showLevel(.volume(level)) }
+        }
         soundOutputs.start()
+        mediaKeys.onKey = { [weak self] key in self?.pressed(key) }
+        mediaKeys.start()
         headphones.onChosen = { [weak self] name in self?.playSound(on: name) }
         notch.onSound = { [weak self] order in
             switch order {
@@ -1441,6 +1450,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         beatMeter.update(bundleID: playing?.bundleID, track: playing?.trackKey ?? "")
     }
 
+    /// The volume or the brightness beside the closed notch, for a moment. Not while the island is open:
+    /// the Music tab has its own volume bar.
+    private func showLevel(_ activity: IslandActivity) {
+        guard appearance.value.levelKeys, notch.state.mode == .resting else { return }
+        notch.showActivity(activity, for: .milliseconds(1600))
+    }
+
+    /// A volume key at the top or the bottom changes nothing, so CoreAudio stays silent: show the level
+    /// anyway. A brightness key has no listener at all: read the display a few times while it moves.
+    private func pressed(_ key: MediaKey) {
+        guard appearance.value.levelKeys else { return }
+        if key.isVolume {
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(80))
+                guard let self, let level = self.soundOutputs.volume else { return }
+                self.showLevel(.volume(level))
+            }
+        } else {
+            brightnessTask?.cancel()
+            brightnessTask = Task { [weak self] in
+                for wait in [40, 120, 240] {
+                    try? await Task.sleep(for: .milliseconds(wait))
+                    guard !Task.isCancelled, let self, let level = DisplayBrightness.read() else { return }
+                    self.showLevel(.brightness(level))
+                }
+            }
+        }
+    }
+
     private func publishSound() {
         notch.setSound(IslandSound(outputs: soundOutputs.outputs.map { .init(id: $0.id, name: $0.name, symbol: $0.symbol) },
                                    current: soundOutputs.current, volume: soundOutputs.volume))
@@ -1576,6 +1614,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch name {
         case "sample": self.showOnboardingSample()
         case "charging": self.notch.showActivity(.charging(percent: PowerMonitor.read().percent ?? 81), for: .seconds(8))
+        case "volume": self.notch.showActivity(.volume(self.soundOutputs.volume ?? 0.6), for: .seconds(8))
+        case "brightness": self.notch.showActivity(.brightness(DisplayBrightness.read() ?? 0.7), for: .seconds(8))
         case "finished":
             if let banner = IslandBanner.finished([demo], until: Date().addingTimeInterval(20)) {
                 self.notch.showBanner(banner, peek: .seconds(8))
