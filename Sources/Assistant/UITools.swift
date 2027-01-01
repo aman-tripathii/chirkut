@@ -486,7 +486,7 @@ final class UISnapshotTool: AgentTool {
         for (index, entry) in entries.prefix(Self.maxListed).enumerated() {
             var line = "\(snapshot.id):e\(index + 1) \(entry.kind)"
             if !entry.identity.label.isEmpty { line += " \u{201C}\(entry.identity.label)\u{201D}" }
-            if let value = entry.value, !value.isEmpty, value != entry.identity.label { line += " = \u{201C}\(value.prefix(80))\u{201D}" }
+            if let value = entry.value, !value.isEmpty, value != entry.identity.label { line += " = \u{201C}\(UIDiff.shown(value))\u{201D}" }
             if !entry.enabled { line += " (disabled)" }
             // Positions stay out of the text (about 15 characters a line); only what cannot be seen is said.
             if UIMatching.isOffScreen(entry.frame, in: windowFrame) { line += " (off screen)" }
@@ -561,7 +561,7 @@ final class UIClickTool: AgentTool {
         guard !fresh.isEmpty else { return nil }
         let lines = fresh.map { index, entry in
             "\(snapshot.id):e\(index + 1) \(entry.kind)" + (entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}")
-                + (entry.value.map { $0.isEmpty || $0 == entry.identity.label ? "" : " = \u{201C}\($0.prefix(40))\u{201D}" } ?? "")
+                + (entry.value.map { $0.isEmpty || $0 == entry.identity.label ? "" : " = \u{201C}\(UIDiff.shown($0))\u{201D}" } ?? "")
         }
         return "Now showing, with refs from snapshot \(snapshot.id) (earlier refs no longer work):\n" + lines.joined(separator: "\n")
     }
@@ -653,15 +653,40 @@ final class UITypeTool: AgentTool {
     }
 
     func summary(_ arguments: [String: Any]) -> String {
-        let text = (arguments["text"] as? String ?? "").prefix(200)
+        let role = if case .success(let (_, entry)) = store.entry(arguments["ref"] as? String, refresh: false) { entry.identity.role } else { "" }
+        let text = Self.lines(arguments["text"] as? String ?? "", role: role).prefix(200)
         let verb = (arguments["replace"] as? Bool) == true ? "Replace the text of" : "Type into"
         return "\(verb) \(store.describe(arguments["ref"] as? String)): \u{201C}\(text)\u{201D}"
     }
 
+    /// "\\nbuy bread" with a backslash and an n, as Gemma sometimes writes a line break, as a real one. Only in a text area,
+    /// and only when no other backslash or a drive letter says it is a path or code.
+    nonisolated static func lines(_ text: String, role: String) -> String {
+        guard role == kAXTextAreaRole, text.contains("\\n"), !text.replacingOccurrences(of: "\\n", with: "").contains("\\"),
+              text.range(of: #"[A-Za-z]:\\"#, options: .regularExpression) == nil else { return text }
+        return text.replacingOccurrences(of: "\\n", with: "\n")
+    }
+
+    /// What the field holds after typing, so the next step does not guess; with a word when inserted text ran into the
+    /// text before it ("call the plumberbuy bread").
+    nonisolated static func holds(_ value: String?, typed: String, inserted: Bool, isArea: Bool) -> String {
+        guard let value, !value.isEmpty else { return "" }
+        let shown = value.count <= 240 ? value : "\(value.prefix(120)) \u{2026} \(value.suffix(120))"
+        var out = " The field now holds: \u{201C}\(shown)\u{201D}."
+        if inserted, isArea, let first = typed.first, !first.isWhitespace, let range = value.range(of: typed, options: .backwards),
+           range.lowerBound > value.startIndex, !value[value.index(before: range.lowerBound)].isWhitespace {
+            out += " It joined the words before it. If it belongs on a line of its own, type the whole text again with replace=true."
+        }
+        return out
+    }
+
+    /// Text the field already held when it was to be inserted, refused once; asked again, it is meant.
+    private var refused: String?
+
     func run(_ arguments: [String: Any]) async throws -> String {
         try AccessibilityAccess.require()
         let ref = arguments["ref"] as? String
-        let text = arguments["text"] as? String ?? ""
+        var text = arguments["text"] as? String ?? ""
         let replace = (arguments["replace"] as? Bool) == true
         try InputArbiter.shared.mayPost()
         let (snapshot, entry, element) = try store.live(ref)
@@ -670,7 +695,14 @@ final class UITypeTool: AgentTool {
         guard !UIRoles.isSecure(role: role, subrole: subrole) else { throw ToolFailure("Chirkut never types into password fields.") }
         guard UIRoles.textRoles.contains(role) else { throw ToolFailure("That is not a text field.") }
 
+        text = Self.lines(text, role: role)
         let before = AX.string(element, kAXValueAttribute)
+        let wanted = text.trimmingCharacters(in: .whitespacesAndNewlines), key = "\(snapshot.pid)|\(entry.identity.label)|\(wanted)"
+        if !replace, wanted.count >= 4, let before, before.contains(wanted), refused != key {
+            refused = key
+            return "Nothing typed: the \(entry.kind) already holds \u{201C}\(UIDiff.shown(wanted, limit: 80))\u{201D}." + Self.holds(before, typed: text, inserted: false, isArea: false)
+                + " If that part is done, go on with the next one. Only if it must be there twice, type it again."
+        }
         try await ActionStage.preview(AX.frame(element), "Type into " + UIClickTool.named(entry))
         let result: AXError
         if replace {
@@ -712,7 +744,8 @@ final class UITypeTool: AgentTool {
         let label = entry.identity.label.isEmpty ? "" : " \u{201C}\(entry.identity.label)\u{201D}"
         ActionStage.done(nil)
         return "Typed \(text.count) characters into the \(entry.kind)\(label) in \(snapshot.appName) (\(how))"
-            + (landed ? "." : "; the field did not confirm the text, check with a new ui_snapshot.")
+            + (landed ? "." + Self.holds(AX.string(element, kAXValueAttribute), typed: text, inserted: !replace, isArea: role == kAXTextAreaRole)
+                      : "; the field did not confirm the text, check with a new ui_snapshot.")
     }
 }
 

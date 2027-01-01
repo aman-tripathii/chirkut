@@ -334,7 +334,12 @@ public final class AgentRunner {
             // A job sends a short view rebuilt every step: its goal, the last steps in full, one line for each
             // older step and a recap at the end, so step 40 costs what step 10 did.
             var sent = journal.map { JobView.build(messages, goal: $0.state.opening ?? prompt, checklist: $0.state.checklist, plan: $0.state.replans > 0 ? $0.state.plan : [], describe: { [described] in described[$0.id] ?? self.describe($0) }) } ?? messages
-            if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }) { sent[asked] = .user(prompt + "\n\n" + note) }
+            if !note.isEmpty, let asked = sent.lastIndex(where: { if case .user = $0 { true } else { false } }) {
+                // A job's view may have put its progress after the nudge: kept. Written over, a job that was sent on
+                // never saw its notes (found in the traces of 2027-01-01).
+                let said = if case .user(let text) = sent[asked], text.hasPrefix(prompt) { text } else { prompt }
+                sent[asked] = .user(said + "\n\n" + note)
+            }
             sent = examples.flatMap { [AgentMessage.user($0.0), .assistant(text: $0.1, calls: [], rawAnthropic: nil)] } + sent
             // The tools stay defined (Claude refuses tool history without them); the model is told
             // to call none, and a call it makes anyway is not run.

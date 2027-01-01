@@ -146,11 +146,47 @@ final class ClickTextTool: AgentTool {
         let capture = try await ScreenFeed.capture(window: window.id, frame: window.frame)
         let lines = try await ScreenText.recognize(capture.image, in: capture.frame, accurate: true)
         let (frame, text) = try ScreenText.target(query, in: lines).get()
+        let closed = { (AX.window(of: app.processIdentifier).map { UIWalk(window: $0).seen } ?? []).filter { $0.kind == "tab" && $0.value != "on" }.map(\.label) }
+        // The same words in a window that looks exactly as it did when clicking them did nothing: not clicked again.
+        // Told only in words not to, Gemma still clicked one message up to 10 times (iMac, 2027-01-01).
+        if let useless, useless.text == text, useless.pid == app.processIdentifier, ScreenFeed.isSame(useless.picture, capture.image) {
+            return "Not clicked: you clicked \u{201C}\(text)\u{201D} before and nothing happened. " + Self.outcome(change: nil, isSame: true, closedTabs: closed())
+        }
         try await ActionStage.preview(frame, "Click \u{201C}\(text.prefix(40))\u{201D}")
+        // The window as it is with the app already in front: coming forward redraws it, and that is not the click's doing.
+        try await Pointer.bringForward(app.processIdentifier)
+        let before = AX.window(of: app.processIdentifier).map { UIWalk(window: $0).seen } ?? []
+        let picture = try? await ScreenFeed.capture(window: window.id, frame: window.frame)
         let point = try await Pointer.click(frame, pid: app.processIdentifier, expected: nil, poster: poster)
         log.record("clicked \u{201C}\(text)\u{201D} in \(app.localizedName ?? "an app")", undo: nil)
-        ActionStage.done(nil)
-        return "Clicked \u{201C}\(text)\u{201D} in \(app.localizedName ?? "the app") at \(Int(point.x)), \(Int(point.y)). Take a ui_snapshot or read the screen to see the result."
+        let change = await UIWalk.change(in: app.processIdentifier, since: before)
+        var same = false
+        if change == nil, ScreenFeed.frontWindow(of: app.processIdentifier)?.id == window.id, let picture,
+           let after = try? await ScreenFeed.capture(window: window.id, frame: window.frame) {
+            same = ScreenFeed.isSame(picture.image, after.image)
+            useless = same ? (text, app.processIdentifier, after.image) : nil
+        }
+        ActionStage.done(change != nil ? true : same ? false : nil)
+        let clicked = "Clicked \u{201C}\(text)\u{201D} in \(app.localizedName ?? "the app") at \(Int(point.x)), \(Int(point.y)). "
+        return clicked + Self.outcome(change: change, isSame: same, closedTabs: before.filter { $0.kind == "tab" && $0.value != "on" }.map(\.label))
+    }
+
+    /// The last words whose click did nothing, and how the window looked.
+    private var useless: (text: String, pid: pid_t, picture: CGImage)?
+
+    /// The opening of the text for a click that did nothing; JobView looks for it.
+    nonisolated static let nothingChanged = "Nothing in the window changed"
+
+    /// What the click did. It used to say only "Clicked", even for a line of plain text: Gemma took a message in a list
+    /// for opened, clicked it up to 7 times looking for a Reply button and never went to the Mail tab, 15 runs in 15
+    /// of the reply job (iMac, 2026-12-29 to 31). `isSame`: not one pixel changed, so it is safe to say it did nothing.
+    nonisolated static func outcome(change: String?, isSame: Bool, closedTabs: [String]) -> String {
+        if let change { return change + " Take a new ui_snapshot for refs." }
+        guard isSame else { return "Take a ui_snapshot or read the screen to see the result." }
+        let tabs = closedTabs.filter { !$0.isEmpty }.prefix(12).map { "\u{201C}\($0)\u{201D}" }.joined(separator: ", ")
+        return nothingChanged + ": this is plain text, not a button or a link, and you can already read all of it. Do not click it again. "
+            + "If the task needs a form or a button that is not here, it is somewhere else: "
+            + (tabs.isEmpty ? "look in ui_menus." : "open the tab that fits (\(tabs)) with ui_click, or look in ui_menus.")
     }
 }
 

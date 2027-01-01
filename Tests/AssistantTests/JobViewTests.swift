@@ -123,6 +123,23 @@ struct JobViewTests {
         #expect(lines == ["Type “hi”: failed: No text field is focused."])
     }
 
+    @Test("A click that did nothing is not listed as worked, and a job that is sent on keeps its notes")
+    func nothingChangedAndNudged() {
+        let click = ToolCall(id: "a", name: "click_text", arguments: "{}"), save = ToolCall(id: "b", name: "ui_click", arguments: "{}")
+        var job: [AgentMessage] = [.user("Reply to Ravi"),
+                                   .assistant(text: "Note: Ravi asks for 2 pm", calls: [click], rawAnthropic: nil),
+                                   .results([ToolResult(callID: "a", name: "click_text", content: "Clicked it. " + ClickTextTool.nothingChanged + ": plain text.", isError: false)]),
+                                   .assistant(text: "", calls: [save], rawAnthropic: nil),
+                                   .results([ToolResult(callID: "b", name: "ui_click", content: "Clicked Save. " + UIClickTool.pressedNoChange, isError: false)])]
+        #expect(JobView.lines(job, upTo: job.endIndex) { $0.name } == ["click_text: nothing changed", "ui_click: worked"])
+        job.append(.user("(Not said by the user: go on.)"))
+        guard case .user(let last)? = JobView.build(job, goal: "Reply to Ravi", checklist: [], describe: { $0.name }).last else { Issue.record("no nudge"); return }
+        #expect(last.hasPrefix("(Not said by the user: go on.)\n\n[Job progress") && last.contains("- Ravi asks for 2 pm"))
+        // The goal itself, before any step, is sent as it is.
+        guard case .user(let first)? = JobView.build([job[0]], goal: "Reply to Ravi", checklist: [ChecklistItem(check: "sent", passes: false)], describe: { $0.name }).last else { Issue.record("no goal"); return }
+        #expect(first == "Reply to Ravi")
+    }
+
     @Test("A nudge older than the last two steps stays in view, after the goal")
     func nudgeKept() {
         func step(_ id: String) -> [AgentMessage] {
@@ -163,5 +180,29 @@ struct JobViewTests {
         _ = try await runner.send(Self.goal.prompt, system: "s") { _ in }
         // 10 clicks: once when described as it starts, once for the approval card, nothing more.
         #expect(press.summaries <= 20, "summaries: \(press.summaries)")
+    }
+
+    @Test("A request is cut into its parts only where a new thing to do starts")
+    func parts() {
+        #expect(JobView.parts("Find Meera's invoice amount in Suite Desk's Inbox, save it in the Amount tab, then save a mail draft to her with the subject Paid.")
+            == ["Find Meera's invoice amount in Suite Desk's Inbox", "save it in the Amount tab", "save a mail draft to her with the subject Paid."])
+        #expect(JobView.parts("In Suite Desk, add a line buy bread to the end of the note, then turn off Auto Sync in the settings.")
+            == ["In Suite Desk, add a line buy bread to the end of the note", "turn off Auto Sync in the settings."])
+        #expect(JobView.parts("Read Ravi's message in the Inbox and save a mail draft replying to him.") == ["Read Ravi's message in the Inbox", "save a mail draft replying to him."])
+        #expect(JobView.parts("If Auto Sync is on, turn it off; if Show Badges is off, leave it off. Then save 1 in the Amount tab.")
+            == ["If Auto Sync is on, turn it off; if Show Badges is off, leave it off", "save 1 in the Amount tab."])
+        for one in ["Change buy milk to buy oat milk in the note.", "Tidy the desktop", "", "Kal Ravi ko mail bhejna hai"] { #expect(JobView.parts(one).isEmpty, "\(one)") }
+    }
+
+    @Test("The model itself gets the progress and the parts after a nudge, together with the time note")
+    func nudgeReachesTheModel() async throws {
+        let backend = ScriptedBackend(reads(2) + [AgentTurn(text: "I will now go on.", calls: [], rawAnthropic: nil, stopReason: "end_turn")])
+        let runner = makeRunner(backend)
+        runner.journal = try JobJournal.start(GoalContract(outcome: "Save the total, then star the draft"), at: FileManager.default.temporaryDirectory.appendingPathComponent("chirkut-jobs-\(UUID().uuidString)/job.jsonl"))
+        _ = try await runner.send("Save the total, then star the draft", system: "s", note: "(Not said by the user: it is noon)") { _ in }
+        _ = try await runner.send("(Not said by the user: go on.)", system: "s", note: "(Not said by the user: it is noon)") { _ in }
+        guard case .user(let last)? = backend.seen.last?.last else { Issue.record("no nudge"); return }
+        #expect(last.hasPrefix("(Not said by the user: go on.)") && last.hasSuffix("(Not said by the user: it is noon)"))
+        #expect(last.contains("Steps so far:") && last.contains("part by part:\n- Save the total\n- star the draft"))
     }
 }

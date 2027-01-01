@@ -190,6 +190,77 @@ struct VerifierTests {
         func summary(_ arguments: [String: Any]) -> String { "Click the button “Save Amount” in Suite Desk" }
     }
 
+    private func said(_ text: String) -> AgentTurn { AgentTurn(text: text, calls: [], rawAnthropic: nil, stopReason: "end_turn") }
+
+    @Test("A step it announced is what it is sent to do, in its own words, and costs none of the rounds")
+    func sentOn() async throws {
+        let backend = ScriptedBackend([said("Saved the amount. I will now switch to the Mail tab."), said("Now I need to fill in the draft."),
+                                       said("I'll click Save Draft now."), said("The draft is saved.")])
+        let (provider, _) = provider(backend, screen: ScreenTool("Suite Desk"))
+        var answers = [false, false, false, true]
+        provider.screenJudge = { _, _ in answers.removeFirst() }
+        _ = try await run(provider, "job: Save the amount in Suite Desk, then save a mail draft to Meera.")
+        #expect(provider.lastVerdict == .done, "three announcements are more than the two rounds a job has")
+        #expect(backend.seen.count == 4)
+        guard case .user(let nudge)? = backend.seen[1].last else { Issue.record("no nudge"); return }
+        #expect(nudge.contains("\u{201C}I will now switch to the Mail tab.\u{201D} Do it now with a tool call"))
+    }
+
+    @Test("A job that only ever announces stops: two in a row that did nothing end it, then the ordinary rounds")
+    func onlyTalk() async throws {
+        let backend = ScriptedBackend(Array(repeating: said("I will now open the Mail tab."), count: 40))
+        let (provider, _) = provider(backend, screen: ScreenTool("Suite Desk"))
+        provider.screenJudge = { _, _ in false }
+        let text = try await run(provider, "job: Save a mail draft to Meera in Suite Desk.")
+        #expect(backend.seen.count == 5, "the first, two sent on, two rounds")
+        #expect(text.contains("I could not confirm this is done"))
+    }
+
+    @Test("A job that got past a failed step is not sent back to that step")
+    func pastAFailedStep() async throws {
+        final class Box: AgentTool {
+            let spec = ToolSpec(name: "ui_type", description: "Type", parameters: [], effect: .action)
+            func run(_ arguments: [String: Any]) async throws -> String { throw ToolFailure("That is a checkbox, not a text field.") }
+            func summary(_ arguments: [String: Any]) -> String { "Type into the checkbox" }
+        }
+        func call(_ name: String) -> AgentTurn { AgentTurn(text: "", calls: [ToolCall(id: UUID().uuidString, name: name, arguments: #"{"label":"Auto Sync"}"#)], rawAnthropic: nil, stopReason: "tool_calls") }
+        func nudges(_ turns: [AgentTurn]) async throws -> Bool {
+            let backend = ScriptedBackend(turns)
+            let provider = AgentChatProvider(id: "t", displayName: "t", isOnDevice: false, tools: [Box(), SaveTool(), ScreenTool("Suite Desk")], status: { .ready }) { backend }
+            provider.approve = { _, _ in true }
+            provider.jobs = JobStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("chirkut-jobs-\(UUID().uuidString)", isDirectory: true))
+            provider.screenJudge = { _, _ in true }
+            provider.judged = ("Turn off Auto Sync in Suite Desk.", Mind.Decision(isForMe: true, need: .control, isHindi: false))
+            _ = try await run(provider, "job: Turn off Auto Sync in Suite Desk.")
+            return backend.seen.contains { $0.contains { if case .user(let text) = $0 { text.contains("this step failed and was not done again") } else { false } } }
+        }
+        #expect(try await nudges([call("ui_type"), call("ui_click"), said("It is off.")]) == false)
+        #expect(try await nudges([call("ui_type"), said("It is off.")]), "nothing worked after it: still sent back")
+    }
+
+    @Test("A job the screen shows as done is never sent on, whatever its last words")
+    func doneIsDone() async throws {
+        let backend = ScriptedBackend([said("The draft is saved. I'll check it once more.")])
+        let (provider, _) = provider(backend, screen: ScreenTool("Suite Desk"))
+        provider.screenJudge = { _, _ in true }
+        _ = try await run(provider, "job: Save a mail draft to Meera in Suite Desk.")
+        #expect(provider.lastVerdict == .done && backend.seen.count == 1)
+    }
+
+    @Test("What counts as an announced step: last words from the iMac's bench")
+    func announcedStep() {
+        for text in ["I have saved the amount in the Amount tab. Now I need to switch to the \"Mail\" tab to draft the message.",
+                     "I see Ravi's message is still visible. I will now click on Ravi's message again to ensure it's opened correctly.",
+                     "I\u{2019}m ready to draft the email now.", "Now, let's see what is in the snapshot.", "I still need to create the draft for Meera."] {
+            #expect(AgentChatProvider.announcedStep(text) != nil, "\(text)")
+        }
+        for text in ["", "I have renamed the file in Suite Desk and saved the mail draft.", "I will now switch tabs. Shall I go on?",
+                     "Can you tell me what controls are available to me now?", "Let me know what those amounts are!",
+                     "I will need the total. I saved 4650 in the Amount tab."] {
+            #expect(AgentChatProvider.announcedStep(text) == nil, "\(text)")
+        }
+    }
+
     @Test("A job that acted and says it is finished gets the careful send-back; one that never acted gets the firm one")
     func wordingByEvidence() async throws {
         func sentBack(_ turns: [AgentTurn]) async throws -> String {

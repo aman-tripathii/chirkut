@@ -45,7 +45,7 @@ enum JobView {
                 let outcome: String
                 if let result = results[call.id] {
                     let first = result.content.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-                    outcome = result.isError || result.content.hasPrefix("The user declined") ? "failed: " + String(first.prefix(100)) : "worked"
+                    outcome = result.isError || result.content.hasPrefix("The user declined") ? "failed: " + String(first.prefix(100)) : didNothing(result.content) ? "nothing changed" : "worked"
                 } else {
                     outcome = "no result"
                 }
@@ -53,6 +53,11 @@ enum JobView {
             }
         }
         return lines
+    }
+
+    /// A click whose own result says it did nothing. Listed as "worked", it read as a message opened or a tab reached.
+    static func didNothing(_ content: String) -> Bool {
+        [ClickTextTool.nothingChanged, UIClickTool.nothingChanged, UIClickTool.alreadyOpen].contains { content.contains($0) }
     }
 
     /// The model's own "Note:" lines, newest last, each kept short.
@@ -86,7 +91,35 @@ enum JobView {
         } ?? false
     }
 
-    static func recap(lines: [String], notes: [String], checklist: [ChecklistItem], plan: [String] = []) -> String {
+    static func goal(_ view: [AgentMessage]) -> String {
+        if case .user(let text)? = view.first { text } else { "" }
+    }
+
+    /// The parts of a request that asks for several things: "find the amount, save it in the Amount tab, then save a
+    /// mail draft" is three. Cut only before a word that starts a new thing to do, so the words stay the user's own; empty for a
+    /// request with one part. Gemma saved the amount, lost sight of the mail and went back to the Inbox (iMac, 2026-12-31).
+    static func parts(_ goal: String) -> [String] {
+        let verbs = "add|answer|archive|attach|book|change|check|choose|click|close|copy|create|delete|draft|drag|fill|find|forward|mark|move|open|paste|pay|press|put|read|remove|rename|replace|reply|save|schedule|search|select|send|set|share|star|submit|switch|tell|tick|turn|type|untick|update|write"
+        let separator = #"(?:\s*[,;.:]\s*(?:and\s+)?(?:then\s+)?|\s+and\s+(?:then\s+)?|\s+then\s+)(?=(?:"# + verbs + #")\b)"#
+        guard goal.count <= 1200, !goal.contains("\n\n"), let regex = try? NSRegularExpression(pattern: separator, options: .caseInsensitive) else { return [] }
+        var out: [String] = [], from = goal.startIndex
+        for match in regex.matches(in: goal, range: NSRange(goal.startIndex..., in: goal)) {
+            guard let range = Range(match.range, in: goal) else { continue }
+            out.append(String(goal[from..<range.lowerBound])); from = range.upperBound
+        }
+        out.append(String(goal[from...]))
+        // "In Suite Desk" and "if Auto Sync is on" are not things to do: each stays with what follows it.
+        var joined: [String] = [], isOpen = false
+        for piece in out.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) where !piece.isEmpty {
+            if isOpen, let last = joined.popLast() { joined.append(last + ", " + piece) } else { joined.append(piece) }
+            isOpen = piece.range(of: "^(?:" + verbs + ")\\b", options: [.regularExpression, .caseInsensitive]) == nil
+                || piece.range(of: #"\b(?:if|when|unless)\b[^,;]*$"#, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        out = joined
+        return (2...8).contains(out.count) ? out : []
+    }
+
+    static func recap(lines: [String], notes: [String], checklist: [ChecklistItem], plan: [String] = [], parts asked: [String] = []) -> String {
         var parts: [String] = []
         // A plan written again after a failed check: the opening still has the old one.
         if !plan.isEmpty { parts.append("Updated plan:\n" + plan.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")) }
@@ -101,12 +134,22 @@ enum JobView {
         if !notes.isEmpty { parts.append("Your notes:\n" + notes.map { "- " + $0 }.joined(separator: "\n")) }
         let open = checklist.filter { !$0.passes }.map(\.check)
         if !open.isEmpty { parts.append("Still to check:\n" + open.map { "- " + $0 }.joined(separator: "\n")) }
+        if !asked.isEmpty, !lines.isEmpty {
+            parts.append("What the user asked for, part by part:\n" + asked.map { "- " + $0 }.joined(separator: "\n")
+                         + "\nDo the first part that the steps above do not show as done. Do not do a finished part again.")
+        }
         return parts.isEmpty ? "" : "[Job progress, from Chirkut, not from the tool]\n" + parts.joined(separator: "\n\n")
     }
 
-    /// The recap goes at the end of the newest result, the last thing the model reads.
+    /// The recap goes at the end of the newest result, the last thing the model reads; after a nudge, at the end of
+    /// that. Without it there, a job that was sent on lost its notes and went back to read the same facts again.
     static func withRecap(_ view: [AgentMessage], lines: [String], notes: [String], checklist: [ChecklistItem], plan: [String] = []) -> [AgentMessage] {
-        let text = recap(lines: lines, notes: notes, checklist: checklist, plan: plan)
+        if view.count > 1, case .user(let nudge)? = view.last {
+            // The nudge already says what is open, with the new plan if there is one.
+            let known = recap(lines: lines, notes: notes, checklist: [], parts: checklist.isEmpty && plan.isEmpty ? parts(goal(view)) : [])
+            return known.isEmpty ? view : view.dropLast() + [.user(nudge + "\n\n" + known)]
+        }
+        let text = recap(lines: lines, notes: notes, checklist: checklist, plan: plan, parts: checklist.isEmpty && plan.isEmpty ? parts(goal(view)) : [])
         guard !text.isEmpty, case .results(var results)? = view.last, let last = results.last else { return view }
         var updated = ToolResult(callID: last.callID, name: last.name, content: last.content + "\n\n" + text, isError: last.isError)
         updated.image = last.image
